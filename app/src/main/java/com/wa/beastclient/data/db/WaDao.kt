@@ -297,6 +297,36 @@ interface WaDao {
         }
     }
 
+    /** New text and card data for an event or a live location that changed. Nothing if it is gone. */
+    @Transaction
+    suspend fun updateMessageCard(msg: MessageEntity, body: String, cardJson: String) {
+        setMessageCard(msg.id, body, cardJson)
+        val chat = getChat(msg.chatJid) ?: return
+        if (chat.lastMessageId == msg.id) {
+            upsertChat(chat.copy(lastMessagePreview = previewTextFor(msg.copy(body = body, interactiveJson = cardJson))))
+        }
+    }
+
+    @Query("UPDATE messages SET body = :body, interactive_json = :cardJson WHERE id = :id")
+    suspend fun setMessageCard(id: String, body: String, cardJson: String)
+
+    @Query(
+        """
+        SELECT * FROM messages
+        WHERE chat_jid = :chatJid AND msg_type = 'LOCATION' AND interactive_json != ''
+          AND is_from_me = :fromMe AND (is_from_me = 1 OR sender_jid = :senderJid)
+        ORDER BY timestamp DESC, id DESC LIMIT 1
+        """
+    )
+    suspend fun latestLiveLocation(chatJid: String, senderJid: String, fromMe: Boolean): MessageEntity?
+
+    /** Puts a group in a community, or takes it out when [parentJid] is empty. */
+    @Query("UPDATE chats SET parent_group_jid = :parentJid, is_default_subgroup = :isAnnouncements WHERE jid = :jid")
+    suspend fun setGroupParent(jid: String, parentJid: String, isAnnouncements: Boolean)
+
+    @Query("UPDATE chats SET parent_group_jid = '', is_default_subgroup = 0 WHERE parent_group_jid = :parentJid")
+    suspend fun clearCommunityGroups(parentJid: String)
+
     // Contact usernames (#98).
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertContactUsernames(rows: List<ContactUsernameEntity>)
@@ -2259,6 +2289,7 @@ interface WaDao {
                 }
                 msg.msgType == "STICKER" -> "💟 Sticker"
                 msg.msgType == "POLL" -> "📊 ${msg.body.ifBlank { "Poll" }}"
+                msg.msgType == "EVENT" -> "📅 ${msg.body.ifBlank { com.wa.beastclient.core.i18n.appString(com.wa.beastclient.R.string.event_label) }}"
                 msg.msgType == "INTERACTIVE" -> msg.body.ifBlank {
                     com.wa.beastclient.core.i18n.appString(com.wa.beastclient.R.string.interactive_message_label)
                 }

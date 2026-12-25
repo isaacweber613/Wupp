@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### ✨ New
+- Communities: create one, add or remove groups, see its members, change its name, description and photo, and leave or close it.
+- Events: create, edit or cancel one in a chat, add a call link, and answer going, maybe or not going.
+- Live locations people share with you show when they were updated and when they ended.
+- Find channels: suggestions, search, a look inside, follow, unfollow and mute. Only when channels are turned on.
+
+### 🐛 Fixes
+- Muting a channel now mutes its updates.
+
 ## [0.6.0] - 2026-12-25
 
 ### ✨ New

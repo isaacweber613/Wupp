@@ -519,6 +519,10 @@ object Whatsbridge {
     fun groupActionJson(action: String, jid: String, value: String, peopleCsv: String): String =
         nativeGroupActionJson(action, jid, value, peopleCsv) ?: "{}"
 
+    /** Communities, events and finding channels: "area.action" and a JSON object. Throws when WhatsApp says no. */
+    @JvmStatic
+    fun socialActionJson(action: String, argsJson: String): String = nativeSocialActionJson(action, argsJson) ?: "{}"
+
     @JvmStatic
     fun setContactBlocked(jidStr: String, blocked: Boolean) =
         nativeSetContactBlocked(jidStr, blocked)
@@ -760,6 +764,7 @@ object Whatsbridge {
     private external fun nativeSetAccountPrivacySetting(category: String, value: String): String?
     private external fun nativeSetDefaultDisappearingTimerSec(seconds: Long)
     private external fun nativeGetBlocklistJson(): String?
+    private external fun nativeSocialActionJson(action: String, argsJson: String): String?
     private external fun nativeGroupActionJson(action: String, jid: String, value: String, peopleCsv: String): String?
     private external fun nativeSetContactBlocked(jidStr: String, blocked: Boolean)
     private external fun nativeRejectCall(fromJid: String, callId: String)

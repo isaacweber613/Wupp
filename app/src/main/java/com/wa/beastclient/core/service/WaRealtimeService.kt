@@ -1824,6 +1824,7 @@ class WaRealtimeService : Service() {
             "STATUS_UPSERT" -> handleStatusUpsert(json)
             "MESSAGE_REVOKE" -> handleMessageRevoke(json)
             "MESSAGE_EDIT" -> handleMessageEdit(json)
+            "MESSAGE_CARD_UPDATE" -> SocialMessages.onCardUpdate(dao, json)
             "MESSAGE_REACTION" -> handleReaction(json)
             "POLL_VOTE" -> handlePollVote(json)
             "POLL_OPTIONS" -> handlePollOptions(json)
@@ -2583,6 +2584,7 @@ class WaRealtimeService : Service() {
                 waveformCsv = early.waveformCsv.ifBlank { msg.waveformCsv }
             )
         }
+        if (!isSync && msg.msgType == "LOCATION" && SocialMessages.absorbLiveMove(dao, msg)) return
         val insertedNew = dao.upsertIncomingMessageAndRefreshChat(
             message = msg,
             chatNameHint = nameHint,
@@ -2761,6 +2763,7 @@ class WaRealtimeService : Service() {
                 else -> appString(R.string.wa_realtime_view_once_photo)
             }
             msg.msgType == "POLL" -> "📊 " + msg.body.ifBlank { appString(R.string.poll_label) }
+            msg.msgType == "EVENT" -> "📅 " + msg.body.ifBlank { appString(R.string.event_label) }
             msg.body.isNotBlank() -> msg.body
             msg.msgType == "IMAGE" -> appString(R.string.chat_photo)
             msg.msgType == "VIDEO" -> "Video"
@@ -3752,6 +3755,7 @@ class WaRealtimeService : Service() {
         }
         if (entities.isNotEmpty()) {
             dao.upsertSyncedGroups(entities)
+            SocialMessages.clearOldParents(dao, entities)
             scheduleMissingAvatarSync(includeStatuses = false)
         }
     }
@@ -8046,10 +8050,13 @@ class WaRealtimeService : Service() {
         internal suspend fun startDemoUi(context: Context) {
             check(BuildConfig.DEBUG)
             seedBenchmarkAndShowcase(context)
+            SocialDemo.start(context)
             // The engine may still report "not linked" while it starts, so keep the demo state on top.
             _bridgeStatus.collect {
                 if (!it.isLoggedIn || it.connectionState != "CONNECTED") {
-                    _bridgeStatus.value = it.copy(engineReady = true, isLoggedIn = true, connectionState = "CONNECTED")
+                    _bridgeStatus.value = it.copy(
+                        engineReady = true, isLoggedIn = true, connectionState = "CONNECTED", ownJid = it.ownJid.ifBlank { SocialDemo.ME }
+                    )
                 }
             }
         }

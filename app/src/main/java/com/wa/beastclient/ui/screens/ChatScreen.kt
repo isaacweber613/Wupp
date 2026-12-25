@@ -124,6 +124,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.HighQuality
@@ -1392,6 +1393,7 @@ fun ChatScreen(
     var showWallpaperDialog by remember { mutableStateOf(false) }
     var showShareLocationSheet by remember { mutableStateOf(false) }
     var showCreatePollDialog by remember { mutableStateOf(false) }
+    var showCreateEvent by remember { mutableStateOf(false) }
     var callMessageActionTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var callInfoDialogTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var showScheduleDialog by remember { mutableStateOf(false) }
@@ -5141,11 +5143,15 @@ fun ChatScreen(
                             ComposerAttachItem(WuppGlyphs.AttachPrivacy, appString(R.string.chat_privacy), AttachTint.Privacy) {
                                 showAttachTray = false
                                 showGhostOverrideSheet = true
+                            },
+                            ComposerAttachItem(Icons.Rounded.CalendarMonth, appString(R.string.event_label), AttachTint.Event) {
+                                showAttachTray = false
+                                showCreateEvent = true
                             }
                         )
                         // Wallpaper and privacy are on the contact page there. Order: gallery, camera,
-                        // location, contact, document, audio, poll, sticker.
-                        val shownItems = if (standardLook) listOf(0, 1, 3, 4, 2, 6, 5, 7).map(attachItems::get) else attachItems
+                        // location, contact, document, audio, poll, event, sticker.
+                        val shownItems = if (standardLook) listOf(0, 1, 3, 4, 2, 6, 5, 10, 7).map(attachItems::get) else attachItems
                         shownItems.chunked(ATTACH_TILES_PER_ROW).forEach { rowItems ->
                             Row(modifier = Modifier.fillMaxWidth()) {
                                 rowItems.forEach { item ->
@@ -6165,6 +6171,17 @@ fun ChatScreen(
             onSaveAvatar = {
                 viewModel.exportMediaToGallery(chat?.avatarPath, "${avatarTitle}_avatar.jpg", "image/jpeg")
             }
+        )
+    }
+
+    if (showCreateEvent) {
+        com.wa.beastclient.ui.components.EventFormSheet(
+            editing = null,
+            onSend = { event, call ->
+                showCreateEvent = false
+                runWithOutboundGuard { com.wa.beastclient.core.service.EventActions.send(context, chatJid, event, call) }
+            },
+            onDismiss = { showCreateEvent = false }
         )
     }
 
@@ -8465,6 +8482,29 @@ internal fun MessageBubbleRow(
                         }
                     }
 
+                    msg.msgType == "EVENT" && !msg.isDeletedBySender -> {
+                        com.wa.beastclient.ui.components.EventMessage(
+                            msg = msg,
+                            canAnswer = onPollVote != null,
+                            isSelectionMode = isSelectionMode,
+                            personName = pollVoterName,
+                            onToggleSelect = onToggleSelect,
+                            onLongClick = onLongPress
+                        )
+                        Row(modifier = Modifier.align(Alignment.End).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                            MessageMetaCluster(
+                                timeText = formatMessageClock(msg.timestamp, includeSeconds = showSeconds, use24Hour = use24Hour),
+                                isEdited = msg.isEdited,
+                                isEphemeral = msg.isEphemeral,
+                                isDeleted = msg.isDeletedBySender,
+                                deletedAtMs = msg.deletedAt,
+                                isFromMe = msg.isFromMe,
+                                deliveryStatus = msg.deliveryStatus,
+                                isPinned = msg.isPinned
+                            )
+                        }
+                    }
+
                     // Business message with buttons, a list or cards (banks, shops, deliveries).
                     msg.msgType == "INTERACTIVE" && !msg.isDeletedBySender -> {
                         val card = remember(msg.interactiveJson, msg.body) {
@@ -9161,6 +9201,7 @@ private object AttachTint {
     val Location = Color(0xFF10B981)
     val Contact = Color(0xFF0EA5E9)
     val Poll = Color(0xFFF59E0B)
+    val Event = Color(0xFFE11D48)
     val Audio = Color(0xFFF97316)
     val Sticker = Color(0xFFEC4899)
     val Wallpaper = Color(0xFF06B6D4)

@@ -30,6 +30,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -68,6 +70,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -407,6 +410,9 @@ internal fun PickerPage(
     onQuery: ((String) -> Unit)? = null,
     searching: Boolean = false,
     onSearching: (Boolean) -> Unit = {},
+    searchHint: String = stringResource(R.string.ui_in_app_contact_picker_search_name_or_number),
+    onSearch: (() -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
     fab: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -431,8 +437,10 @@ internal fun PickerPage(
                     TextField(
                         value = query,
                         onValueChange = onQuery,
-                        placeholder = { Text(stringResource(R.string.ui_in_app_contact_picker_search_name_or_number)) },
+                        placeholder = { Text(searchHint) },
                         singleLine = true,
+                        keyboardOptions = if (onSearch != null) KeyboardOptions(imeAction = ImeAction.Search) else KeyboardOptions.Default,
+                        keyboardActions = KeyboardActions(onSearch = { onSearch?.invoke() }),
                         colors = plainFieldColors(underline = false),
                         modifier = Modifier.weight(1f).focusRequester(focus)
                     )
@@ -444,6 +452,7 @@ internal fun PickerPage(
                     if (onQuery != null) IconButton(onClick = { onSearching(true) }) {
                         Icon(Icons.Rounded.Search, stringResource(R.string.ui_home_appearance_search), tint = colors.textPrimary)
                     }
+                    actions?.invoke()
                 }
             }
             content()
@@ -453,7 +462,7 @@ internal fun PickerPage(
 }
 
 @Composable
-private fun RoundFab(icon: ImageVector, label: String, busy: Boolean = false, onClick: () -> Unit) {
+internal fun RoundFab(icon: ImageVector, label: String, busy: Boolean = false, onClick: () -> Unit) {
     val colors = LocalWaColors.current
     val ink = colors.accentGreen.contrastingContentColor()
     FloatingActionButton(onClick = onClick, containerColor = colors.accentGreen, contentColor = ink) {
@@ -462,7 +471,7 @@ private fun RoundFab(icon: ImageVector, label: String, busy: Boolean = false, on
 }
 
 @Composable
-private fun SectionLabel(text: String) = Text(
+internal fun SectionLabel(text: String) = Text(
     text,
     color = LocalWaColors.current.textSecondary,
     fontSize = 14.sp,
@@ -471,7 +480,7 @@ private fun SectionLabel(text: String) = Text(
 )
 
 @Composable
-private fun ActionRow(icon: ImageVector, label: String, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
+internal fun ActionRow(icon: ImageVector, label: String, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val colors = LocalWaColors.current
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -487,21 +496,22 @@ private fun ActionRow(icon: ImageVector, label: String, onClick: () -> Unit, tra
 }
 
 @Composable
-private fun PersonRow(
+internal fun PersonRow(
     jid: String,
     name: String,
     about: String,
     avatarPath: String?,
     ticked: Boolean = false,
-    onClick: () -> Unit
+    isGroup: Boolean = false,
+    onClick: (() -> Unit)?
 ) {
     val colors = LocalWaColors.current
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box {
-            ContactAvatar(jid = jid, avatarPath = avatarPath, isGroup = false, size = 42.dp)
+            ContactAvatar(jid = jid, avatarPath = avatarPath, isGroup = isGroup, size = 42.dp)
             if (ticked) Box(
                 Modifier.align(Alignment.BottomEnd).size(20.dp).clip(CircleShape).background(colors.appSurface).padding(1.5.dp)
                     .clip(CircleShape).background(colors.accentGreen),
@@ -545,7 +555,7 @@ private fun PickedPerson(person: DirectoryPerson, onRemove: (() -> Unit)?) {
 }
 
 @Composable
-private fun plainFieldColors(underline: Boolean) = LocalWaColors.current.let { colors ->
+internal fun plainFieldColors(underline: Boolean) = LocalWaColors.current.let { colors ->
     TextFieldDefaults.colors(
         focusedContainerColor = Color.Transparent,
         unfocusedContainerColor = Color.Transparent,
