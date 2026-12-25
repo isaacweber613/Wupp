@@ -9,7 +9,7 @@ import java.util.Locale
  * The words come from the Unicode CLDR project (assets/emoji_words, made by docs/emoji_words.py).
  */
 class EmojiSearch internal constructor(private val entries: List<Entry>) {
-    internal class Entry(val emoji: String, val names: List<String>, val words: List<String>)
+    internal class Entry(val emoji: String, val names: Set<String>, val terms: Set<String>, val words: Set<String>)
 
     /** Best matches first; the picker's own order breaks ties. */
     fun find(query: String): List<String> {
@@ -25,7 +25,13 @@ class EmojiSearch internal constructor(private val entries: List<Entry>) {
                     else -> return@mapNotNull null
                 }
             }
-            if (e.names.none { it == whole }) score += if (e.names.any { it.startsWith(whole) }) 1 else 3
+            // Its own name first, then a name that begins like this, then the other words for it.
+            score += when {
+                whole in e.names -> 0
+                e.names.any { it.startsWith(whole) } -> 1
+                whole in e.terms -> 2
+                else -> 3
+            }
             e.emoji to score
         }.sortedBy { it.second }.map { it.first }
     }
@@ -46,16 +52,18 @@ class EmojiSearch internal constructor(private val entries: List<Entry>) {
         }
 
         internal fun parse(texts: List<String>): EmojiSearch {
-            val found = LinkedHashMap<String, MutableList<String>>()
+            val found = LinkedHashMap<String, MutableList<List<String>>>()
             texts.forEach { text ->
                 text.lineSequence().forEach { line ->
                     val tab = line.indexOf('\t')
-                    if (tab > 0) found.getOrPut(line.substring(0, tab)) { mutableListOf() } += line.substring(tab + 1).split('|')
+                    if (tab > 0) found.getOrPut(line.substring(0, tab)) { mutableListOf() }.add(line.substring(tab + 1).split('|'))
                 }
             }
-            return EmojiSearch(found.map { (emoji, terms) ->
-                val split = terms.map(::split)
-                Entry(emoji, split.map { it.joinToString(" ") }, split.flatten().distinct())
+            fun plain(term: String) = split(term).joinToString(" ")
+            // On each line the emoji's name comes first.
+            return EmojiSearch(found.map { (emoji, lines) ->
+                val all = lines.flatten()
+                Entry(emoji, lines.map { plain(it.first()) }.toSet(), all.map(::plain).toSet(), all.flatMap(::split).toSet())
             })
         }
 

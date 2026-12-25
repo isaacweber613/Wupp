@@ -351,7 +351,9 @@ fun ContactInfoScreen(
     chatJid: String,
     viewModel: MainViewModel,
     onBack: () -> Unit,
-    onOpenChat: (String) -> Unit
+    onOpenChat: (String) -> Unit,
+    /** The chat no longer exists, so going back to it would show an empty page. */
+    onChatGone: () -> Unit = onBack
 ) {
     BackHandler(onBack = onBack)
 
@@ -1751,7 +1753,7 @@ fun ContactInfoScreen(
         onDismiss = { unfollowing = false },
         onConfirm = {
             unfollowing = false
-            infoScope.launch { if (viewModel.unfollowChannel(chatJid)) onBack() }
+            infoScope.launch { if (viewModel.unfollowChannel(chatJid)) onChatGone() }
         }
     )
 
