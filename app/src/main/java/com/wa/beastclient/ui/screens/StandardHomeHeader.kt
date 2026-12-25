@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -47,6 +48,8 @@ internal fun StandardHomeHeader(
     offline: Boolean,
     showCamera: Boolean,
     onCamera: () -> Unit,
+    /** Shows a search button when set. */
+    onSearch: (() -> Unit)? = null,
     menu: List<Pair<Int, () -> Unit>>
 ) {
     val colors = LocalWaColors.current
@@ -85,6 +88,16 @@ internal fun StandardHomeHeader(
                     contentDescription = stringResource(R.string.chat_camera),
                     tint = colors.textPrimary,
                     modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+        if (onSearch != null) {
+            IconButton(onClick = onSearch) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = stringResource(R.string.ui_home_appearance_search),
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(25.dp)
                 )
             }
         }

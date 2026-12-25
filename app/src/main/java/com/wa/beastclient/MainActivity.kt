@@ -690,6 +690,15 @@ open class MainActivity : FragmentActivity() {
                     )
                 }
 
+                if (setupDone && bridgeStatus.isLoggedIn && !isAppLocked) {
+                    com.wa.beastclient.ui.components.OnlinePopup(
+                        chats = allChats,
+                        openChatJid = currentChatJid,
+                        onOpen = { WuppBackStackOps.openChat(backStack, it) },
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
+                }
+
                 if (setupDone && isAppLocked) {
                     AppLockOverlay(config = appLockConfig)
                 }

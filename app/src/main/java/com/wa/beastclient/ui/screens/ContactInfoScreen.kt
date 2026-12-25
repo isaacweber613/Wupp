@@ -14,6 +14,15 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material.icons.rounded.PersonRemove
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import com.wa.beastclient.ui.theme.contrastingContentColor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
@@ -56,12 +65,10 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
-import com.wa.beastclient.ui.components.ExpressiveIconBadge
 import com.wa.beastclient.ui.components.WuppGlassCircleButton
 import com.wa.beastclient.ui.components.WuppGlassTopBar
 import com.wa.beastclient.ui.components.rememberWuppBackdropState
@@ -71,12 +78,10 @@ import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PhotoSizeSelectActual
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -390,7 +395,19 @@ fun ContactInfoScreen(
             ?: contact?.aboutText?.takeIf { it.isNotBlank() }.orEmpty()
     }
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var mediaOpen by remember { mutableStateOf(false) }
+    val audioItems by remember(chatJid) { viewModel.observeChatAudio(chatJid) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    // Files ticked on the media page, across all its tabs.
+    var picked by remember { mutableStateOf<Map<String, MessageEntity>>(emptyMap()) }
+    val togglePicked: (MessageEntity) -> Unit = { m -> picked = if (m.id in picked) picked - m.id else picked + (m.id to m) }
+    var allMembersShown by remember { mutableStateOf(false) }
+    var addingMembers by remember { mutableStateOf(false) }
+    var editingText by remember { mutableStateOf<String?>(null) }
+    var confirming by remember { mutableStateOf<String?>(null) }
+    var callSetupOpen by remember { mutableStateOf(false) }
+    val infoScope = rememberCoroutineScope()
+    val placeCall = com.wa.beastclient.ui.components.rememberCallLauncher(stealthConfig) { callSetupOpen = true }
+    BackHandler(enabled = mediaOpen) { if (picked.isNotEmpty()) picked = emptyMap() else mediaOpen = false }
     var mediaWallSubTab by remember { mutableIntStateOf(0) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showProfilePhotoLightbox by remember { mutableStateOf(false) }
@@ -408,6 +425,7 @@ fun ContactInfoScreen(
 
     // Group participants & admin resolution
     var groupParticipants by remember { mutableStateOf<List<String>>(emptyList()) }
+    var groupInfo by remember { mutableStateOf<com.wa.beastclient.core.service.GroupInfoUi?>(null) }
     var groupAdmins by remember { mutableStateOf<Set<String>>(emptySet()) }
     var memberSearchQuery by remember { mutableStateOf("") }
     var isMemberSearchActive by remember { mutableStateOf(false) }
@@ -493,12 +511,35 @@ fun ContactInfoScreen(
         if (isGroup) {
             val list = viewModel.fetchGroupParticipants(chatJid)
             groupParticipants = list
-            groupAdmins = viewModel.fetchGroupAdmins(chatJid)
+            groupInfo = viewModel.fetchGroupInfo(chatJid)
+            groupAdmins = groupInfo?.admins ?: viewModel.cachedGroupAdmins(chatJid)
         }
         viewModel.requestFullProfilePicture(chatJid)
     }
 
+    val isSelfAdmin = groupAdmins.contains("me") ||
+        groupAdmins.any { it.contains("me@") } ||
+        (bridgeStatus.ownJid.isNotBlank() && isGroupMemberAdmin(bridgeStatus.ownJid, bridgeStatus.ownJid, null, groupAdmins)) ||
+        (bridgeStatus.ownLid.isNotBlank() && isGroupMemberAdmin(bridgeStatus.ownLid, bridgeStatus.ownJid, null, groupAdmins))
+    val canAddMembers = isGroup && isSelfAdmin
+    val canEditGroup = isGroup && (isSelfAdmin || groupInfo?.onlyAdminsEdit == false)
+    val pickGroupPhoto = rememberSquarePhotoPicker { file -> infoScope.launch { viewModel.setPhoto(chatJid, file) } }
+    fun changeMembers(action: String, jids: List<String>) {
+        infoScope.launch {
+            if (viewModel.groupAction(action, chatJid, people = jids) == null) return@launch
+            groupParticipants = viewModel.fetchGroupParticipants(chatJid)
+            groupInfo = viewModel.fetchGroupInfo(chatJid) ?: groupInfo
+            groupAdmins = groupInfo?.admins ?: groupAdmins
+        }
+    }
+    if (callSetupOpen) com.wa.beastclient.ui.calling.CallingSetupDialog(
+        ownJid = bridgeStatus.ownJid,
+        stealth = stealthConfig,
+        onDismiss = { callSetupOpen = false }
+    )
+
     val infoBackdropState = rememberWuppBackdropState()
+    val plainHeader = com.wa.beastclient.ui.theme.LocalStandardLook.current
     val classicMode = stealthConfig.classicFlatLook
 
     Scaffold(
@@ -507,8 +548,10 @@ fun ContactInfoScreen(
                 backdropState = infoBackdropState,
                 classicMode = classicMode,
                 leading = {
-                    WuppGlassCircleButton(
-                        onClick = onBack,
+                    if (plainHeader) IconButton(onClick = { if (picked.isNotEmpty()) picked = emptyMap() else if (mediaOpen) mediaOpen = false else onBack() }) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, appString(R.string.full_screen_status_viewer_back), tint = colors.textPrimary)
+                    } else WuppGlassCircleButton(
+                        onClick = { if (picked.isNotEmpty()) picked = emptyMap() else if (mediaOpen) mediaOpen = false else onBack() },
                         contentDescription = appString(R.string.full_screen_status_viewer_back),
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         size = 36.dp,
@@ -517,9 +560,11 @@ fun ContactInfoScreen(
                         classicMode = classicMode
                     )
                 },
+                showBottomDivider = !plainHeader,
                 center = {
-                    Text(
-                        text = if (isGroup) appString(R.string.contact_info_group_info) else if (isChannel) appString(R.string.contact_info_channel_info) else appString(R.string.quick_contact_contact_info),
+                    // The big photo and name under it already say what this page is.
+                    if (!plainHeader || mediaOpen) Text(
+                        text = if (picked.isNotEmpty()) picked.size.toString() else if (mediaOpen) appString(R.string.contact_info_media_links_and_docs) else if (isGroup) appString(R.string.contact_info_group_info) else if (isChannel) appString(R.string.contact_info_channel_info) else appString(R.string.quick_contact_contact_info),
                         color = colors.textPrimary,
                         fontSize = WuppTextSize.TitleLarge,
                         fontWeight = FontWeight.SemiBold,
@@ -528,8 +573,38 @@ fun ContactInfoScreen(
                     )
                 },
                 trailing = {
-                    Box {
-                        WuppGlassCircleButton(
+                    if (mediaOpen) {
+                        val tabItems = when (mediaWallSubTab) {
+                            0 -> wallMediaItems
+                            1 -> audioItems
+                            2 -> docItems
+                            else -> emptyList()
+                        }
+                        if (picked.isEmpty()) {
+                            if (tabItems.isNotEmpty()) TextButton(onClick = { picked = tabItems.associateBy { it.id } }) {
+                                Text(appString(R.string.ui_home_select_all), color = colors.brightGreen)
+                            }
+                        } else {
+                            IconButton(onClick = { picked = picked + tabItems.associateBy { it.id } }) {
+                                Icon(Icons.Rounded.SelectAll, appString(R.string.ui_home_select_all), tint = colors.textPrimary)
+                            }
+                            listOf(false, true).forEach { share ->
+                                IconButton(onClick = {
+                                    viewModel.bulkMedia(picked.values.toList(), share)
+                                    picked = emptyMap()
+                                }) {
+                                    Icon(
+                                        if (share) Icons.Rounded.Share else Icons.Rounded.Download,
+                                        appString(if (share) R.string.ui_contact_qr_code_share else R.string.bulk_save),
+                                        tint = colors.textPrimary
+                                    )
+                                }
+                            }
+                        }
+                    } else Box {
+                        if (plainHeader) IconButton(onClick = { showOverflowMenu = true }) {
+                            Icon(Icons.Rounded.MoreVert, appString(R.string.full_screen_status_viewer_more), tint = colors.textPrimary)
+                        } else WuppGlassCircleButton(
                             onClick = { showOverflowMenu = true },
                             contentDescription = appString(R.string.full_screen_status_viewer_more),
                             imageVector = Icons.Rounded.MoreHoriz,
@@ -550,6 +625,24 @@ fun ContactInfoScreen(
                                     viewModel.exportChatToText(chatJid, context)
                                 }
                             )
+                            if (canEditGroup) {
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                                    text = { Text(stringResource(R.string.group_edit_name)) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        editingText = "subject"
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null) },
+                                    text = { Text(stringResource(R.string.photo_change)) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        pickGroupPhoto()
+                                    }
+                                )
+                            }
                             if (canEditContact) {
                                 DropdownMenuItem(
                                     leadingIcon = { Icon(Icons.Rounded.Edit, null) },
@@ -632,595 +725,161 @@ fun ContactInfoScreen(
                 .then(if (!classicMode) Modifier.wuppBackdropSource(infoBackdropState) else Modifier)
                 .padding(innerPadding)
         ) {
-            // Hero section: Centered large avatar, Name, Subtitle, MB/iOS-style vertical quick action tiles
-            item(key = "hero_section") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(colors.appSurface)
-                        .padding(top = 18.dp, bottom = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(124.dp)
-                            .clip(CircleShape)
-                            .border(2.dp, colors.accentGreen.copy(alpha = 0.35f), CircleShape)
-                            .padding(3.dp)
-                            .clickable { showProfilePhotoLightbox = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ContactAvatar(
-                            jid = chatJid,
-                            avatarPath = chat?.avatarPath,
-                            isGroup = isGroup,
-                            size = 118.dp
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Text(
-                        text = chatTitle,
-                        color = colors.textPrimary,
-                        fontSize = WuppTextSize.HeadlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
-
-                    // Their WhatsApp @username, when they have one and WhatsApp shared it (#98).
-                    if (!isGroup && !isChannel) {
-                        val usernameIds = remember(chatJid) {
-                            val lidToPn = com.wa.beastclient.core.service.WaRealtimeService.persistedLidToPn
-                            buildList {
-                                add(chatJid)
-                                lidToPn[chatJid]?.let(::add)
-                                lidToPn.entries.firstOrNull { it.value == chatJid }?.key?.let(::add)
-                            }.distinct()
-                        }
-                        val username by remember(usernameIds) { dao.observeUsernameFor(usernameIds) }
-                            .collectAsStateWithLifecycle(initialValue = null)
-                        username?.takeIf { it.isNotBlank() }?.let { handle ->
-                            val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-                            Text(
-                                text = "@$handle",
-                                color = colors.accentGreen,
-                                fontSize = WuppTextSize.Body,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .padding(top = 2.dp, start = 24.dp, end = 24.dp)
-                                    .clip(RoundedCornerShape(WuppRadius.Small))
-                                    .clickable(onClickLabel = appString(R.string.username_copy)) {
-                                        clipboard.setText(androidx.compose.ui.text.AnnotatedString("@$handle"))
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            appString(R.string.username_copied),
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    val subtitleText = when {
-                        isGroup -> appString(R.string.contact_info_group_members, if (groupParticipants.isNotEmpty()) groupParticipants.size else 1)
-                        isChannel -> appString(R.string.contact_info_public_channel)
-                        chat?.isOnline == true -> appString(R.string.contact_info_online)
-                        effectiveAbout.isNotBlank() -> effectiveAbout
-                        else -> chatJid.substringBefore("@")
-                    }
-                    Text(
-                        text = subtitleText,
-                        color = if (chat?.isOnline == true && !isGroup && !isChannel) colors.brightGreen else colors.textSecondary,
-                        fontSize = WuppTextSize.Body,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    // Equal-width vertical quick-action tiles: [Message] [Audio/Voice chat] [Video]
+            if (mediaOpen) {
+                // Full Media, Docs & Links Wall
+                item(key = "media_wall_subtabs") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .background(colors.appSurface)
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        InfoActionPill(
-                            icon = Icons.AutoMirrored.Rounded.Chat,
-                            label = appString(R.string.chat_input_placeholder),
-                            onClick = { onOpenChat(chatJid) },
-                            modifier = Modifier.weight(1f)
+                        val subTabs = listOf(
+                            appString(R.string.contact_info_media, wallMediaItems.size),
+                            appString(R.string.info_voice_tab, audioItems.size),
+                            appString(R.string.contact_info_docs, docItems.size),
+                            appString(R.string.contact_info_links, linkItems.size)
                         )
-
-                        if (isGroup) {
-                            InfoActionPill(
-                                icon = Icons.Rounded.GraphicEq,
-                                label = appString(R.string.contact_info_voice_chat),
-                                onClick = {
-                                    Toast.makeText(context, appString(R.string.contact_info_voice_chat_requires_official_whatsapp_app), Toast.LENGTH_SHORT).show()
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                        } else {
-                            InfoActionPill(
-                                icon = Icons.Rounded.Call,
-                                label = appString(R.string.ui_contact_info_audio),
-                                onClick = {
-                                    Toast.makeText(context, appString(R.string.contact_info_calls_require_official_whatsapp_app), Toast.LENGTH_SHORT).show()
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-
-                            InfoActionPill(
-                                icon = Icons.Rounded.Videocam,
-                                label = "Video",
-                                onClick = {
-                                    Toast.makeText(context, appString(R.string.contact_info_calls_require_official_whatsapp_app), Toast.LENGTH_SHORT).show()
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Segmented Pill Tabs Header: Members / Overview, Media, Settings
-            item(key = "tab_row") {
-                val tabTitles = if (isGroup) listOf(appString(R.string.contact_info_members_2), appString(R.string.contact_info_media_2), appString(R.string.nav_settings)) else listOf(appString(R.string.contact_info_overview), appString(R.string.contact_info_media_2), appString(R.string.nav_settings))
-                val trackBorder = if (colors.isDark) Color.White.copy(alpha = 0.08f) else colors.divider
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(WuppRadius.Large))
-                        .background(colors.elevatedBar)
-                        .border(0.6.dp, trackBorder, RoundedCornerShape(WuppRadius.Large))
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    tabTitles.forEachIndexed { index, title ->
-                        val active = selectedTab == index
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(WuppRadius.Medium))
-                                .background(
-                                    if (active) colors.accentGreen.copy(alpha = if (colors.isDark) 0.22f else 0.16f)
-                                    else Color.Transparent
-                                )
-                                .clickable { selectedTab = index }
-                                .padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = title,
-                                fontSize = WuppTextSize.Body,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) colors.accentGreen else colors.textSecondary
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Tab Content
-            when (selectedTab) {
-                0 -> {
-                    if (isGroup) {
-                        // Group Members Tab (Image 2)
-                        item(key = "members_header") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(colors.appSurface)
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = appString(R.string.contact_info_members, totalMembersCount),
-                                    color = colors.textSecondary,
-                                    fontSize = WuppTextSize.Body,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                IconButton(
-                                    onClick = { isMemberSearchActive = !isMemberSearchActive },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isMemberSearchActive) Icons.Rounded.Clear else Icons.Rounded.Search,
-                                        contentDescription = appString(R.string.contact_info_search_members),
-                                        tint = colors.textSecondary
+                        subTabs.forEachIndexed { idx, label ->
+                            val selected = mediaWallSubTab == idx
+                            FilterChip(
+                                selected = selected,
+                                onClick = { mediaWallSubTab = idx },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        fontSize = WuppTextSize.BodySmall,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                                     )
-                                }
-                            }
-                            if (isMemberSearchActive) {
-                                OutlinedTextField(
-                                    value = memberSearchQuery,
-                                    onValueChange = { memberSearchQuery = it },
-                                    placeholder = { Text(stringResource(R.string.ui_contact_info_search_members), fontSize = WuppTextSize.Body) },
-                                    singleLine = true,
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = colors.pillActiveBg,
+                                    selectedLabelColor = colors.pillActiveText,
+                                    containerColor = colors.pillInactiveBg,
+                                    labelColor = colors.textSecondary
+                                )
+                            )
+                        }
+                    }
+                }
+
+                when (mediaWallSubTab) {
+                    0 -> {
+                        if (wallMediaItems.isEmpty()) {
+                            item(key = "media_wall_empty") {
+                                Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .background(colors.appSurface)
-                                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = colors.accentGreen,
-                                        unfocusedBorderColor = colors.divider,
-                                        focusedTextColor = colors.textPrimary,
-                                        unfocusedTextColor = colors.textPrimary
-                                    )
-                                )
-                            }
-                        }
-
-                        // "You" row
-                        item(key = "member_you") {
-                            val ownPhone = remember(chatJid) {
-                                runCatching { com.wa.beastclient.core.service.WaRealtimeService.bridgeStatus.value.ownJid.substringBefore("@") }.getOrDefault("")
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(colors.appSurface)
-                                    .clickable {
-                                        Toast.makeText(context, appString(R.string.contact_info_this_is_your_account), Toast.LENGTH_SHORT).show()
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.accentGreen.copy(alpha = 0.25f)),
-                                    contentAlignment = Alignment.Center
+                                        .padding(horizontal = 16.dp, vertical = 22.dp)
                                 ) {
                                     Text(
-                                        text = stringResource(R.string.ui_call_you),
-                                        color = colors.accentGreen,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = WuppTextSize.BodySmall
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.ui_call_you),
-                                        color = colors.textPrimary,
-                                        fontSize = WuppTextSize.BodyLarge,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = if (ownPhone.isNotBlank()) "+$ownPhone" else appString(R.string.contact_info_add_member_tag),
-                                        color = colors.brightGreen,
-                                        fontSize = WuppTextSize.BodySmall
-                                    )
-                                }
-                                val isSelfAdmin = groupAdmins.contains("me") ||
-                                    groupAdmins.any { it.contains("me@") } ||
-                                    (bridgeStatus.ownJid.isNotBlank() && isGroupMemberAdmin(bridgeStatus.ownJid, bridgeStatus.ownJid, null, groupAdmins)) ||
-                                    (bridgeStatus.ownLid.isNotBlank() && isGroupMemberAdmin(bridgeStatus.ownLid, bridgeStatus.ownJid, null, groupAdmins))
-                                if (isSelfAdmin) {
-                                    AdminBadge(colors.accentGreen, colors.brightGreen)
-                                }
-                            }
-                        }
-
-                        // List of other group participants
-                        items(filteredMembers, key = { it }) { participantJid ->
-                            val meta = com.wa.beastclient.domain.contacts.ParticipantDisplayResolver.lookupMeta(
-                                participantJid,
-                                participantMeta,
-                                lidToPn
-                            )
-                            val resolved = com.wa.beastclient.domain.contacts.ParticipantDisplayResolver.resolve(
-                                rawJidOrText = participantJid,
-                                ownJid = bridgeStatus.ownJid,
-                                ownLid = bridgeStatus.ownLid,
-                                participantMeta = participantMeta,
-                                chatsByJid = chatsByJid,
-                                contactsByJid = contactsByJid,
-                                lidToPn = lidToPn,
-                                prefixPushWithTilde = false
-                            )
-                            val resolvedChatJid = resolved.canonicalJid.ifBlank { resolveMemberChatJid(participantJid, meta) }
-                            val pPhone = resolved.secondaryPhone.ifBlank { resolveMemberDisplayPhone(participantJid, meta) }
-                            val pName = resolved.primary
-                            val isAdmin = isGroupMemberAdmin(participantJid, resolvedChatJid, meta, groupAdmins)
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(colors.appSurface)
-                                    .clickable {
-                                        activeMemberActionTarget = MemberActionTarget(
-                                            participantJid = participantJid,
-                                            chatJid = resolvedChatJid,
-                                            displayName = pName,
-                                            phone = pPhone,
-                                            avatarPath = resolved.avatarPath ?: meta?.avatarPath
-                                        )
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ContactAvatar(
-                                    jid = resolvedChatJid,
-                                    avatarPath = resolved.avatarPath ?: meta?.avatarPath,
-                                    isGroup = false,
-                                    size = 44.dp
-                                )
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = pName,
-                                        color = colors.textPrimary,
-                                        fontSize = WuppTextSize.BodyLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = pPhone.ifBlank { appString(R.string.contact_info_private_whatsapp_id) },
+                                        text = stringResource(R.string.ui_contact_info_no_photos_or_videos_shared),
                                         color = colors.textSecondary,
-                                        fontSize = WuppTextSize.BodySmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        fontSize = WuppTextSize.BodySmall
                                     )
                                 }
-                                if (isAdmin) {
-                                    AdminBadge(colors.accentGreen, colors.brightGreen)
-                                }
                             }
-                        }
-
-                        item(key = "members_footer") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(colors.appSurface)
-                                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                            ) {
-                                Text(
-                                    text = appString(R.string.contact_info_see_all_members, totalMembersCount),
-                                    color = colors.brightGreen,
-                                    fontSize = WuppTextSize.Body,
-                                    fontWeight = FontWeight.Medium,
+                        } else {
+                            val rows = wallMediaItems.chunked(3)
+                            items(rows, key = { row -> row.joinToString("_") { it.id } }) { rowItems ->
+                                Row(
                                     modifier = Modifier
-                                        .clickable {
-                                            isMemberSearchActive = true
-                                        }
-                                        .padding(vertical = 6.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.ui_contact_info_view_member_changes),
-                                    color = colors.brightGreen,
-                                    fontSize = WuppTextSize.Body,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier
-                                        .clickable {
-                                            Toast.makeText(context, appString(R.string.contact_info_no_recent_participant_changes), Toast.LENGTH_SHORT).show()
-                                        }
-                                        .padding(vertical = 6.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        // 1:1 Contact Overview Tab
-                        item(key = "dm_overview_about") {
-                            SettingsCard(
-                                title = appString(R.string.ui_whats_app_settings_about),
-                                subtitle = effectiveAbout.ifBlank { appString(R.string.contact_info_hey_there_i_am_using_whatsapp) },
-                                icon = Icons.AutoMirrored.Rounded.Chat,
-                                colors = colors,
-                                onClick = {}
-                            )
-                        }
-
-                        item(key = "dm_overview_phone") {
-                            val phone = chatJid.substringBefore("@")
-                            SettingsCard(
-                                title = appString(R.string.link_mode_phone),
-                                subtitle = "+$phone",
-                                icon = Icons.Rounded.Call,
-                                colors = colors,
-                                trailing = {
-                                    IconButton(onClick = {
-                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        cb.setPrimaryClip(ClipData.newPlainText("phone", "+$phone"))
-                                        Toast.makeText(context, appString(R.string.contact_info_phone_number_copied), Toast.LENGTH_SHORT).show()
-                                    }) {
-                                        Icon(Icons.Rounded.ContentCopy, appString(R.string.ui_git_hub_copy), tint = colors.accentGreen)
-                                    }
-                                },
-                                onClick = {}
-                            )
-                        }
-
-                        item(key = "dm_overview_media_shortcut") {
-                            SettingsCard(
-                                title = appString(R.string.contact_info_media_links_and_docs),
-                                subtitle = appString(R.string.contact_info_media_docs_links, wallMediaItems.size, docItems.size, linkItems.size),
-                                icon = Icons.Rounded.PhotoLibrary,
-                                colors = colors,
-                                onClick = { selectedTab = 1 }
-                            )
-                        }
-
-                        item(key = "dm_overview_stealth") {
-                            SettingsCard(
-                                title = appString(R.string.contact_info_stealth_amp_ghost_privacy),
-                                subtitle = appString(R.string.contact_info_privacy_summary, if (effectivePrivacy.sendReadReceipts) appString(R.string.contact_info_on) else appString(R.string.contact_info_off_ghost), if (effectivePrivacy.sendPlayedReceipts) appString(R.string.contact_info_on) else appString(R.string.applock_mode_off), if (effectivePrivacy.sendChatPresence) appString(R.string.contact_info_on) else appString(R.string.applock_mode_off)),
-                                icon = Icons.Rounded.Shield,
-                                colors = colors,
-                                onClick = { showGhostPrivacySheet = true }
-                            )
-                        }
-                    }
-                }
-
-                1 -> {
-                    // Full Media, Docs & Links Wall
-                    item(key = "media_wall_subtabs") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(colors.appSurface)
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            val subTabs = listOf(
-                                appString(R.string.contact_info_media, wallMediaItems.size),
-                                appString(R.string.contact_info_docs, docItems.size),
-                                appString(R.string.contact_info_links, linkItems.size)
-                            )
-                            subTabs.forEachIndexed { idx, label ->
-                                val selected = mediaWallSubTab == idx
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { mediaWallSubTab = idx },
-                                    label = {
-                                        Text(
-                                            text = label,
-                                            fontSize = WuppTextSize.BodySmall,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = colors.pillActiveBg,
-                                        selectedLabelColor = colors.pillActiveText,
-                                        containerColor = colors.pillInactiveBg,
-                                        labelColor = colors.textSecondary
-                                    )
-                                )
-                            }
-                        }
-                    }
-
-                    when (mediaWallSubTab) {
-                        0 -> {
-                            if (wallMediaItems.isEmpty()) {
-                                item(key = "media_wall_empty") {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(colors.appSurface)
-                                            .padding(horizontal = 16.dp, vertical = 22.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.ui_contact_info_no_photos_or_videos_shared),
-                                            color = colors.textSecondary,
-                                            fontSize = WuppTextSize.BodySmall
-                                        )
-                                    }
-                                }
-                            } else {
-                                val rows = wallMediaItems.chunked(3)
-                                items(rows, key = { row -> row.joinToString("_") { it.id } }) { rowItems ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(colors.appSurface)
-                                            .padding(horizontal = 14.dp, vertical = 3.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        for (col in 0 until 3) {
-                                            val itemMsg = rowItems.getOrNull(col)
-                                            if (itemMsg == null) {
-                                                Spacer(modifier = Modifier.weight(1f))
-                                            } else {
-                                                val localFile = itemMsg.localMediaPath?.let { p ->
-                                                    File(p).takeIf { it.exists() && it.length() > 0L }
-                                                }
-                                                val isVideo = itemMsg.msgType.equals("VIDEO", ignoreCase = true)
-                                                val isDownloading = itemMsg.id in downloadingMediaIds
-                                                val thumb by produceState<ImageBitmap?>(
-                                                    initialValue = null,
-                                                    key1 = localFile?.absolutePath,
-                                                    key2 = isVideo
-                                                ) {
-                                                    value = loadChatWallThumbnail(localFile?.absolutePath, isVideo)
-                                                }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .aspectRatio(1f)
-                                                        .clip(RoundedCornerShape(WuppRadius.Medium))
-                                                        .background(colors.pillInactiveBg)
-                                                        .clickable {
-                                                            if (localFile != null) {
-                                                                mediaViewerTarget = itemMsg
-                                                            } else if (!isDownloading) {
-                                                                viewModel.requestMediaDownload(itemMsg, userInitiated = true)
-                                                            }
-                                                        },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    if (thumb != null) {
-                                                        Image(
-                                                            bitmap = thumb!!,
-                                                            contentDescription = if (isVideo) appString(R.string.contact_info_video_thumbnail) else appString(R.string.contact_info_photo_thumbnail),
-                                                            contentScale = ContentScale.Crop,
-                                                            modifier = Modifier.fillMaxSize()
-                                                        )
-                                                    } else {
-                                                        Icon(
-                                                            imageVector = if (isVideo) Icons.Rounded.Videocam else Icons.Rounded.PhotoSizeSelectActual,
-                                                            contentDescription = null,
-                                                            tint = colors.textSecondary
-                                                        )
-                                                    }
-
-                                                    if (localFile == null) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .fillMaxSize()
-                                                                .background(Color.Black.copy(alpha = 0.42f)),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            if (isDownloading) {
-                                                                CircularProgressIndicator(
-                                                                    color = Color.White,
-                                                                    strokeWidth = 2.dp,
-                                                                    modifier = Modifier.size(22.dp)
-                                                                )
-                                                            } else {
-                                                                Icon(
-                                                                    imageVector = Icons.Rounded.Download,
-                                                                    contentDescription = appString(R.string.contact_info_download_media),
-                                                                    tint = Color.White,
-                                                                    modifier = Modifier.size(24.dp)
-                                                                )
-                                                            }
+                                        .fillMaxWidth()
+                                        .background(colors.appSurface)
+                                        .padding(horizontal = 14.dp, vertical = 3.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    for (col in 0 until 3) {
+                                        val itemMsg = rowItems.getOrNull(col)
+                                        if (itemMsg == null) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        } else {
+                                            val localFile = itemMsg.localMediaPath?.let { p ->
+                                                File(p).takeIf { it.exists() && it.length() > 0L }
+                                            }
+                                            val isVideo = itemMsg.msgType.equals("VIDEO", ignoreCase = true)
+                                            val isDownloading = itemMsg.id in downloadingMediaIds
+                                            val thumb by produceState<ImageBitmap?>(
+                                                initialValue = null,
+                                                key1 = localFile?.absolutePath,
+                                                key2 = isVideo
+                                            ) {
+                                                value = loadChatWallThumbnail(localFile?.absolutePath, isVideo)
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .aspectRatio(1f)
+                                                    .clip(RoundedCornerShape(WuppRadius.Medium))
+                                                    .background(colors.pillInactiveBg)
+                                                    .combinedClickable(onLongClick = { togglePicked(itemMsg) }) {
+                                                        if (picked.isNotEmpty()) {
+                                                            togglePicked(itemMsg)
+                                                        } else if (localFile != null) {
+                                                            mediaViewerTarget = itemMsg
+                                                        } else if (!isDownloading) {
+                                                            viewModel.requestMediaDownload(itemMsg, userInitiated = true)
                                                         }
-                                                    } else if (isVideo) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .align(Alignment.BottomStart)
-                                                                .padding(6.dp)
-                                                                .clip(CircleShape)
-                                                                .background(Color.Black.copy(alpha = 0.62f))
-                                                                .padding(4.dp)
-                                                        ) {
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (thumb != null) {
+                                                    Image(
+                                                        bitmap = thumb!!,
+                                                        contentDescription = if (isVideo) appString(R.string.contact_info_video_thumbnail) else appString(R.string.contact_info_photo_thumbnail),
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = if (isVideo) Icons.Rounded.Videocam else Icons.Rounded.PhotoSizeSelectActual,
+                                                        contentDescription = null,
+                                                        tint = colors.textSecondary
+                                                    )
+                                                }
+
+                                                if (itemMsg.id in picked) PickedMark(Modifier.align(Alignment.TopEnd).padding(6.dp))
+                                                if (localFile == null) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .background(Color.Black.copy(alpha = 0.42f)),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        if (isDownloading) {
+                                                            CircularProgressIndicator(
+                                                                color = Color.White,
+                                                                strokeWidth = 2.dp,
+                                                                modifier = Modifier.size(22.dp)
+                                                            )
+                                                        } else {
                                                             Icon(
-                                                                imageVector = Icons.Rounded.PlayArrow,
-                                                                contentDescription = appString(R.string.contact_info_video_cd),
+                                                                imageVector = Icons.Rounded.Download,
+                                                                contentDescription = appString(R.string.contact_info_download_media),
                                                                 tint = Color.White,
-                                                                modifier = Modifier.size(14.dp)
+                                                                modifier = Modifier.size(24.dp)
                                                             )
                                                         }
                                                     }
+                                                } else if (isVideo) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .align(Alignment.BottomStart)
+                                                            .padding(6.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color.Black.copy(alpha = 0.62f))
+                                                            .padding(4.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.PlayArrow,
+                                                            contentDescription = appString(R.string.contact_info_video_cd),
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(14.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -1228,293 +887,484 @@ fun ContactInfoScreen(
                                 }
                             }
                         }
+                    }
 
-                        1 -> {
-                            if (docItems.isEmpty()) {
-                                item(key = "docs_wall_empty") {
+                    1 -> items(audioItems, key = { "wall_audio_${it.id}" }) { m ->
+                        AudioWallRow(
+                            message = m,
+                            sender = if (m.isFromMe) appString(R.string.ui_call_you) else m.senderName.ifBlank { chatTitle },
+                            date = com.wa.beastclient.ui.components.formatChatListTime(m.timestamp),
+                            downloading = m.id in downloadingMediaIds,
+                            picked = m.id in picked,
+                            picking = picked.isNotEmpty(),
+                            onToggle = { togglePicked(m) },
+                            onDownload = { viewModel.requestMediaDownload(m, userInitiated = true) }
+                        )
+                    }
+
+                    2 -> {
+                        if (docItems.isEmpty()) {
+                            item(key = "docs_wall_empty") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(colors.appSurface)
+                                        .padding(horizontal = 16.dp, vertical = 22.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.ui_contact_info_no_documents_shared_in_this),
+                                        color = colors.textSecondary,
+                                        fontSize = WuppTextSize.BodySmall
+                                    )
+                                }
+                            }
+                        } else {
+                            items(docItems, key = { "wall_doc_${it.id}" }) { docMsg ->
+                                val title = remember(docMsg.id, docMsg.body) {
+                                    resolveDocumentTitleLine(docMsg.body).ifBlank { appString(R.string.contact_info_document) }
+                                }
+                                val extBadge = remember(title) {
+                                    title.substringAfterLast('.', "")
+                                        .uppercase(Locale.US)
+                                        .take(4)
+                                        .ifBlank { "DOC" }
+                                }
+                                val localFile = docMsg.localMediaPath?.let { p ->
+                                    File(p).takeIf { it.exists() && it.length() > 0L }
+                                }
+                                val isDownloading = docMsg.id in downloadingMediaIds
+                                val sizeLabel = remember(docMsg.fileSize, localFile?.length()) {
+                                    val bytes = localFile?.length() ?: docMsg.fileSize
+                                    if (bytes > 0L) formatBytesCompact(bytes) else ""
+                                }
+                                val dateLabel = formatMessageClock(
+                                    docMsg.timestamp,
+                                    includeSeconds = false,
+                                    use24Hour = use24Hour
+                                )
+                                val metaLine = listOfNotNull(
+                                    sizeLabel.takeIf { it.isNotBlank() },
+                                    dateLabel,
+                                    if (localFile != null) appString(R.string.contact_info_tap_to_open) else if (isDownloading) appString(R.string.document_message_card_downloading) else appString(R.string.contact_info_tap_to_download)
+                                ).joinToString(" · ")
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(colors.appSurface)
+                                        .background(if (docMsg.id in picked) colors.accentGreen.copy(alpha = 0.16f) else Color.Transparent)
+                                        .combinedClickable(onLongClick = { togglePicked(docMsg) }) {
+                                            if (picked.isNotEmpty()) {
+                                                togglePicked(docMsg)
+                                            } else if (localFile != null) {
+                                                openDocumentNatively(context, docMsg, localFile) { pdfFile ->
+                                                    fallbackPdfTarget = pdfFile to title
+                                                }
+                                            } else if (!isDownloading) {
+                                                viewModel.requestMediaDownload(docMsg, userInitiated = true)
+                                            }
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(colors.appSurface)
-                                            .padding(horizontal = 16.dp, vertical = 22.dp)
+                                            .size(42.dp)
+                                            .clip(RoundedCornerShape(WuppRadius.Medium))
+                                            .background(colors.pillActiveBg),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            text = stringResource(R.string.ui_contact_info_no_documents_shared_in_this),
-                                            color = colors.textSecondary,
-                                            fontSize = WuppTextSize.BodySmall
-                                        )
-                                    }
-                                }
-                            } else {
-                                items(docItems, key = { "wall_doc_${it.id}" }) { docMsg ->
-                                    val title = remember(docMsg.id, docMsg.body) {
-                                        resolveDocumentTitleLine(docMsg.body).ifBlank { appString(R.string.contact_info_document) }
-                                    }
-                                    val extBadge = remember(title) {
-                                        title.substringAfterLast('.', "")
-                                            .uppercase(Locale.US)
-                                            .take(4)
-                                            .ifBlank { "DOC" }
-                                    }
-                                    val localFile = docMsg.localMediaPath?.let { p ->
-                                        File(p).takeIf { it.exists() && it.length() > 0L }
-                                    }
-                                    val isDownloading = docMsg.id in downloadingMediaIds
-                                    val sizeLabel = remember(docMsg.fileSize, localFile?.length()) {
-                                        val bytes = localFile?.length() ?: docMsg.fileSize
-                                        if (bytes > 0L) formatBytesCompact(bytes) else ""
-                                    }
-                                    val dateLabel = formatMessageClock(
-                                        docMsg.timestamp,
-                                        includeSeconds = false,
-                                        use24Hour = use24Hour
-                                    )
-                                    val metaLine = listOfNotNull(
-                                        sizeLabel.takeIf { it.isNotBlank() },
-                                        dateLabel,
-                                        if (localFile != null) appString(R.string.contact_info_tap_to_open) else if (isDownloading) appString(R.string.document_message_card_downloading) else appString(R.string.contact_info_tap_to_download)
-                                    ).joinToString(" · ")
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(colors.appSurface)
-                                            .clickable {
-                                                if (localFile != null) {
-                                                    openDocumentNatively(context, docMsg, localFile) { pdfFile ->
-                                                        fallbackPdfTarget = pdfFile to title
-                                                    }
-                                                } else if (!isDownloading) {
-                                                    viewModel.requestMediaDownload(docMsg, userInitiated = true)
-                                                }
-                                            }
-                                            .padding(horizontal = 16.dp, vertical = 11.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(42.dp)
-                                                .clip(RoundedCornerShape(WuppRadius.Medium))
-                                                .background(colors.pillActiveBg),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (isDownloading) {
-                                                CircularProgressIndicator(
-                                                    color = colors.pillActiveText,
-                                                    strokeWidth = 2.dp,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            } else {
-                                                Text(
-                                                    text = extBadge,
-                                                    color = colors.pillActiveText,
-                                                    fontSize = WuppTextSize.Caption,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = title,
-                                                color = colors.textPrimary,
-                                                fontSize = WuppTextSize.BodyLarge,
-                                                fontWeight = FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text(
-                                                text = metaLine,
-                                                color = colors.textSecondary,
-                                                fontSize = WuppTextSize.Label,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        if (localFile == null && !isDownloading) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Download,
-                                                contentDescription = appString(R.string.contact_info_download_document),
-                                                tint = colors.accentGreen,
-                                                modifier = Modifier.size(20.dp)
+                                        if (isDownloading) {
+                                            CircularProgressIndicator(
+                                                color = colors.pillActiveText,
+                                                strokeWidth = 2.dp,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         } else {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Description,
-                                                contentDescription = null,
-                                                tint = colors.textSecondary,
-                                                modifier = Modifier.size(20.dp)
+                                            Text(
+                                                text = extBadge,
+                                                color = colors.pillActiveText,
+                                                fontSize = WuppTextSize.Caption,
+                                                fontWeight = FontWeight.Bold
                                             )
                                         }
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = title,
+                                            color = colors.textPrimary,
+                                            fontSize = WuppTextSize.BodyLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = metaLine,
+                                            color = colors.textSecondary,
+                                            fontSize = WuppTextSize.Label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (localFile == null && !isDownloading) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = appString(R.string.contact_info_download_document),
+                                            tint = colors.accentGreen,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Description,
+                                            contentDescription = null,
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
                                     }
                                 }
                             }
                         }
+                    }
 
-                        else -> {
-                            if (linkItems.isEmpty()) {
-                                item(key = "links_wall_empty") {
+                    else -> {
+                        if (linkItems.isEmpty()) {
+                            item(key = "links_wall_empty") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(colors.appSurface)
+                                        .padding(horizontal = 16.dp, vertical = 22.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.ui_contact_info_no_links_shared_in_this),
+                                        color = colors.textSecondary,
+                                        fontSize = WuppTextSize.BodySmall
+                                    )
+                                }
+                            }
+                        } else {
+                            items(linkItems, key = { "${it.messageId}_${it.openUrl}" }) { link ->
+                                val dateLabel = formatMessageClock(
+                                    link.timestampMs,
+                                    includeSeconds = false,
+                                    use24Hour = use24Hour
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(colors.appSurface)
+                                        .clickable {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse(link.openUrl)).apply {
+                                                        // WhatsApp chat/channel/group links open in Wupp.
+                                                        if (com.wa.beastclient.core.links.WhatsAppLinks.opensInWupp(link.openUrl)) {
+                                                            setPackage(context.packageName)
+                                                            putExtra(com.wa.beastclient.EXTRA_FROM_INSIDE_WUPP, true)
+                                                        }
+                                                    }
+                                                )
+                                            }.onFailure {
+                                                Toast.makeText(context, appString(R.string.contact_info_no_app_available_to_open_link), Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(colors.appSurface)
-                                            .padding(horizontal = 16.dp, vertical = 22.dp)
+                                            .size(42.dp)
+                                            .clip(RoundedCornerShape(WuppRadius.Medium))
+                                            .background(colors.pillActiveBg),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            text = stringResource(R.string.ui_contact_info_no_links_shared_in_this),
-                                            color = colors.textSecondary,
-                                            fontSize = WuppTextSize.BodySmall
+                                        Icon(
+                                            imageVector = Icons.Rounded.Link,
+                                            contentDescription = null,
+                                            tint = colors.pillActiveText,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
-                                }
-                            } else {
-                                items(linkItems, key = { "${it.messageId}_${it.openUrl}" }) { link ->
-                                    val dateLabel = formatMessageClock(
-                                        link.timestampMs,
-                                        includeSeconds = false,
-                                        use24Hour = use24Hour
-                                    )
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(colors.appSurface)
-                                            .clickable {
-                                                runCatching {
-                                                    context.startActivity(
-                                                        Intent(Intent.ACTION_VIEW, Uri.parse(link.openUrl)).apply {
-                                                            // WhatsApp chat/channel/group links open in Wupp.
-                                                            if (com.wa.beastclient.core.links.WhatsAppLinks.opensInWupp(link.openUrl)) {
-                                                                setPackage(context.packageName)
-                                                                putExtra(com.wa.beastclient.EXTRA_FROM_INSIDE_WUPP, true)
-                                                            }
-                                                        }
-                                                    )
-                                                }.onFailure {
-                                                    Toast.makeText(context, appString(R.string.contact_info_no_app_available_to_open_link), Toast.LENGTH_SHORT).show()
-                                                }
-                                            }
-                                            .padding(horizontal = 16.dp, vertical = 11.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(42.dp)
-                                                .clip(RoundedCornerShape(WuppRadius.Medium))
-                                                .background(colors.pillActiveBg),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Link,
-                                                contentDescription = null,
-                                                tint = colors.pillActiveText,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = link.rawUrl,
+                                            color = colors.brightGreen,
+                                            fontSize = WuppTextSize.Body,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "${link.host} · $dateLabel",
+                                            color = colors.textSecondary,
+                                            fontSize = WuppTextSize.Label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (link.snippet.isNotBlank() && link.snippet != link.rawUrl) {
                                             Text(
-                                                text = link.rawUrl,
-                                                color = colors.brightGreen,
-                                                fontSize = WuppTextSize.Body,
-                                                fontWeight = FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text(
-                                                text = "${link.host} · $dateLabel",
-                                                color = colors.textSecondary,
+                                                text = link.snippet,
+                                                color = colors.textSecondary.copy(alpha = 0.8f),
                                                 fontSize = WuppTextSize.Label,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            if (link.snippet.isNotBlank() && link.snippet != link.rawUrl) {
-                                                Text(
-                                                    text = link.snippet,
-                                                    color = colors.textSecondary.copy(alpha = 0.8f),
-                                                    fontSize = WuppTextSize.Label,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-
-                    item(key = "media_manage_storage") {
-                        val totalBytes = remember(galleryMedia, docItems) {
-                            (galleryMedia + docItems).distinctBy { it.id }.sumOf { m ->
-                                m.localMediaPath?.let { p -> File(p).takeIf { it.exists() }?.length() ?: 0L } ?: 0L
-                            }
-                        }
-                        val formattedSize = remember(totalBytes) {
-                            formatBytesCompact(totalBytes)
-                        }
-
-                        SettingsCard(
-                            title = appString(R.string.contact_info_manage_storage),
-                            subtitle = formattedSize,
-                            icon = Icons.Rounded.Folder,
-                            colors = colors,
-                            onClick = {
-                                Toast.makeText(context, appString(R.string.contact_info_storage_used_by_this_chat, formattedSize), Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                    }
-
-                    item(key = "media_visibility_card") {
-                        SettingsCard(
-                            title = appString(R.string.ui_contact_info_media_visibility),
-                            subtitle = mediaVisibilityLabel,
-                            icon = Icons.Rounded.PhotoLibrary,
-                            colors = colors,
-                            onClick = { showMediaVisibilityDialog = true }
-                        )
                     }
                 }
 
-                2 -> {
-                    // Settings Tab (Image 1)
-                    item(key = "settings_header_label") {
+                item(key = "media_manage_storage") {
+                    val totalBytes = remember(galleryMedia, docItems) {
+                        (galleryMedia + docItems).distinctBy { it.id }.sumOf { m ->
+                            m.localMediaPath?.let { p -> File(p).takeIf { it.exists() }?.length() ?: 0L } ?: 0L
+                        }
+                    }
+                    val formattedSize = remember(totalBytes) {
+                        formatBytesCompact(totalBytes)
+                    }
+
+                    SettingsCard(
+                        title = appString(R.string.contact_info_manage_storage),
+                        subtitle = formattedSize,
+                        icon = Icons.Rounded.Folder,
+                        colors = colors,
+                        onClick = {
+                            Toast.makeText(context, appString(R.string.contact_info_storage_used_by_this_chat, formattedSize), Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                }
+
+                item(key = "media_visibility_card") {
+                    SettingsCard(
+                        title = appString(R.string.ui_contact_info_media_visibility),
+                        subtitle = mediaVisibilityLabel,
+                        icon = Icons.Rounded.PhotoLibrary,
+                        colors = colors,
+                        onClick = { showMediaVisibilityDialog = true }
+                    )
+                }
+            } else {
+                item(key = "hero_section") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(colors.appSurface)
+                            .padding(top = 18.dp, bottom = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(124.dp)
+                                .clip(CircleShape)
+                                .clickable { showProfilePhotoLightbox = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ContactAvatar(
+                                jid = chatJid,
+                                avatarPath = chat?.avatarPath,
+                                isGroup = isGroup,
+                                size = 118.dp
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
                         Text(
-                            text = stringResource(R.string.nav_settings),
-                            color = colors.textSecondary,
-                            fontSize = WuppTextSize.BodySmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                            text = chatTitle,
+                            color = colors.textPrimary,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 24.dp)
                         )
-                    }
 
-                    // Notifications / Mute
-                    item(key = "settings_notifications") {
-                        val isMuted = chat?.isMuted == true
-                        SettingsCard(
-                            title = appString(R.string.first_install_setup_notifications),
-                            subtitle = if (isMuted) appString(R.string.per_chat_quick_controls_muted) else appString(R.string.home_filter_all),
-                            icon = if (isMuted) Icons.Rounded.NotificationsOff else Icons.Rounded.Notifications,
-                            colors = colors,
-                            onClick = {
-                                viewModel.muteChats(listOf(chatJid), !isMuted)
+                        // Their WhatsApp @username, when they have one and WhatsApp shared it (#98).
+                        if (!isGroup && !isChannel) {
+                            val usernameIds = remember(chatJid) {
+                                val lidToPn = com.wa.beastclient.core.service.WaRealtimeService.persistedLidToPn
+                                buildList {
+                                    add(chatJid)
+                                    lidToPn[chatJid]?.let(::add)
+                                    lidToPn.entries.firstOrNull { it.value == chatJid }?.key?.let(::add)
+                                }.distinct()
                             }
-                        )
-                    }
+                            val username by remember(usernameIds) { dao.observeUsernameFor(usernameIds) }
+                                .collectAsStateWithLifecycle(initialValue = null)
+                            username?.takeIf { it.isNotBlank() }?.let { handle ->
+                                val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                                Text(
+                                    text = "@$handle",
+                                    color = colors.accentGreen,
+                                    fontSize = WuppTextSize.Body,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp, start = 24.dp, end = 24.dp)
+                                        .clip(RoundedCornerShape(WuppRadius.Small))
+                                        .clickable(onClickLabel = appString(R.string.username_copy)) {
+                                            clipboard.setText(androidx.compose.ui.text.AnnotatedString("@$handle"))
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                appString(R.string.username_copied),
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
 
-                    // Media visibility
-                    item(key = "settings_media_visibility") {
-                        SettingsCard(
-                            title = appString(R.string.ui_contact_info_media_visibility),
-                            subtitle = mediaVisibilityLabel,
-                            icon = Icons.Rounded.PhotoSizeSelectActual,
-                            colors = colors,
-                            onClick = { showMediaVisibilityDialog = true }
-                        )
-                    }
+                        Spacer(modifier = Modifier.height(4.dp))
 
-                    // Encryption
+                        val subtitleText = when {
+                            isGroup -> appString(R.string.contact_info_group_members, if (groupParticipants.isNotEmpty()) groupParticipants.size else 1)
+                            isChannel -> appString(R.string.contact_info_public_channel)
+                            chat?.isOnline == true -> appString(R.string.contact_info_online)
+                            contactPhoneDigits.isNotBlank() -> com.wa.beastclient.domain.contacts.DeviceContactFallbackResolver
+                                .formatIntlPhoneCompact(contactPhoneDigits).ifBlank { "+$contactPhoneDigits" }
+                            else -> ""
+                        }
+                        Text(
+                            text = subtitleText,
+                            color = if (chat?.isOnline == true && !isGroup && !isChannel) colors.brightGreen else colors.textSecondary,
+                            fontSize = WuppTextSize.Body,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 24.dp)
+                        )
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        // Equal-width vertical quick-action tiles: [Message] [Audio/Voice chat] [Video]
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            InfoActionPill(
+                                icon = Icons.AutoMirrored.Rounded.Chat,
+                                label = appString(R.string.chat_input_placeholder),
+                                onClick = { onOpenChat(chatJid) },
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            if (!isChannel) {
+                                InfoActionPill(
+                                    icon = Icons.Rounded.Call,
+                                    label = appString(R.string.ui_contact_info_audio),
+                                    onClick = { placeCall(chatJid, chatTitle, chat?.avatarPath, false) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (!isGroup) InfoActionPill(
+                                    icon = Icons.Rounded.Videocam,
+                                    label = appString(R.string.info_video),
+                                    onClick = { placeCall(chatJid, chatTitle, chat?.avatarPath, true) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (isGroup && canAddMembers) InfoActionPill(
+                                    icon = Icons.Rounded.GroupAdd,
+                                    label = appString(R.string.info_add),
+                                    onClick = { addingMembers = true },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            InfoActionPill(
+                                icon = Icons.Rounded.Search,
+                                label = appString(R.string.ui_home_appearance_search),
+                                onClick = {
+                                    ChatSearchRequest.chatJid = chatJid
+                                    onOpenChat(chatJid)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                if (isGroup) {
+                    if (groupInfo?.description?.isNotBlank() == true || canEditGroup) {
+                        item(key = "group_description") {
+                            val text = groupInfo?.description.orEmpty()
+                            PlainInfoRow(
+                                title = text.ifBlank { appString(R.string.group_description_add) },
+                                subtitle = "",
+                                titleColor = if (text.isBlank()) colors.brightGreen else colors.textPrimary,
+                                onClick = if (canEditGroup) ({ editingText = "description" }) else null
+                            )
+                        }
+                    }
+                } else if (effectiveAbout.isNotBlank()) {
+                    item(key = "about") {
+                        PlainInfoRow(title = effectiveAbout, subtitle = appString(R.string.ui_whats_app_settings_about), titleColor = colors.textPrimary, onClick = null)
+                    }
+                }
+                item(key = "band_media") { InfoBand() }
+                item(key = "media_strip") {
+                    InfoMediaStrip(
+                        items = wallMediaItems,
+                        count = wallMediaItems.size + audioItems.size + docItems.size + linkItems.size,
+                        onOpen = { mediaOpen = true }
+                    )
+                }
+                item(key = "band_settings") { InfoBand() }
+                item(key = "settings_notifications") {
+                    val isMuted = chat?.isMuted == true
+                    SettingsCard(
+                        title = appString(R.string.first_install_setup_notifications),
+                        subtitle = if (isMuted) appString(R.string.per_chat_quick_controls_muted) else appString(R.string.home_filter_all),
+                        icon = if (isMuted) Icons.Rounded.NotificationsOff else Icons.Rounded.Notifications,
+                        colors = colors,
+                        onClick = {
+                            viewModel.muteChats(listOf(chatJid), !isMuted)
+                        }
+                    )
+                }
+                item(key = "settings_media_visibility") {
+                    SettingsCard(
+                        title = appString(R.string.ui_contact_info_media_visibility),
+                        subtitle = mediaVisibilityLabel,
+                        icon = Icons.Rounded.PhotoSizeSelectActual,
+                        colors = colors,
+                        onClick = { showMediaVisibilityDialog = true }
+                    )
+                }
+                item(key = "settings_wallpaper") {
+                    SettingsCard(
+                        title = appString(R.string.ui_contact_info_wallpaper_sound),
+                        subtitle = appString(R.string.contact_info_customize_background_wallpaper_for_this_chat),
+                        icon = Icons.Rounded.Wallpaper,
+                        colors = colors,
+                        onClick = { showWallpaperDialog = true }
+                    )
+                }
+                item(key = "settings_auto_download") {
+                    val perChatMask = remember(stealthConfig, chatJid) {
+                        StealthMatrixManager.getPerChatAutoDownloadMask(chatJid)
+                    }
+                    SettingsCard(
+                        title = appString(R.string.ui_contact_info_media_auto_download),
+                        subtitle = if (perChatMask != null)
+                            appString(R.string.contact_info_custom, StealthMatrixManager.formatAutoDownloadSummary(perChatMask))
+                        else
+                            appString(R.string.contact_info_following_global_settings),
+                        icon = Icons.Rounded.Download,
+                        colors = colors,
+                        onClick = { showAutoDownloadSheet = true }
+                    )
+                }
+                if (!isChannel) {
                     item(key = "settings_encryption") {
                         SettingsCard(
                             title = appString(R.string.contact_info_encryption),
@@ -1526,8 +1376,6 @@ fun ContactInfoScreen(
                             }
                         )
                     }
-
-                    // Chat lock
                     item(key = "settings_chat_lock") {
                         val isLocked = chat?.isLocked == true
                         SettingsCard(
@@ -1543,7 +1391,10 @@ fun ContactInfoScreen(
                                     },
                                     colors = SwitchDefaults.colors(
                                         checkedThumbColor = Color.White,
-                                        checkedTrackColor = colors.accentGreen
+                                        checkedTrackColor = colors.accentGreen,
+                                        uncheckedThumbColor = colors.textSecondary,
+                                        uncheckedBorderColor = colors.textSecondary,
+                                        uncheckedTrackColor = Color.Transparent
                                     )
                                 )
                             },
@@ -1552,161 +1403,334 @@ fun ContactInfoScreen(
                             }
                         )
                     }
-
-                    // Restricted chat
-                    item(key = "settings_restricted_chat") {
-                        SettingsCard(
-                            title = appString(R.string.contact_info_restricted_chat),
-                            subtitle = appString(R.string.applock_mode_off),
-                            icon = Icons.Rounded.Shield,
-                            colors = colors,
-                            onClick = {
-                                Toast.makeText(context, appString(R.string.contact_info_restricted_chat_is_off), Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                    }
-
-                    // Translate messages
-                    item(key = "settings_translate") {
-                        var translateEnabled by remember { mutableStateOf(false) }
-                        SettingsCard(
-                            title = appString(R.string.contact_info_translate_messages),
-                            subtitle = if (translateEnabled) appString(R.string.contact_info_on) else appString(R.string.applock_mode_off),
-                            icon = Icons.Rounded.Translate,
-                            colors = colors,
-                            trailing = {
-                                Switch(
-                                    checked = translateEnabled,
-                                    onCheckedChange = { translateEnabled = it },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = colors.accentGreen
-                                    )
-                                )
-                            },
-                            onClick = { translateEnabled = !translateEnabled }
-                        )
-                    }
-
-                    // Add to Favorites
-                    item(key = "settings_favorites") {
-                        val isFav = chat?.isFavorite == true
-                        SettingsCard(
-                            title = if (isFav) appString(R.string.chat_peek_remove_favorite) else appString(R.string.chat_peek_add_favorite),
-                            subtitle = if (isFav) appString(R.string.contact_info_in_favorites_list) else appString(R.string.contact_info_not_in_favorites),
-                            icon = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            colors = colors,
-                            onClick = {
-                                chat?.let { viewModel.toggleFavoriteChat(it) }
-                            }
-                        )
-                    }
-
-                    // Add to list
-                    item(key = "settings_add_to_list") {
-                        SettingsCard(
-                            title = appString(R.string.contact_info_add_to_list),
-                            subtitle = appString(R.string.contact_info_custom_chat_lists),
-                            icon = Icons.Rounded.PlaylistAdd,
-                            colors = colors,
-                            onClick = {
-                                Toast.makeText(context, appString(R.string.contact_info_custom_chat_lists_coming_soon), Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                    }
-
-                    // Wallpaper & sound
-                    item(key = "settings_wallpaper") {
-                        SettingsCard(
-                            title = appString(R.string.ui_contact_info_wallpaper_sound),
-                            subtitle = appString(R.string.contact_info_customize_background_wallpaper_for_this_chat),
-                            icon = Icons.Rounded.Wallpaper,
-                            colors = colors,
-                            onClick = { showWallpaperDialog = true }
-                        )
-                    }
-
-                    // Per-chat media auto-download
-                    item(key = "settings_auto_download") {
-                        val perChatMask = remember(stealthConfig, chatJid) {
-                            StealthMatrixManager.getPerChatAutoDownloadMask(chatJid)
-                        }
-                        SettingsCard(
-                            title = appString(R.string.ui_contact_info_media_auto_download),
-                            subtitle = if (perChatMask != null)
-                                appString(R.string.contact_info_custom, StealthMatrixManager.formatAutoDownloadSummary(perChatMask))
-                            else
-                                appString(R.string.contact_info_following_global_settings),
-                            icon = Icons.Rounded.Download,
-                            colors = colors,
-                            onClick = { showAutoDownloadSheet = true }
-                        )
-                    }
-
-                    // Privacy overrides
                     item(key = "settings_ghost_privacy") {
                         SettingsCard(
-                            title = appString(R.string.contact_info_ghost_privacy_overrides),
+                            title = appString(R.string.chat_privacy),
                             subtitle = appString(R.string.contact_info_blue_ticks_audio_played_receipts_amp),
                             icon = Icons.Rounded.VisibilityOff,
                             colors = colors,
                             onClick = { showGhostPrivacySheet = true }
                         )
                     }
-
-                    // Pin chat shortcut to Home screen
-                    val pinCardChat = chat
-                    if (pinCardChat != null && !pinCardChat.isLocked && !pinCardChat.jid.endsWith("@newsletter") &&
-                        com.wa.beastclient.core.shortcuts.AppShortcutManager.isPinShortcutSupported(context)
-                    ) {
-                        item(key = "settings_add_home_shortcut") {
-                            SettingsCard(
-                                title = stringResource(R.string.ui_contact_info_add_shortcut),
-                                subtitle = stringResource(R.string.ui_contact_info_add_shortcut_subtitle),
-                                icon = Icons.Rounded.AddToHomeScreen,
-                                colors = colors,
-                                onClick = {
-                                    val pinned = com.wa.beastclient.core.shortcuts.AppShortcutManager.requestPinChatShortcut(
-                                        context = context,
-                                        accountId = viewModel.activeAccountId.value,
-                                        chat = pinCardChat
-                                    )
-                                    if (!pinned) {
-                                        Toast.makeText(context, appString(R.string.contact_info_pin_shortcut_failed), Toast.LENGTH_SHORT).show()
-                                    }
-                                }
+                }
+                if (isGroup) {
+                    item(key = "band_members") { InfoBand() }
+                    item(key = "members_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(colors.appSurface)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = appString(R.string.contact_info_members, totalMembersCount),
+                                color = colors.textSecondary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            IconButton(
+                                onClick = { isMemberSearchActive = !isMemberSearchActive },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isMemberSearchActive) Icons.Rounded.Clear else Icons.Rounded.Search,
+                                    contentDescription = appString(R.string.contact_info_search_members),
+                                    tint = colors.textSecondary
+                                )
+                            }
+                        }
+                        if (isMemberSearchActive) {
+                            OutlinedTextField(
+                                value = memberSearchQuery,
+                                onValueChange = { memberSearchQuery = it },
+                                placeholder = { Text(stringResource(R.string.ui_contact_info_search_members), fontSize = WuppTextSize.Body) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(colors.appSurface)
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = colors.accentGreen,
+                                    unfocusedBorderColor = colors.divider,
+                                    focusedTextColor = colors.textPrimary,
+                                    unfocusedTextColor = colors.textPrimary
+                                )
                             )
                         }
                     }
+                    if (canAddMembers) item(key = "member_add") {
+                        MemberActionRow(Icons.Rounded.GroupAdd, appString(R.string.group_add_members)) { addingMembers = true }
+                    }
+                    groupInfo?.inviteLink?.takeIf { it.isNotBlank() }?.let { link ->
+                        item(key = "member_invite") {
+                            MemberActionRow(Icons.Rounded.Link, appString(R.string.group_invite_link)) {
+                                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
+                                runCatching { context.startActivity(Intent.createChooser(send, null)) }
+                            }
+                        }
+                    }
+                    item(key = "member_you") {
+                        val ownPhone = remember(chatJid) {
+                            runCatching { com.wa.beastclient.core.service.WaRealtimeService.bridgeStatus.value.ownJid.substringBefore("@") }.getOrDefault("")
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(colors.appSurface)
+                                .clickable {
+                                    Toast.makeText(context, appString(R.string.contact_info_this_is_your_account), Toast.LENGTH_SHORT).show()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.accentGreen.copy(alpha = 0.25f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.ui_call_you),
+                                    color = colors.accentGreen,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = WuppTextSize.BodySmall
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.ui_call_you),
+                                    color = colors.textPrimary,
+                                    fontSize = WuppTextSize.BodyLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (ownPhone.isNotBlank()) Text(
+                                    text = "+$ownPhone",
+                                    color = colors.brightGreen,
+                                    fontSize = WuppTextSize.BodySmall
+                                )
+                            }
+                            if (isSelfAdmin) {
+                                AdminBadge(colors.accentGreen, colors.brightGreen)
+                            }
+                        }
+                    }
+                    // List of other group participants
+                    items(if (allMembersShown || memberSearchQuery.isNotBlank()) filteredMembers else filteredMembers.take(10), key = { it }) { participantJid ->
+                        val meta = com.wa.beastclient.domain.contacts.ParticipantDisplayResolver.lookupMeta(
+                            participantJid,
+                            participantMeta,
+                            lidToPn
+                        )
+                        val resolved = com.wa.beastclient.domain.contacts.ParticipantDisplayResolver.resolve(
+                            rawJidOrText = participantJid,
+                            ownJid = bridgeStatus.ownJid,
+                            ownLid = bridgeStatus.ownLid,
+                            participantMeta = participantMeta,
+                            chatsByJid = chatsByJid,
+                            contactsByJid = contactsByJid,
+                            lidToPn = lidToPn,
+                            prefixPushWithTilde = false
+                        )
+                        val resolvedChatJid = resolved.canonicalJid.ifBlank { resolveMemberChatJid(participantJid, meta) }
+                        val pPhone = resolved.secondaryPhone.ifBlank { resolveMemberDisplayPhone(participantJid, meta) }
+                        val pName = resolved.primary
+                        val isAdmin = isGroupMemberAdmin(participantJid, resolvedChatJid, meta, groupAdmins)
 
-                    // Export chat
-                    item(key = "settings_export_chat") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(colors.appSurface)
+                                .clickable {
+                                    activeMemberActionTarget = MemberActionTarget(
+                                        participantJid = participantJid,
+                                        chatJid = resolvedChatJid,
+                                        displayName = pName,
+                                        phone = pPhone,
+                                        avatarPath = resolved.avatarPath ?: meta?.avatarPath
+                                    )
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ContactAvatar(
+                                jid = resolvedChatJid,
+                                avatarPath = resolved.avatarPath ?: meta?.avatarPath,
+                                isGroup = false,
+                                size = 44.dp
+                            )
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = pName,
+                                    color = colors.textPrimary,
+                                    fontSize = WuppTextSize.BodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                // Someone without a saved name already shows the number on top.
+                                val sameAsName = pPhone.isNotBlank() && pPhone.filter(Char::isDigit) == pName.filter(Char::isDigit)
+                                if (!sameAsName && !(pPhone.isBlank() && resolved.isSelf)) Text(
+                                    text = pPhone.ifBlank { appString(R.string.contact_info_private_whatsapp_id) },
+                                    color = colors.textSecondary,
+                                    fontSize = WuppTextSize.BodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (isAdmin) {
+                                AdminBadge(colors.accentGreen, colors.brightGreen)
+                            }
+                        }
+                    }
+
+                    if (!allMembersShown && memberSearchQuery.isBlank() && filteredMembers.size > 10) {
+                        item(key = "members_all") {
+                            Text(
+                                text = appString(R.string.contact_info_see_all_members, totalMembersCount),
+                                color = colors.brightGreen,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { allMembersShown = true }
+                                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                            )
+                        }
+                    }
+                }
+                item(key = "band_end") { InfoBand() }
+                item(key = "settings_favorites") {
+                    val isFav = chat?.isFavorite == true
+                    SettingsCard(
+                        title = if (isFav) appString(R.string.chat_peek_remove_favorite) else appString(R.string.chat_peek_add_favorite),
+                        subtitle = if (isFav) appString(R.string.contact_info_in_favorites_list) else appString(R.string.contact_info_not_in_favorites),
+                        icon = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        colors = colors,
+                        onClick = {
+                            chat?.let { viewModel.toggleFavoriteChat(it) }
+                        }
+                    )
+                }
+                // Pin chat shortcut to Home screen
+                val pinCardChat = chat
+                if (pinCardChat != null && !pinCardChat.isLocked && !pinCardChat.jid.endsWith("@newsletter") &&
+                    com.wa.beastclient.core.shortcuts.AppShortcutManager.isPinShortcutSupported(context)
+                ) {
+                    item(key = "settings_add_home_shortcut") {
                         SettingsCard(
-                            title = appString(R.string.contact_info_export_chat),
-                            subtitle = appString(R.string.contact_info_export_messages_as_plain_text_document),
-                            icon = Icons.Rounded.Share,
+                            title = stringResource(R.string.ui_contact_info_add_shortcut),
+                            subtitle = stringResource(R.string.ui_contact_info_add_shortcut_subtitle),
+                            icon = Icons.Rounded.AddToHomeScreen,
                             colors = colors,
                             onClick = {
-                                viewModel.exportChatToText(chatJid, context)
+                                val pinned = com.wa.beastclient.core.shortcuts.AppShortcutManager.requestPinChatShortcut(
+                                    context = context,
+                                    accountId = viewModel.activeAccountId.value,
+                                    chat = pinCardChat
+                                )
+                                if (!pinned) {
+                                    Toast.makeText(context, appString(R.string.contact_info_pin_shortcut_failed), Toast.LENGTH_SHORT).show()
+                                }
                             }
                         )
                     }
+                }
 
-                    // Clear chat (red)
-                    item(key = "settings_clear_chat") {
+                item(key = "settings_export_chat") {
+                    SettingsCard(
+                        title = appString(R.string.contact_info_export_chat),
+                        subtitle = appString(R.string.contact_info_export_messages_as_plain_text_document),
+                        icon = Icons.Rounded.Share,
+                        colors = colors,
+                        onClick = {
+                            viewModel.exportChatToText(chatJid, context)
+                        }
+                    )
+                }
+                item(key = "settings_clear_chat") {
+                    SettingsCard(
+                        title = appString(R.string.ui_contact_info_clear_chat),
+                        subtitle = appString(R.string.contact_info_permanently_delete_messages_in_this_chat),
+                        icon = Icons.Rounded.DeleteSweep,
+                        iconTint = colors.antiDeleteRed,
+                        titleColor = colors.antiDeleteRed,
+                        colors = colors,
+                        onClick = { showClearChatDialog = true }
+                    )
+                }
+                if (isGroup) {
+                    item(key = "group_exit") {
                         SettingsCard(
-                            title = appString(R.string.ui_contact_info_clear_chat),
-                            subtitle = appString(R.string.contact_info_permanently_delete_messages_in_this_chat),
+                            title = appString(R.string.group_exit),
+                            subtitle = "",
+                            icon = Icons.AutoMirrored.Rounded.Logout,
+                            iconTint = colors.antiDeleteRed,
+                            titleColor = colors.antiDeleteRed,
+                            colors = colors,
+                            onClick = { confirming = "leave" }
+                        )
+                    }
+                } else if (!isChannel && contactPhoneDigits.isNotBlank()) {
+                    item(key = "contact_block") {
+                        SettingsCard(
+                            title = appString(R.string.info_block, chatTitle),
+                            subtitle = "",
                             icon = Icons.Rounded.Block,
                             iconTint = colors.antiDeleteRed,
                             titleColor = colors.antiDeleteRed,
                             colors = colors,
-                            onClick = { showClearChatDialog = true }
+                            onClick = { confirming = "block" }
                         )
                     }
                 }
+                item(key = "bottom_space") { Spacer(Modifier.height(32.dp)) }
             }
         }
+    }
+
+    GroupEditDialogs(
+        editing = editingText,
+        confirming = confirming,
+        chatTitle = chatTitle,
+        description = groupInfo?.description.orEmpty(),
+        onDismiss = { editingText = null; confirming = null },
+        onSaveText = { field, text ->
+            infoScope.launch {
+                val done = if (field == "subject") viewModel.renameGroup(chatJid, text)
+                else viewModel.groupAction("description", chatJid, text) != null
+                if (done && field == "description") groupInfo = groupInfo?.copy(description = text)
+            }
+        },
+        onConfirm = { what ->
+            infoScope.launch {
+                if (what == "block") viewModel.setContactBlocked(chatJid, true)
+                else if (viewModel.groupAction("leave", chatJid) != null) onBack()
+            }
+        }
+    )
+
+    if (addingMembers) {
+        val inside = remember(groupParticipants) {
+            groupParticipants.flatMap { listOf(it, lidToPn[it].orEmpty()) }.filter { it.isNotBlank() }.toSet()
+        }
+        PickPeopleScreen(
+            title = appString(R.string.group_add_members),
+            ownJid = bridgeStatus.ownJid,
+            chats = allChats,
+            contacts = allContacts,
+            skip = remember(inside) { { p -> p.jid in inside || p.phoneJid in inside } },
+            doneIcon = Icons.Rounded.Check,
+            onBack = { addingMembers = false },
+            onDone = { people ->
+                addingMembers = false
+                changeMembers("add", people.map { it.phoneJid ?: it.jid })
+            }
+        )
     }
 
     // Lightbox for avatar photo
@@ -1763,6 +1787,7 @@ fun ContactInfoScreen(
 
         ModalBottomSheet(
             onDismissRequest = { activeMemberActionTarget = null },
+            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.elevatedBar
         ) {
             Column(
@@ -1789,7 +1814,8 @@ fun ContactInfoScreen(
                             fontSize = WuppTextSize.Title
                         )
                         Text(
-                            text = pPhone.ifBlank { appString(R.string.contact_info_phone_number_hidden_by_privacy_settings) },
+                            text = if (pPhone.isBlank()) appString(R.string.contact_info_phone_number_hidden_by_privacy_settings)
+                            else com.wa.beastclient.domain.contacts.DeviceContactFallbackResolver.formatIntlPhoneCompact(pPhone).ifBlank { pPhone },
                             color = colors.textSecondary,
                             fontSize = WuppTextSize.BodySmall
                         )
@@ -1839,7 +1865,7 @@ fun ContactInfoScreen(
                 TextButton(
                     onClick = {
                         activeMemberActionTarget = null
-                        Toast.makeText(context, appString(R.string.contact_info_calls_require_official_whatsapp_app), Toast.LENGTH_SHORT).show()
+                        placeCall(pChatJid, pName, pAvatar, false)
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1850,6 +1876,20 @@ fun ContactInfoScreen(
                     ) {
                         Icon(Icons.Rounded.Call, null, tint = colors.accentGreen)
                         Text(appString(R.string.contact_info_voice_call, pName), color = colors.textPrimary, fontSize = WuppTextSize.BodyLarge)
+                    }
+                }
+                if (isSelfAdmin) {
+                    val targetIsAdmin = isGroupMemberAdmin(target.participantJid, pChatJid, liveMeta, groupAdmins)
+                    MemberActionRow(
+                        Icons.Rounded.Shield,
+                        appString(if (targetIsAdmin) R.string.group_dismiss_admin else R.string.group_make_admin)
+                    ) {
+                        activeMemberActionTarget = null
+                        changeMembers(if (targetIsAdmin) "demote" else "promote", listOf(target.participantJid))
+                    }
+                    MemberActionRow(Icons.Rounded.PersonRemove, appString(R.string.group_remove_member, pName), colors.antiDeleteRed) {
+                        activeMemberActionTarget = null
+                        changeMembers("remove", listOf(target.participantJid))
                     }
                 }
             }
@@ -2258,63 +2298,229 @@ private fun SettingsCard(
     subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     colors: com.wa.beastclient.ui.theme.WaColors,
-    iconTint: Color = colors.accentGreen,
+    iconTint: Color = colors.textSecondary,
     titleColor: Color = colors.textPrimary,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    val cardBorder = if (colors.isDark) Color.White.copy(alpha = 0.06f) else colors.divider
-    Surface(
-        shape = RoundedCornerShape(WuppRadius.Large),
-        color = colors.elevatedBar,
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 3.5.dp)
-            .border(0.6.dp, cardBorder, RoundedCornerShape(WuppRadius.Large))
-            .clip(RoundedCornerShape(WuppRadius.Large))
             .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ExpressiveIconBadge(
-                icon = icon,
-                contentDescription = null,
-                active = true,
-                tintOverride = iconTint
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+        Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(24.dp))
+        Spacer(modifier = Modifier.width(24.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, color = titleColor, fontSize = 16.sp)
+            if (subtitle.isNotBlank()) {
                 Text(
-                    text = title,
-                    color = titleColor,
-                    fontSize = WuppTextSize.BodyLarge,
-                    fontWeight = FontWeight.Medium
-                )
-                if (subtitle.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = subtitle,
-                        color = colors.textSecondary,
-                        fontSize = WuppTextSize.Label,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            if (trailing != null) {
-                trailing()
-            } else {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = colors.textSecondary.copy(alpha = 0.45f),
-                    modifier = Modifier.size(19.dp)
+                    text = subtitle,
+                    color = colors.textSecondary,
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun PickedMark(modifier: Modifier = Modifier) {
+    val colors = LocalWaColors.current
+    Box(modifier.size(22.dp).clip(CircleShape).background(colors.accentGreen), contentAlignment = Alignment.Center) {
+        Icon(Icons.Rounded.Check, appString(R.string.group_person_picked), tint = colors.accentGreen.contrastingContentColor(), modifier = Modifier.size(15.dp))
+    }
+}
+
+/** A voice note or song on the media page: tap to play, hold to tick. */
+@Composable
+private fun AudioWallRow(
+    message: MessageEntity,
+    sender: String,
+    date: String,
+    downloading: Boolean,
+    picked: Boolean,
+    picking: Boolean,
+    onToggle: () -> Unit,
+    onDownload: () -> Unit
+) {
+    val colors = LocalWaColors.current
+    val context = LocalContext.current
+    val playback by com.wa.beastclient.data.media.VoiceNotePlaybackManager.state.collectAsStateWithLifecycle()
+    val playing = playback.isPlaying && playback.activeMessageId == message.id
+    val path = remember(message.localMediaPath) { message.localMediaPath?.takeIf { it.isNotBlank() && File(it).length() > 0L } }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(if (picked) colors.accentGreen.copy(alpha = 0.16f) else Color.Transparent)
+            .combinedClickable(onLongClick = onToggle) {
+                when {
+                    picking -> onToggle()
+                    path != null -> com.wa.beastclient.data.media.VoiceNotePlaybackManager.togglePlayPause(
+                        context = context,
+                        messageId = message.id,
+                        chatJid = message.chatJid,
+                        senderLabel = sender,
+                        filePath = path,
+                        durationHintSec = message.durationSec
+                    )
+                    !downloading -> onDownload()
+                }
+            }
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(42.dp).clip(CircleShape).background(colors.pillActiveBg), contentAlignment = Alignment.Center) {
+            when {
+                picked -> PickedMark()
+                downloading -> CircularProgressIndicator(color = colors.pillActiveText, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                else -> Icon(
+                    if (path == null) Icons.Rounded.Download else if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    null, tint = colors.pillActiveText, modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(sender, color = colors.textPrimary, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "%d:%02d".format(message.durationSec / 60, message.durationSec % 60),
+                color = colors.textSecondary, fontSize = 14.sp
+            )
+        }
+        Text(date, color = colors.textSecondary, fontSize = 13.sp)
+    }
+}
+
+/** The thick gap between groups of rows. */
+@Composable
+private fun InfoBand() {
+    val colors = LocalWaColors.current
+    Box(Modifier.fillMaxWidth().height(8.dp).background(if (colors.isDark) Color.Black.copy(alpha = 0.35f) else colors.divider.copy(alpha = 0.5f)))
+}
+
+@Composable
+private fun PlainInfoRow(title: String, subtitle: String, titleColor: Color, onClick: (() -> Unit)?) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+    ) {
+        Text(title, color = titleColor, fontSize = 16.sp)
+        if (subtitle.isNotBlank()) Text(subtitle, color = LocalWaColors.current.textSecondary, fontSize = 14.sp)
+    }
+}
+
+/** "Media, links, and docs" with the newest pictures under it. */
+@Composable
+private fun InfoMediaStrip(items: List<MessageEntity>, count: Int, onOpen: () -> Unit) {
+    val colors = LocalWaColors.current
+    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 14.dp)) {
+        Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(appString(R.string.contact_info_media_links_and_docs), color = colors.textSecondary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text(count.toString(), color = colors.textSecondary, fontSize = 14.sp)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = colors.textSecondary, modifier = Modifier.size(20.dp))
+        }
+        val saved = remember(items) { items.filter { m -> m.localMediaPath?.let { File(it).length() > 0L } == true }.take(8) }
+        if (saved.isNotEmpty()) {
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(top = 12.dp)
+            ) {
+                items(saved, key = { it.id }) { m ->
+                    val thumb by produceState<ImageBitmap?>(null, m.localMediaPath) {
+                        value = loadChatWallThumbnail(m.localMediaPath, m.msgType.equals("VIDEO", ignoreCase = true))
+                    }
+                    Box(Modifier.size(92.dp).clip(RoundedCornerShape(10.dp)).background(colors.pillInactiveBg)) {
+                        thumb?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemberActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color? = null,
+    onClick: () -> Unit
+) {
+    val colors = LocalWaColors.current
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).background(if (tint == null) colors.accentGreen else tint.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, null, tint = tint ?: colors.accentGreen.contrastingContentColor(), modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(label, color = tint ?: colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** Renaming a group, its description, and the questions before leaving or blocking. */
+@Composable
+private fun GroupEditDialogs(
+    editing: String?,
+    confirming: String?,
+    chatTitle: String,
+    description: String,
+    onDismiss: () -> Unit,
+    onSaveText: (field: String, text: String) -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val colors = LocalWaColors.current
+    if (editing != null) {
+        val isName = editing == "subject"
+        var draft by remember(editing) { mutableStateOf(if (isName) chatTitle else description) }
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = colors.elevatedBar,
+            title = { Text(appString(if (isName) R.string.group_name else R.string.group_description), color = colors.textPrimary) },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    // WhatsApp's own limits.
+                    onValueChange = { if (it.length <= if (isName) 100 else 2048) draft = it },
+                    singleLine = isName,
+                    maxLines = if (isName) 1 else 6,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = !isName || draft.isNotBlank(), onClick = {
+                    onDismiss()
+                    val old = if (isName) chatTitle else description
+                    if (draft.trim() != old) onSaveText(editing, draft.trim())
+                }) { Text(appString(R.string.common_save), color = colors.brightGreen) }
+            },
+            dismissButton = { TextButton(onClick = onDismiss) { Text(appString(R.string.common_cancel), color = colors.textSecondary) } }
+        )
+    }
+    if (confirming != null) {
+        val block = confirming == "block"
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = colors.elevatedBar,
+            title = { Text(appString(if (block) R.string.info_block_question else R.string.group_exit_question, chatTitle), color = colors.textPrimary) },
+            text = if (block) ({ Text(appString(R.string.info_block_note), color = colors.textSecondary) }) else null,
+            confirmButton = {
+                TextButton(onClick = { onDismiss(); onConfirm(confirming) }) {
+                    Text(if (block) appString(R.string.info_block_action) else appString(R.string.group_exit), color = colors.antiDeleteRed)
+                }
+            },
+            dismissButton = { TextButton(onClick = onDismiss) { Text(appString(R.string.common_cancel), color = colors.textSecondary) } }
+        )
     }
 }

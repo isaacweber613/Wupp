@@ -207,7 +207,7 @@ data class GlobalStealthConfig(
     val classicFlatLook: Boolean = true,
     /** Smooth mode: "auto" (on for lower-end phones), "on" or "off". See DevicePerformance. */
     val smoothMode: String = "auto",
-    val statusVerticalLayout: Boolean = false,
+    val statusVerticalLayout: Boolean = true,
     val alwaysShowContactBio: Boolean = false,
     val compactChatRows: Boolean = false,
     val showSecondsInTimestamps: Boolean = false,
@@ -222,7 +222,7 @@ data class GlobalStealthConfig(
     val hideStealthStatusBadges: Boolean = true,
     val separateGroupsAndChats: Boolean = false,
     val separateChannelsTab: Boolean = false,
-    val hideChannels: Boolean = false,
+    val hideChannels: Boolean = true,
     val enterIsSend: Boolean = false,
     val chatFontScale: Float = 1.0f,
     /** How big stickers show in chats, in dp (#499). */
@@ -412,6 +412,7 @@ object StealthMatrixManager {
 
     private const val PREFS_NAME = "wa_stealth_prefs"
     private const val KEY_GHOST_PRESENCE = "ghost_presence"
+    private const val KEY_STATUS_LIST_ADOPTED = "status_list_adopted"
     private const val KEY_HIDE_READ = "hide_read_receipts"
     private const val KEY_BLUE_TICKS_AFTER_REPLY = "blue_ticks_after_reply"
     private const val KEY_HIDE_PLAYED = "hide_played_receipts"
@@ -612,6 +613,15 @@ object StealthMatrixManager {
         if (!prefs.contains(KEY_PRIMARY_HEARTBEAT_MS)) {
             prefs.edit().putLong(KEY_PRIMARY_HEARTBEAT_MS, now).apply()
         }
+        // Once per account: the Updates tab becomes a plain status list, with channels off.
+        if (!prefs.getBoolean(KEY_STATUS_LIST_ADOPTED, false)) {
+            prefs.edit()
+                .putBoolean(KEY_STATUS_LIST_ADOPTED, true)
+                .putBoolean(KEY_STATUS_VERTICAL, true)
+                .putBoolean(KEY_HIDE_CHANNELS, true)
+                .putBoolean(KEY_SEPARATE_CHANNELS_TAB, false)
+                .apply()
+        }
         val loaded = readConfigFromPrefs(prefs, now)
         // Language is app-wide; carry it across accounts (and migrate older installs once).
         val globalLang = LocaleHelper.storedGlobalLanguage(context)
@@ -643,7 +653,7 @@ object StealthMatrixManager {
             quickReactionEmojis = parseQuickReactions(prefs.getString(KEY_QUICK_REACTIONS, null)),
             classicFlatLook = prefs.getBoolean(KEY_CLASSIC_LOOK, true),
             smoothMode = prefs.getString(KEY_SMOOTH_MODE, null) ?: "auto",
-            statusVerticalLayout = prefs.getBoolean(KEY_STATUS_VERTICAL, false),
+            statusVerticalLayout = prefs.getBoolean(KEY_STATUS_VERTICAL, true),
             alwaysShowContactBio = prefs.getBoolean(KEY_ALWAYS_SHOW_BIO, false),
             compactChatRows = prefs.getBoolean(KEY_COMPACT_CHAT_ROWS, false),
             showSecondsInTimestamps = prefs.getBoolean(KEY_SHOW_SECONDS_TIME, false),
@@ -656,7 +666,7 @@ object StealthMatrixManager {
             hideStealthStatusBadges = prefs.getBoolean(KEY_HIDE_STEALTH_BADGES, true),
             separateGroupsAndChats = prefs.getBoolean(KEY_SEPARATE_GROUPS_CHATS, false),
             separateChannelsTab = prefs.getBoolean(KEY_SEPARATE_CHANNELS_TAB, false),
-            hideChannels = prefs.getBoolean(KEY_HIDE_CHANNELS, false),
+            hideChannels = prefs.getBoolean(KEY_HIDE_CHANNELS, true),
             enterIsSend = prefs.getBoolean(KEY_ENTER_IS_SEND, false),
             chatFontScale = prefs.getFloat(KEY_CHAT_FONT_SCALE, 1.0f).coerceIn(0.85f, 1.25f),
             stickerSizeDp = prefs.getInt(KEY_STICKER_SIZE_DP, STICKER_SIZE_DEFAULT_DP)

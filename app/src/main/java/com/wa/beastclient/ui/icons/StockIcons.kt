@@ -20,18 +20,35 @@ object StockIcons {
         filled("StockChats", BUBBLE + bar(7.8f, 9f, 10.6f) + bar(7.8f, 13.2f, 7f))
     }
 
+    /** The outline shown while another tab is open. */
+    val ChatsOutline: ImageVector by lazy {
+        stroked(
+            "StockChatsOutline",
+            "M2.6 4.6 H19.6 A1.8 1.8 0 0 1 21.4 6.4 V17.6 A1.8 1.8 0 0 1 19.6 19.4 H6.8 A1.8 1.8 0 0 1 5 17.6 V7.6 Z",
+            "M9 10 H17.4",
+            "M9 14.2 H14.4"
+        )
+    }
+
     val NewChat: ImageVector by lazy {
         filled("StockNewChat", BUBBLE + "M12.3 8 H14.1 V11.1 H17.2 V12.9 H14.1 V16 H12.3 V12.9 H9.2 V11.1 H12.3 Z")
     }
 
+    private val updatesRing = arrayOf(
+        "M7.14 4.33 A9 9 0 0 1 17.46 4.33",
+        "M19.85 6.8 A9 9 0 0 1 19.85 16.6",
+        "M17.2 19.25 A9 9 0 0 1 8.07 19.65 L3 21 L4.84 16.73 A9 9 0 0 1 4.75 6.8"
+    )
+
     val Updates: ImageVector by lazy {
-        stroked(
-            "StockUpdates",
-            "M12.3 7.1 A4.6 4.6 0 1 1 12.29 7.1 Z",
-            "M7.14 4.33 A9 9 0 0 1 17.46 4.33",
-            "M19.85 6.8 A9 9 0 0 1 19.85 16.6",
-            "M17.2 19.25 A9 9 0 0 1 8.07 19.65 L3 21 L4.84 16.73 A9 9 0 0 1 4.75 6.8"
-        )
+        stroked("StockUpdates", "M12.3 7.1 A4.6 4.6 0 1 1 12.29 7.1 Z", *updatesRing)
+    }
+
+    val UpdatesFilled: ImageVector by lazy {
+        base("StockUpdatesFilled")
+            .addPath(addPathNodes("M12.3 6.1 A5.6 5.6 0 1 1 12.29 6.1 Z"), fill = SolidColor(Color.Black))
+            .strokes(2f, *updatesRing)
+            .build()
     }
 
     val People: ImageVector by lazy {
@@ -47,10 +64,14 @@ object StockIcons {
         )
     }
 
+    val Star: ImageVector by lazy { stroked("StockStar", "M12 3.6 L14.6 9 L20.5 9.8 L16.2 13.9 L17.3 19.8 L12 16.9 L6.7 19.8 L7.8 13.9 L3.5 9.8 L9.4 9 Z", width = 1.8f) }
+
+    val StarOff: ImageVector by lazy { stroked("StockStarOff", "M12 3.6 L14.6 9 L20.5 9.8 L16.2 13.9 L17.3 19.8 L12 16.9 L6.7 19.8 L7.8 13.9 L3.5 9.8 L9.4 9 Z", "M4 3.5 L20.5 20", width = 1.8f) }
+
     /** Null for tabs the stock app doesn't have. */
-    fun forTab(tab: Int): ImageVector? = when (tab) {
-        0 -> Chats
-        1 -> Updates
+    fun forTab(tab: Int, selected: Boolean): ImageVector? = when (tab) {
+        0 -> if (selected) Chats else ChatsOutline
+        1 -> if (selected) UpdatesFilled else Updates
         2, 4 -> People
         5 -> Icons.Outlined.Call
         else -> null
@@ -66,7 +87,9 @@ object StockIcons {
         .addPath(addPathNodes(path), pathFillType = PathFillType.EvenOdd, fill = SolidColor(Color.Black))
         .build()
 
-    private fun stroked(name: String, vararg paths: String, width: Float = 2f) = base(name).apply {
+    private fun stroked(name: String, vararg paths: String, width: Float = 2f) = base(name).strokes(width, *paths).build()
+
+    private fun ImageVector.Builder.strokes(width: Float, vararg paths: String) = apply {
         paths.forEach {
             addPath(
                 addPathNodes(it),
@@ -76,5 +99,5 @@ object StockIcons {
                 strokeLineJoin = StrokeJoin.Round
             )
         }
-    }.build()
+    }
 }

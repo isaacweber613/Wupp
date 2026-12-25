@@ -198,6 +198,8 @@ fun SettingsProfileHeaderCard(
 @Composable
 fun ProfileEditorDialog(
     initialProfile: OwnProfileUi,
+    avatarPath: String?,
+    onSetPhoto: suspend (java.io.File?) -> Boolean,
     onSaveName: suspend (String) -> Result<Unit>,
     onSaveAbout: suspend (String) -> Result<Unit>,
     onDismiss: () -> Unit
@@ -207,6 +209,8 @@ fun ProfileEditorDialog(
     var nameDraft by remember(initialProfile.pushName) { mutableStateOf(initialProfile.pushName) }
     var aboutDraft by remember(initialProfile.about) { mutableStateOf(initialProfile.about) }
     var saving by remember { mutableStateOf(false) }
+    var newPhoto by remember { mutableStateOf<java.io.File?>(null) }
+    var photoRemoved by remember { mutableStateOf(false) }
 
     val quickAbouts = remember {
         listOf(appString(R.string.whats_app_settings_available), appString(R.string.whats_app_settings_busy), appString(R.string.whats_app_settings_at_work), appString(R.string.whats_app_settings_in_a_meeting), appString(R.string.whats_app_settings_urgent_calls_only))
@@ -223,6 +227,42 @@ fun ProfileEditorDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val pickPhoto = com.wa.beastclient.ui.screens.rememberSquarePhotoPicker { file ->
+                        newPhoto = file
+                        scope.launch {
+                            saving = true
+                            if (!onSetPhoto(file)) newPhoto = null
+                            saving = false
+                        }
+                    }
+                    Box(Modifier.size(112.dp).clip(CircleShape).clickable(enabled = !saving, onClick = pickPhoto)) {
+                        newPhoto?.let {
+                            coil3.compose.AsyncImage(
+                                it, null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.size(112.dp)
+                            )
+                        } ?: ContactAvatar(jid = initialProfile.ownJid, avatarPath = avatarPath.takeUnless { photoRemoved }, isGroup = false, size = 112.dp)
+                    }
+                    Row {
+                        TextButton(enabled = !saving, onClick = pickPhoto) {
+                            Text(stringResource(R.string.photo_change), color = colors.brightGreen)
+                        }
+                        if (newPhoto != null || (avatarPath != null && !photoRemoved)) TextButton(enabled = !saving, onClick = {
+                            scope.launch {
+                                saving = true
+                                if (onSetPhoto(null)) {
+                                    newPhoto = null
+                                    photoRemoved = true
+                                }
+                                saving = false
+                            }
+                        }) {
+                            Text(stringResource(R.string.photo_remove), color = colors.antiDeleteRed)
+                        }
+                    }
+                }
                 if (initialProfile.phone.isNotBlank()) {
                     Text(
                         text = appString(R.string.whats_app_settings_phone, initialProfile.phone),

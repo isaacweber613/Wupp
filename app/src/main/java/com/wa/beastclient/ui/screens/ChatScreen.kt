@@ -147,6 +147,7 @@ import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
@@ -282,6 +283,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import com.wa.beastclient.R
+import com.wa.beastclient.ui.icons.StockIcons
 import com.wa.beastclient.core.calling.CallStateManager
 import com.wa.beastclient.core.calling.extractDialablePhoneDigits
 import com.wa.beastclient.core.calling.isColdCallBlocked
@@ -408,6 +410,18 @@ import kotlin.math.abs
 import kotlin.math.sin
 import com.wa.beastclient.ui.theme.WuppTextSize
 import com.wa.beastclient.ui.theme.WuppRadius
+
+/** The message to show first in the chat about to open. */
+internal object ChatJumpRequest {
+    var target: Pair<String, String>? = null
+    fun take(jid: String): String? = target?.takeIf { it.first == jid }?.second?.also { target = null }
+}
+
+/** Set by the contact page's Search button, so the chat it opens starts with its search bar open. */
+internal object ChatSearchRequest {
+    var chatJid: String? = null
+    fun take(jid: String): Boolean = (chatJid == jid).also { if (it) chatJid = null }
+}
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -829,6 +843,14 @@ fun ChatScreen(
             }
         }
     }
+    // Opened from the Starred messages page: go to that message once the chat has loaded.
+    LaunchedEffect(chatJid) {
+        ChatJumpRequest.take(chatJid)?.let { id ->
+            snapshotFlow { pagedItems.itemCount }.first { it > 0 }
+            jumpToQuotedMessage(id)
+        }
+    }
+    val starredIds by viewModel.starredIds.collectAsStateWithLifecycle()
     val unreadMentionsByChat by viewModel.unreadMentionsByChat.collectAsStateWithLifecycle()
     val unreadMentionsForChat = remember(unreadMentionsByChat, chatJid) {
         unreadMentionsByChat[chatJid].orEmpty()
@@ -1339,7 +1361,7 @@ fun ChatScreen(
         }
     }
 
-    var showSearchInChat by remember { mutableStateOf(false) }
+    var showSearchInChat by remember { mutableStateOf(ChatSearchRequest.take(chatJid)) }
     var inChatQuery by remember { mutableStateOf("") }
     var inChatMatches by remember { mutableStateOf<List<MessageEntity>>(emptyList()) }
     var showOverflow by remember { mutableStateOf(false) }
@@ -1859,7 +1881,7 @@ fun ChatScreen(
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = appString(R.string.chat_selected, selCount),
+                                    text = if (standardLook) selCount.toString() else appString(R.string.chat_selected, selCount),
                                     fontSize = WuppTextSize.TitleLarge,
                                     fontWeight = FontWeight.Medium,
                                     color = colors.textPrimary
@@ -1869,6 +1891,23 @@ fun ChatScreen(
                                 val msgs = selectedMessages.values.toList()
                                 val hasText = msgs.any { it.body.isNotBlank() }
                                 val canFwd = msgs.all { com.wa.beastclient.core.service.WaRealtimeService.isForwardableMessageType(it) }
+                                if (!chatJid.endsWith("@newsletter")) {
+                                    val allStarred = msgs.isNotEmpty() && msgs.all { it.id in starredIds }
+                                    IconButton(
+                                        onClick = {
+                                            viewModel.setStarred(msgs, !allStarred)
+                                            selectedMessages = emptyMap()
+                                        },
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (allStarred) StockIcons.StarOff else StockIcons.Star,
+                                            contentDescription = appString(if (allStarred) R.string.star_remove else R.string.star_add),
+                                            tint = colors.textPrimary,
+                                            modifier = Modifier.size(23.dp)
+                                        )
+                                    }
+                                }
                                 if (hasText) {
                                     IconButton(
                                         onClick = {
@@ -1886,6 +1925,24 @@ fun ChatScreen(
                                             tint = colors.textPrimary,
                                             modifier = Modifier.size(21.dp)
                                         )
+                                    }
+                                }
+                                if (msgs.any(com.wa.beastclient.data.media.BulkMedia::canTake)) {
+                                    listOf(false, true).forEach { share ->
+                                        IconButton(
+                                            onClick = {
+                                                viewModel.bulkMedia(msgs, share)
+                                                selectedMessages = emptyMap()
+                                            },
+                                            modifier = Modifier.size(40.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (share) Icons.Rounded.Share else Icons.Rounded.Download,
+                                                contentDescription = appString(if (share) R.string.ui_contact_qr_code_share else R.string.bulk_save),
+                                                tint = colors.textPrimary,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
                                     }
                                 }
                                 if (canFwd) {
@@ -1914,7 +1971,7 @@ fun ChatScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Delete,
                                         contentDescription = appString(R.string.chat_peek_delete),
-                                        tint = colors.antiDeleteRed,
+                                        tint = if (standardLook) colors.textPrimary else colors.antiDeleteRed,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -1945,11 +2002,34 @@ fun ChatScreen(
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = stringResource(R.string.ui_chat_1_selected),
+                                text = if (standardLook) "1" else stringResource(R.string.ui_chat_1_selected),
                                 fontSize = WuppTextSize.Headline,
                                 fontWeight = FontWeight.Normal,
                                 color = colors.textPrimary,
                                 maxLines = 1
+                            )
+                        },
+                        trailing = {
+                            val held = actionMenuTarget
+                            if (standardLook && held != null) HeldMessageActions(
+                                message = held,
+                                starred = held.id in starredIds,
+                                isChannel = isChannel,
+                                isComposerBlocked = isGroupComposerBlocked,
+                                label = { action -> labelForSingleAction(held, isDocumentMessage(held), action) },
+                                onStar = {
+                                    viewModel.setStarred(listOf(held), held.id !in starredIds)
+                                    actionMenuTarget = null
+                                    showMoreReactionEmojis = false
+                                },
+                                onShare = {
+                                    viewModel.bulkMedia(listOf(held), share = true)
+                                    actionMenuTarget = null
+                                    showMoreReactionEmojis = false
+                                },
+                                onAction = { action ->
+                                    triggerSingleMessageAction(held, !held.localMediaPath.isNullOrBlank() && isDocumentMessage(held), action)
+                                }
                             )
                         }
                     )
@@ -1997,7 +2077,7 @@ fun ChatScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(
                                     start = if (standardLook) 0.dp else 6.dp,
-                                    end = if (isChannel) 82.dp else 118.dp
+                                    end = if (isChannel) 82.dp else if (standardLook) 152.dp else 118.dp
                                 )
                             ) {
                                 Box(
@@ -2715,7 +2795,15 @@ fun ChatScreen(
                                 )
                                 .fillMaxWidth()
                                 // Read while drawing, so the highlight fade only redraws the row.
-                                .drawBehind { drawRect(rowBgColor) }
+                                .drawBehind {
+                                    // From edge to edge, past the list's own side padding.
+                                    val side = if (standardLook) 11.dp.toPx() else 0f
+                                    drawRect(
+                                        rowBgColor,
+                                        topLeft = Offset(-side, 0f),
+                                        size = Size(size.width + side * 2f, size.height)
+                                    )
+                                }
                         ) {
                             if (showDateHeader && msg.timestamp > 0L) {
                                 DateHeaderPill(timestamp = msg.timestamp)
@@ -2943,7 +3031,6 @@ fun ChatScreen(
                                         quotedDurationSec = quotedDurationSec,
                                         mentionDisplayResolver = mentionDisplayResolver,
                                         onClickSenderAvatar = clickAvatar,
-                                        ghostPlayedActive = playedReceiptsBlocked(effectivePrivacy?.sendPlayedReceipts),
                                         isDownloadingMedia = downloadingMediaIds.contains(msg.id),
                                         mediaDownloadError = failedMediaIds[msg.id],
                                         isSelectionMode = isInSelectionMode,
@@ -2955,7 +3042,7 @@ fun ChatScreen(
                                         reactionBadgeText = badgeText,
                                         onClickEditBadge = { editHistoryTarget = msg },
                                         onClickQuoted = jumpToQuotedMessage,
-                                        onManualSendPlayedReceipt = { viewModel.markAudioPlayedExplicitly(msg) },
+                                        onManualSendPlayedReceipt = { viewModel.markAudioPlayed(msg, tellSender = !playedReceiptsBlocked(effectivePrivacy?.sendPlayedReceipts)) },
                                         onAutoRequestDownload = { viewModel.requestMediaDownload(msg, userInitiated = false) },
                                         onRequestDownload = { viewModel.requestMediaDownload(msg, userInitiated = true) },
                                         onPromptViewOnceDownload = { pendingViewOnceSheetTarget = msg },
@@ -2987,6 +3074,9 @@ fun ChatScreen(
                                         onLongPressAlbum = { toggleAlbumSelection(albumItems) }
                                     )
                                 } else {
+                                    androidx.compose.runtime.CompositionLocalProvider(
+                                        com.wa.beastclient.ui.components.LocalMessageStarred provides (msg.id in starredIds)
+                                    ) {
                                     SwipeToReplyBox(onReply = { startReplyTo(msg) }) {
                                         MessageBubbleRow(
                                             msg = msg,
@@ -3008,7 +3098,6 @@ fun ChatScreen(
                                             quotedDurationSec = quotedDurationSec,
                                             mentionDisplayResolver = mentionDisplayResolver,
                                             onClickSenderAvatar = clickAvatar,
-                                            ghostPlayedActive = playedReceiptsBlocked(effectivePrivacy?.sendPlayedReceipts),
                                             isDownloadingMedia = downloadingMediaIds.contains(msg.id),
                                             mediaDownloadError = failedMediaIds[msg.id],
                                             isSelectionMode = isInSelectionMode,
@@ -3020,7 +3109,7 @@ fun ChatScreen(
                                             reactionBadgeText = badgeText,
                                             onClickEditBadge = { editHistoryTarget = msg },
                                             onClickQuoted = jumpToQuotedMessage,
-                                            onManualSendPlayedReceipt = { viewModel.markAudioPlayedExplicitly(msg) },
+                                            onManualSendPlayedReceipt = { viewModel.markAudioPlayed(msg, tellSender = !playedReceiptsBlocked(effectivePrivacy?.sendPlayedReceipts)) },
                                             onAutoRequestDownload = { viewModel.requestMediaDownload(msg, userInitiated = false) },
                                             onRequestDownload = { viewModel.requestMediaDownload(msg, userInitiated = true) },
                                             onPromptViewOnceDownload = { pendingViewOnceSheetTarget = msg },
@@ -3051,6 +3140,7 @@ fun ChatScreen(
                                             onOpenAlbum = { albumPageIds = albumItems.map { it.id } },
                                             onLongPressAlbum = { toggleAlbumSelection(albumItems) }
                                         )
+                                    }
                                     }
                                 }
                                 // Turned down several times while connected: one tap sends it again.
@@ -3217,7 +3307,7 @@ fun ChatScreen(
                         // long-pressed message bright. Only draws: taps and scrolls still pass
                         // through, so more messages can be selected directly.
                         val scrimHoleRadiusPx = with(overlayDensity) { 18.dp.toPx() }
-                        Box(
+                        if (!standardLook) Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .popupFocusScrim(
@@ -3270,7 +3360,7 @@ fun ChatScreen(
                                 bubbleTop = bTop,
                                 bubbleBottom = bBottom,
                                 pillH = estPillH,
-                                menuH = if (showMoreReactionEmojis) 0 else estMenuH,
+                                menuH = if (showMoreReactionEmojis || standardLook) 0 else estMenuH,
                                 gap = gapPx,
                                 topSafe = topSafePx,
                                 bottomSafe = bottomSafePx
@@ -3537,7 +3627,7 @@ fun ChatScreen(
                             }
 
                             // 2. Anchored Floating Translucent Liquid Glass Message Options Column
-                            if (!showMoreReactionEmojis) {
+                            if (!showMoreReactionEmojis && !standardLook) {
                                 val isTargetDoc = remember(
                                     target.id,
                                     target.msgType,
@@ -4920,7 +5010,9 @@ fun ChatScreen(
                             .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
-                        // Top row: three quick tools, a round button with its name underneath.
+                        // Three quick tools, a round button with its name underneath. The Standard look
+                        // starts with the attachments, like the stock app, and puts these last.
+                        val quickTools: @Composable () -> Unit = {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -4994,6 +5086,8 @@ fun ChatScreen(
                                 )
                             }
                         }
+                        }
+                        if (!standardLook) quickTools()
 
                         // Attachments: four per row, each with its own color.
                         val attachItems = listOf(
@@ -5047,7 +5141,10 @@ fun ChatScreen(
                                 showGhostOverrideSheet = true
                             }
                         )
-                        attachItems.chunked(ATTACH_TILES_PER_ROW).forEach { rowItems ->
+                        // Wallpaper and privacy are on the contact page there. Order: gallery, camera,
+                        // location, contact, document, audio, poll, sticker.
+                        val shownItems = if (standardLook) listOf(0, 1, 3, 4, 2, 6, 5, 7).map(attachItems::get) else attachItems
+                        shownItems.chunked(ATTACH_TILES_PER_ROW).forEach { rowItems ->
                             Row(modifier = Modifier.fillMaxWidth()) {
                                 rowItems.forEach { item ->
                                     ComposerAttachTile(
@@ -5067,6 +5164,7 @@ fun ChatScreen(
                                 }
                             }
                         }
+                        if (standardLook) quickTools()
                     }
                 }
 
@@ -6006,7 +6104,6 @@ fun ChatScreen(
                     showTail = stealthConfig.bubbleTails,
                     showSenderHeader = false,
                     tailOnTop = stealthConfig.bubbleTailOnTop,
-                    ghostPlayedActive = true,
                     onClickEditBadge = {},
                     onManualSendPlayedReceipt = {},
                     onOpenMedia = {},
@@ -6860,6 +6957,60 @@ internal enum class SelectionBarAction {
     DELETE
 }
 
+/** Reply, star, delete and forward for one held message, the rest behind the three dots. */
+@Composable
+private fun HeldMessageActions(
+    message: MessageEntity,
+    starred: Boolean,
+    isChannel: Boolean,
+    isComposerBlocked: Boolean,
+    label: (SelectionBarAction) -> String,
+    onStar: () -> Unit,
+    onShare: () -> Unit,
+    onAction: (SelectionBarAction) -> Unit
+) {
+    val colors = LocalWaColors.current
+    val (primary, secondary) = remember(message, isChannel, isComposerBlocked) {
+        resolveFloatingContextActions(
+            msg = message,
+            isChannel = isChannel,
+            isGroupAnnounceLocked = isComposerBlocked,
+            isDocument = !message.localMediaPath.isNullOrBlank() && isDocumentMessage(message)
+        )
+    }
+    val onBar = listOf(SelectionBarAction.REPLY, SelectionBarAction.DELETE, SelectionBarAction.FORWARD)
+    var menuOpen by remember { mutableStateOf(false) }
+
+    @Composable
+    fun Button(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit) {
+        IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
+            Icon(icon, text, tint = colors.textPrimary, modifier = Modifier.size(23.dp))
+        }
+    }
+    if (SelectionBarAction.REPLY in primary) {
+        Button(Icons.AutoMirrored.Rounded.Reply, label(SelectionBarAction.REPLY)) { onAction(SelectionBarAction.REPLY) }
+    }
+    if (!isChannel) {
+        Button(if (starred) StockIcons.StarOff else StockIcons.Star, appString(if (starred) R.string.star_remove else R.string.star_add), onStar)
+    }
+    Button(Icons.Rounded.Delete, label(SelectionBarAction.DELETE)) { onAction(SelectionBarAction.DELETE) }
+    if (SelectionBarAction.FORWARD in primary) {
+        Button(Icons.AutoMirrored.Rounded.Forward, label(SelectionBarAction.FORWARD)) { onAction(SelectionBarAction.FORWARD) }
+    }
+    Box {
+        Button(Icons.Rounded.MoreVert, appString(R.string.full_screen_status_viewer_more)) { menuOpen = true }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            if (com.wa.beastclient.data.media.BulkMedia.canTake(message)) DropdownMenuItem(
+                text = { Text(appString(R.string.ui_contact_qr_code_share)) },
+                onClick = { menuOpen = false; onShare() }
+            )
+            ((primary + secondary) - onBar.toSet()).forEach { action ->
+                DropdownMenuItem(text = { Text(label(action)) }, onClick = { menuOpen = false; onAction(action) })
+            }
+        }
+    }
+}
+
 internal data class SelectionBarLayout(
     val directActions: List<SelectionBarAction>,
     val overflowActions: List<SelectionBarAction>
@@ -6977,7 +7128,6 @@ internal fun MessageBubbleRow(
     quotedDurationSec: Int = 0,
     mentionDisplayResolver: ((String) -> String?)? = null,
     onClickSenderAvatar: () -> Unit = {},
-    ghostPlayedActive: Boolean,
     isDownloadingMedia: Boolean = false,
     mediaDownloadError: String? = null,
     isSelectionMode: Boolean = false,
@@ -7791,13 +7941,13 @@ internal fun MessageBubbleRow(
                         Box {
                             VoiceNoteBubble(
                                 msg = msg,
-                                ghostPlayedActive = ghostPlayedActive,
                                 onManualSendPlayedReceipt = onManualSendPlayedReceipt,
                                 onRequestDownload = onRequestDownload,
                                 isDownloadingMedia = isDownloadingMedia,
                                 mediaDownloadError = mediaDownloadError,
                                 avatarPath = if (msg.isFromMe || hideProfilePictures) null else senderAvatarPath,
                                 onClickAvatar = if (msg.isFromMe || hideProfilePictures) null else onClickSenderAvatar,
+                                onLongPress = onLongPress,
                                 resolvedSenderLabel = senderDisplay?.primary,
                                 avatarJid = when {
                                     hideProfilePictures -> ""

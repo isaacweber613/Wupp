@@ -1,8 +1,8 @@
 package com.wa.beastclient.ui.screens
 
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,12 +23,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,20 +39,29 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonSearch
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -70,6 +83,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -79,20 +93,50 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.BuildConfig
 import com.wa.beastclient.R
+import com.wa.beastclient.core.calling.CallStateManager
+import com.wa.beastclient.core.calling.FullScreenCallAccess
+import com.wa.beastclient.core.links.WhatsAppLinks
+import com.wa.beastclient.core.links.enabledLinkHostCount
+import com.wa.beastclient.core.links.openLinkDefaultsSettings
+import com.wa.beastclient.core.perf.DevicePerformance
+import com.wa.beastclient.core.service.AutoReply
+import com.wa.beastclient.core.service.AutoReplyConfig
+import com.wa.beastclient.core.service.OnlineAlerts
+import com.wa.beastclient.core.service.OnlineAlertsConfig
+import com.wa.beastclient.core.service.WaRealtimeService
+import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.domain.appearance.HomeAppearanceConfig
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.appearance.ModsConfig
 import com.wa.beastclient.domain.appearance.ModsOptions
+import com.wa.beastclient.domain.contacts.DeviceContactFallbackResolver
+import com.wa.beastclient.domain.security.AppLockManager
 import com.wa.beastclient.domain.stealth.AntiCallMode
+import com.wa.beastclient.domain.stealth.CallPipTapAction
 import com.wa.beastclient.domain.stealth.GlobalStealthConfig
+import com.wa.beastclient.domain.stealth.ReadPopupPosition
+import com.wa.beastclient.domain.stealth.ReadPopupScope
+import com.wa.beastclient.domain.stealth.STICKER_SIZE_DEFAULT_DP
+import com.wa.beastclient.domain.stealth.STICKER_SIZE_MAX_DP
+import com.wa.beastclient.domain.stealth.STICKER_SIZE_MIN_DP
+import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.MainViewModel
-import com.wa.beastclient.ui.components.AppLanguageDialog
+import com.wa.beastclient.ui.calling.CallingSetupDialog
 import com.wa.beastclient.ui.components.AppLockConfigDialog
+import com.wa.beastclient.ui.components.CompanionScopeInfoDialog
+import com.wa.beastclient.ui.components.DiagnosticsLogsDialog
 import com.wa.beastclient.ui.components.EmojiStyleDialog
+import com.wa.beastclient.ui.components.ExperimentalFeatureDialog
+import com.wa.beastclient.ui.components.ExperimentalFeatures
+import com.wa.beastclient.ui.components.GitHubFeedbackType
+import com.wa.beastclient.ui.components.GalleryVisibilityContactsDialog
 import com.wa.beastclient.ui.components.HomeAppearanceSheet
+import com.wa.beastclient.ui.components.HomeWallpaperDialog
 import com.wa.beastclient.ui.components.ReactionEmojiCustomizerDialog
 import com.wa.beastclient.ui.components.ReceiptGlyph
 import com.wa.beastclient.ui.components.ReceiptLevel
@@ -103,6 +147,7 @@ import com.wa.beastclient.ui.components.styledBubbleShape
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.LocalWuppBubbleStyle
 import com.wa.beastclient.ui.theme.LocalWuppTickStyle
+import com.wa.beastclient.ui.theme.WuppClockFormat
 import com.wa.beastclient.ui.theme.WuppThemeMode
 import com.wa.beastclient.ui.theme.tealBarColor
 import kotlin.math.roundToInt
@@ -121,10 +166,33 @@ private enum class ModsPage(@StringRes val title: Int, val parent: ModsPage? = n
     CHAT_BAR(R.string.mods_action_bar, CHAT),
     CHAT_BUBBLES(R.string.mods_bubbles_ticks, CHAT),
     CHAT_ENTRY(R.string.mods_entry, CHAT),
+    CALLS(R.string.nav_calls, HUB),
+    STATUS(R.string.mods_tab_status, HUB),
+    SAVED(R.string.mods_saved_media, HUB),
+    NOTIFY(R.string.first_install_setup_notifications, HUB),
+    AUTO_REPLY(R.string.mods_auto_reply, HUB),
+    ONLINE(R.string.mods_online_popup, HUB),
+    HELP(R.string.mods_updates_help, HUB),
     ABOUT(R.string.mods_about, HUB)
 }
 
-private enum class ModsDialog { APP_LOCK, LANGUAGE, EMOJI, BACKUP, RESTORE, REACTIONS, HOME_LAYOUT, CALLS, NAME, RESET }
+private enum class ModsDialog {
+    APP_LOCK, EMOJI, BACKUP, RESTORE, REACTIONS, HOME_LAYOUT, CALLS, NAME, RESET,
+    CALL_SETUP, STATUS_KEEP, READ_SCOPE, READ_POSITION, HIDE_BANNER, HOME_WALLPAPER, HIDE_MEDIA,
+    ONLINE_PEOPLE, REPLY_TEXT, LOGS, LIMITS, RECORDING, VIEW_ONCE_TRY, VIEW_ONCE_ON, VIEW_ONCE_OFF
+}
+
+/** Screens the Mods pages open that live on Home. */
+internal class ModsLinks(
+    val allThemes: () -> Unit,
+    val history: () -> Unit,
+    val vault: () -> Unit,
+    val stickers: () -> Unit,
+    val editTabs: () -> Unit,
+    val multiSend: () -> Unit,
+    val scheduled: () -> Unit,
+    val feedback: (GitHubFeedbackType) -> Unit
+)
 
 /** Page colors: grey page, white cards by day; near-black page, dark grey cards by night. */
 private data class HubColors(val page: Color, val card: Color, val border: Color, val teal: Color)
@@ -145,7 +213,7 @@ private fun hubColors(): HubColors =
 internal fun ModsScreen(
     viewModel: MainViewModel,
     ownName: String,
-    onOpenAllThemes: () -> Unit,
+    links: ModsLinks,
     onClose: () -> Unit
 ) {
     val hub = hubColors()
@@ -155,6 +223,10 @@ internal fun ModsScreen(
     val bridge by viewModel.bridgeStatus.collectAsStateWithLifecycle()
     val mods by ModsOptions.config.collectAsStateWithLifecycle()
     val home by HomeAppearanceManager.config.collectAsStateWithLifecycle()
+    val chats by viewModel.allChats.collectAsStateWithLifecycle()
+    remember { AutoReply.init(context); OnlineAlerts.init(context) }
+    val autoReply by AutoReply.config.collectAsStateWithLifecycle()
+    val online by OnlineAlerts.config.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf(ModsPage.HUB) }
     var dialog by remember { mutableStateOf<ModsDialog?>(null) }
     val back = { page.parent?.let { page = it } ?: onClose() }
@@ -201,20 +273,26 @@ internal fun ModsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     when (shown) {
-                        ModsPage.HUB -> HubPage(
+                        ModsPage.HUB -> HubPage(links,
                             open = { page = it },
-                            onUpdates = { viewModel.checkForUpdates(silent = false) },
                             onShare = {
                                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
                                     .putExtra(android.content.Intent.EXTRA_TEXT, "https://github.com/${BuildConfig.GITHUB_REPO}/releases/latest")
                                 context.startActivity(android.content.Intent.createChooser(send, null))
                             }
                         )
-                        ModsPage.PRIVACY -> PrivacyPage(stealth, setStealth) { dialog = it }
-                        ModsPage.THEMES -> ThemesPage(stealth, viewModel::setThemeMode, onOpenAllThemes) { dialog = it }
-                        ModsPage.UNIVERSAL -> UniversalPage(stealth, setStealth, { page = it }) { dialog = it }
+                        ModsPage.PRIVACY -> PrivacyPage(stealth, setStealth, appLock.allowScreenshots, bridge.isAndroidCompanion, viewModel::setOfflineMode) { dialog = it }
+                        ModsPage.CALLS -> CallsPage(stealth, setStealth, viewModel) { dialog = it }
+                        ModsPage.STATUS -> StatusPage(stealth, setStealth) { dialog = it }
+                        ModsPage.SAVED -> SavedPage(stealth, setStealth, links) { dialog = it }
+                        ModsPage.NOTIFY -> NotifyPage(stealth, setStealth) { dialog = it }
+                        ModsPage.AUTO_REPLY -> AutoReplyPage(autoReply) { dialog = it }
+                        ModsPage.ONLINE -> OnlinePage(online, stealth.ghostPresence) { dialog = it }
+                        ModsPage.HELP -> HelpPage(viewModel, links) { dialog = it }
+                        ModsPage.THEMES -> ThemesPage(stealth, viewModel::setThemeMode, links.allThemes) { dialog = it }
+                        ModsPage.UNIVERSAL -> UniversalPage(stealth, setStealth, viewModel) { page = it }
                         ModsPage.STYLES -> StylesPage(stealth, viewModel) { dialog = it }
-                        ModsPage.HOME -> HomePage(mods, stealth, home, setStealth, { page = it }) { dialog = it }
+                        ModsPage.HOME -> HomePage(mods, stealth, home, setStealth, links.editTabs, { page = it }) { dialog = it }
                         ModsPage.HOME_HEADER -> HomeHeaderPage(mods, stealth, setStealth) { dialog = it }
                         ModsPage.HOME_ROWS -> HomeRowsPage(home)
                         ModsPage.CHAT -> ChatPage(stealth, setStealth, { page = it }) { dialog = it }
@@ -232,15 +310,6 @@ internal fun ModsScreen(
     val close = { dialog = null }
     when (dialog) {
         ModsDialog.APP_LOCK -> AppLockConfigDialog(config = appLock, onDismiss = close)
-        ModsDialog.LANGUAGE -> AppLanguageDialog(
-            currentLanguage = stealth.appLanguage,
-            onSelectLanguage = { chosen ->
-                val changed = chosen != stealth.appLanguage
-                viewModel.setAppLanguage(chosen)
-                if (changed) (context as? android.app.Activity)?.recreate()
-            },
-            onDismiss = close
-        )
         ModsDialog.EMOJI -> EmojiStyleDialog(
             selectedKey = stealth.emojiStyle,
             onSelect = { key -> setStealth { it.copy(emojiStyle = key) } },
@@ -267,7 +336,7 @@ internal fun ModsScreen(
             options = AntiCallMode.entries.map { it to stringResource(it.titleRes) },
             selected = stealth.antiCallMode,
             onSelect = { mode ->
-                setStealth { it.copy(antiCallMode = mode) }
+                viewModel.setAntiCallMode(mode)
                 close()
             },
             onDismiss = close
@@ -291,6 +360,98 @@ internal fun ModsScreen(
             },
             dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.common_cancel), color = LocalWaColors.current.textSecondary) } }
         )
+        ModsDialog.CALL_SETUP -> CallingSetupDialog(ownJid = bridge.ownJid, stealth = stealth, onDismiss = close)
+        ModsDialog.STATUS_KEEP -> SettingsChoiceDialog(
+            title = stringResource(R.string.settings_status_keep_title),
+            options = StealthMatrixManager.STATUS_KEEP_HOURS_OPTIONS.map { it to statusKeepLabel(it) },
+            selected = stealth.statusKeepHours,
+            onSelect = { hours -> setStealth { it.copy(statusKeepHours = hours) } },
+            onDismiss = close
+        )
+        ModsDialog.READ_SCOPE -> SettingsChoiceDialog(
+            title = stringResource(R.string.settings_read_popup_title),
+            options = ReadPopupScope.entries.map { it to it.title },
+            selected = stealth.readPopupScope,
+            onSelect = { scope -> setStealth { it.copy(readPopupScope = scope) } },
+            onDismiss = close
+        )
+        ModsDialog.READ_POSITION -> SettingsChoiceDialog(
+            title = stringResource(R.string.settings_read_popup_position_title),
+            options = ReadPopupPosition.entries.map { it to it.title },
+            selected = stealth.readPopupPosition,
+            onSelect = { position -> setStealth { it.copy(readPopupPosition = position) } },
+            onDismiss = close
+        )
+        ModsDialog.HIDE_BANNER -> MessageDialog(
+            title = stringResource(R.string.ui_home_hide_constant_banner),
+            text = stringResource(R.string.ui_home_on_the_next_screen_1) + "\n" + stringResource(R.string.ui_home_switch_show_notifications_off_at),
+            confirm = stringResource(R.string.ui_home_open_setting),
+            onConfirm = { WaRealtimeService.openNotificationChannelSettings(context = context, channelId = WaRealtimeService.CHANNEL_ID) },
+            onDismiss = close
+        )
+        ModsDialog.HOME_WALLPAPER -> HomeWallpaperDialog(
+            currentUri = stealth.homeWallpaperUri,
+            dim = stealth.homeWallpaperDim,
+            blurDp = stealth.homeWallpaperBlur,
+            onPick = { viewModel.importHomeWallpaperFromUri(it) },
+            onRemove = { viewModel.clearHomeWallpaper() },
+            onDimChange = { viewModel.setHomeWallpaperDim(it) },
+            onBlurChange = { viewModel.setHomeWallpaperBlur(it) },
+            onDismiss = close
+        )
+        ModsDialog.HIDE_MEDIA -> GalleryVisibilityContactsDialog(
+            chats = chats,
+            hiddenJids = stealth.hiddenGalleryJids,
+            onToggleHideContact = { jid, hide -> viewModel.setChatMediaVisibility(jid, if (hide) false else null) },
+            onDismiss = close
+        )
+        ModsDialog.ONLINE_PEOPLE -> PeoplePickDialog(
+            title = stringResource(R.string.mods_online_people),
+            chats = chats,
+            picked = online.people,
+            onToggle = { jid -> OnlineAlerts.toggle(jid) },
+            onDismiss = close
+        )
+        ModsDialog.REPLY_TEXT -> TextDialog(stringResource(R.string.mods_auto_reply_text), autoReply.text, close) { text ->
+            AutoReply.update { it.copy(text = text) }
+            close()
+        }
+        ModsDialog.LOGS -> DiagnosticsLogsDialog(onDismiss = close)
+        ModsDialog.LIMITS -> CompanionScopeInfoDialog(onDismiss = close)
+        ModsDialog.RECORDING -> ExperimentalFeatureDialog(
+            featureName = stringResource(R.string.home_auto_record_in_app_calls),
+            onContinue = {
+                ExperimentalFeatures.markSeen(context, ExperimentalFeatures.CALL_RECORDING)
+                viewModel.setAutoRecordCalls(true)
+                close()
+            },
+            onCancel = close
+        )
+        ModsDialog.VIEW_ONCE_TRY -> ExperimentalFeatureDialog(
+            featureName = stringResource(R.string.home_view_once_media),
+            onContinue = {
+                ExperimentalFeatures.markSeen(context, ExperimentalFeatures.VIEW_ONCE_LINKING)
+                dialog = ModsDialog.VIEW_ONCE_ON
+            },
+            onCancel = close
+        )
+        ModsDialog.VIEW_ONCE_ON -> MessageDialog(
+            title = stringResource(R.string.home_enable_view_once_media),
+            text = stringResource(R.string.home_to_receive_and_save_view_once) + stringResource(R.string.home_wupp_will_sign_out_this_session_2) +
+                stringResource(R.string.home_re_linking_uses_qr_code_only) + stringResource(R.string.home_your_local_chats_and_saved_media) +
+                stringResource(R.string.home_experimental_linking_as_android_can_carry),
+            confirm = stringResource(R.string.home_re_link_as_android),
+            onConfirm = { viewModel.relinkForViewOnceMode(true) },
+            onDismiss = close
+        )
+        ModsDialog.VIEW_ONCE_OFF -> MessageDialog(
+            title = stringResource(R.string.home_turn_off_view_once_media),
+            text = stringResource(R.string.home_turning_off_view_once_media_switches) +
+                stringResource(R.string.home_wupp_will_sign_out_this_session) + stringResource(R.string.home_both_qr_code_and_phone_number),
+            confirm = stringResource(R.string.home_re_link_as_standard),
+            onConfirm = { viewModel.relinkForViewOnceMode(false) },
+            onDismiss = close
+        )
         null -> Unit
     }
 }
@@ -298,7 +459,7 @@ internal fun ModsScreen(
 // ---- Pages ----
 
 @Composable
-private fun HubPage(open: (ModsPage) -> Unit, onUpdates: () -> Unit, onShare: () -> Unit) {
+private fun HubPage(links: ModsLinks, open: (ModsPage) -> Unit, onShare: () -> Unit) {
     Card {
         Row(
             modifier = Modifier.fillMaxWidth().clickable { open(ModsPage.ABOUT) }.padding(16.dp),
@@ -323,9 +484,26 @@ private fun HubPage(open: (ModsPage) -> Unit, onUpdates: () -> Unit, onShare: ()
         HubRow(Icons.Rounded.Home, Color(0xFF4DB6AC), ModsPage.HOME.title) { open(ModsPage.HOME) }
         HubDivider()
         HubRow(Icons.Rounded.Forum, Color(0xFF81C784), ModsPage.CHAT.title) { open(ModsPage.CHAT) }
+        HubDivider()
+        HubRow(Icons.Rounded.DonutLarge, Color(0xFF26A69A), ModsPage.STATUS.title) { open(ModsPage.STATUS) }
+        HubDivider()
+        HubRow(Icons.Rounded.Call, Color(0xFF66BB6A), ModsPage.CALLS.title) { open(ModsPage.CALLS) }
+        HubDivider()
+        HubRow(Icons.Rounded.Notifications, Color(0xFFFFB74D), ModsPage.NOTIFY.title) { open(ModsPage.NOTIFY) }
     }
     Card {
-        HubRow(Icons.Rounded.Update, Color(0xFFE57373), R.string.ui_home_check_for_updates, onUpdates)
+        HubRow(Icons.AutoMirrored.Rounded.Reply, Color(0xFF42A5F5), ModsPage.AUTO_REPLY.title) { open(ModsPage.AUTO_REPLY) }
+        HubDivider()
+        HubRow(Icons.Rounded.PersonSearch, Color(0xFFEC407A), ModsPage.ONLINE.title) { open(ModsPage.ONLINE) }
+        HubDivider()
+        HubRow(Icons.Rounded.Schedule, Color(0xFF7E57C2), R.string.ui_chat_scheduled_messages, links.scheduled)
+        HubDivider()
+        HubRow(Icons.Rounded.Groups, Color(0xFFFF8A65), R.string.multi_send_title, links.multiSend)
+        HubDivider()
+        HubRow(Icons.Rounded.Inventory2, Color(0xFF8D6E63), ModsPage.SAVED.title) { open(ModsPage.SAVED) }
+    }
+    Card {
+        HubRow(Icons.Rounded.Update, Color(0xFFE57373), ModsPage.HELP.title) { open(ModsPage.HELP) }
         HubDivider()
         HubRow(Icons.Outlined.Info, Color(0xFFBA68C8), ModsPage.ABOUT.title) { open(ModsPage.ABOUT) }
         HubDivider()
@@ -337,17 +515,42 @@ private fun HubPage(open: (ModsPage) -> Unit, onUpdates: () -> Unit, onShare: ()
 private fun PrivacyPage(
     s: GlobalStealthConfig,
     set: ((GlobalStealthConfig) -> GlobalStealthConfig) -> Unit,
+    screenshots: Boolean,
+    viewOnceOn: Boolean,
+    setOffline: (Boolean) -> Unit,
     show: (ModsDialog) -> Unit
 ) {
+    val context = LocalContext.current
     Card {
         CardTitle(R.string.mods_privacy)
         SwitchRow(R.string.mods_freeze_last_seen, R.string.mods_freeze_last_seen_sub, s.ghostPresence) { on -> set { it.copy(ghostPresence = on) } }
         RowDivider()
         SwitchRow(R.string.mods_disable_forwarded, R.string.mods_disable_forwarded_sub, s.hideForwardedFlag) { on -> set { it.copy(hideForwardedFlag = on) } }
         RowDivider()
-        ValueRow(R.string.mods_who_can_call, stringResource(s.antiCallMode.titleRes)) { show(ModsDialog.CALLS) }
+        SwitchRow(R.string.mods_airplane_mode, R.string.mods_show_airplane_sub, s.offlineMode, setOffline)
+        RowDivider()
+        SwitchRow(R.string.mods_two_profiles, R.string.mods_two_profiles_sub, s.ghostProfilesEnabled) { on -> set { it.copy(ghostProfilesEnabled = on) } }
+        if (s.ghostPresence) {
+            RowDivider()
+            SwitchRow(R.string.mods_ask_before_send, R.string.mods_ask_before_send_sub, s.ghostOutboundGuardPrompt) { on -> set { it.copy(ghostOutboundGuardPrompt = on) } }
+        }
         GroupTitle(R.string.nav_chats)
         SwitchRow(R.string.mods_anti_delete, R.string.mods_anti_delete_sub, s.antiDeleteEnabled) { on -> set { it.copy(antiDeleteEnabled = on) } }
+        RowDivider()
+        SwitchRow(R.string.mods_keep_disappearing, R.string.mods_keep_disappearing_sub, s.disappearingImmunity) { on -> set { it.copy(disappearingImmunity = on) } }
+        // Test builds only; a release shows it just to switch back.
+        if (WaRealtimeService.shouldShowViewOnceModeToggle(WaRealtimeService.isAndroidCompanionModeAvailable, viewOnceOn)) {
+            RowDivider()
+            SwitchRow(R.string.home_view_once_media, null, viewOnceOn) { on ->
+                show(
+                    when {
+                        !on -> ModsDialog.VIEW_ONCE_OFF
+                        ExperimentalFeatures.hasSeen(context, ExperimentalFeatures.VIEW_ONCE_LINKING) -> ModsDialog.VIEW_ONCE_ON
+                        else -> ModsDialog.VIEW_ONCE_TRY
+                    }
+                )
+            }
+        }
         RowDivider()
         SwitchRow(R.string.mods_blue_after_reply, R.string.mods_blue_after_reply_sub, s.blueTicksAfterReply) { on -> set { it.copy(blueTicksAfterReply = on) } }
         RowDivider()
@@ -358,7 +561,194 @@ private fun PrivacyPage(
         SwitchRow(R.string.mods_hide_typing, R.string.mods_hide_typing_sub, s.hideTypingRecording) { on -> set { it.copy(hideTypingRecording = on) } }
         GroupTitle(R.string.mods_security)
         ValueRow(R.string.mods_app_lock, stringResource(R.string.mods_app_lock_sub)) { show(ModsDialog.APP_LOCK) }
+        RowDivider()
+        SwitchRow(R.string.settings_allow_screenshots_title, null, screenshots) { AppLockManager.setAllowScreenshots(it) }
     }
+}
+
+@Composable
+private fun CallsPage(
+    s: GlobalStealthConfig,
+    set: ((GlobalStealthConfig) -> GlobalStealthConfig) -> Unit,
+    viewModel: MainViewModel,
+    show: (ModsDialog) -> Unit
+) {
+    val context = LocalContext.current
+    Card {
+        ValueRow(R.string.mods_who_can_call, stringResource(s.antiCallMode.titleRes)) { show(ModsDialog.CALLS) }
+        RowDivider()
+        ValueRow(R.string.mods_call_setup, s.callBackendMode.title) { show(ModsDialog.CALL_SETUP) }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val allowed = onEachReturn { FullScreenCallAccess.isAllowed(context) }
+            RowDivider()
+            ValueRow(R.string.call_full_screen_title, stringResource(if (allowed) R.string.call_full_screen_on else R.string.call_full_screen_off)) {
+                FullScreenCallAccess.openSettings(context)
+            }
+        }
+        RowDivider()
+        SwitchRow(R.string.mods_official_rings, R.string.mods_official_rings_sub, s.suppressIncomingRingWhenOfficialInstalled) { on ->
+            set {
+                it.copy(
+                    suppressIncomingRingWhenOfficialInstalled = on,
+                    officialCallMuteConfirmed = if (on) false else it.officialCallMuteConfirmed
+                )
+            }
+            CallStateManager.onConfigChanged(StealthMatrixManager.config.value)
+        }
+        RowDivider()
+        ValueRow(R.string.mods_small_video_tap, s.callPipTapAction.title) {
+            set {
+                it.copy(
+                    callPipTapAction = if (it.callPipTapAction == CallPipTapAction.SWAP_LAYOUT) CallPipTapAction.FLIP_CAMERA else CallPipTapAction.SWAP_LAYOUT
+                )
+            }
+        }
+        RowDivider()
+        SwitchRow(R.string.mods_record_calls, R.string.mods_record_calls_sub, s.autoRecordCalls) { on ->
+            if (on && !ExperimentalFeatures.hasSeen(context, ExperimentalFeatures.CALL_RECORDING)) show(ModsDialog.RECORDING)
+            else viewModel.setAutoRecordCalls(on)
+        }
+    }
+}
+
+@Composable
+private fun StatusPage(s: GlobalStealthConfig, set: ((GlobalStealthConfig) -> GlobalStealthConfig) -> Unit, show: (ModsDialog) -> Unit) {
+    Card {
+        SwitchRow(R.string.mods_status_cards, R.string.mods_status_cards_sub, !s.statusVerticalLayout) { on -> set { it.copy(statusVerticalLayout = !on) } }
+        RowDivider()
+        SwitchRow(R.string.mods_show_channels, R.string.mods_show_channels_sub, !s.hideChannels) { on ->
+            set { it.copy(hideChannels = !on, separateChannelsTab = it.separateChannelsTab && on) }
+        }
+        if (!s.hideChannels) {
+            RowDivider()
+            SwitchRow(R.string.settings_look_separate_channels_title, null, s.separateChannelsTab) { on -> set { it.copy(separateChannelsTab = on) } }
+        }
+        RowDivider()
+        SwitchRow(R.string.settings_status_auto_advance_title, null, s.statusAutoAdvance) { on -> set { it.copy(statusAutoAdvance = on) } }
+        RowDivider()
+        ValueRow(R.string.settings_status_keep_title, statusKeepLabel(s.statusKeepHours)) { show(ModsDialog.STATUS_KEEP) }
+    }
+}
+
+@Composable
+private fun SavedPage(
+    s: GlobalStealthConfig,
+    set: ((GlobalStealthConfig) -> GlobalStealthConfig) -> Unit,
+    links: ModsLinks,
+    show: (ModsDialog) -> Unit
+) {
+    Card {
+        NavRow(R.string.home_deleted_amp_edited_message_history, links.history)
+        RowDivider()
+        NavRow(R.string.home_media_vault_amp_call_recordings, links.vault)
+        RowDivider()
+        NavRow(R.string.ui_sticker_studio_sticker_studio, links.stickers)
+    }
+    Card {
+        SwitchRow(R.string.settings_in_app_camera_title, R.string.mods_camera_sub, s.useInAppCamera) { on -> set { it.copy(useInAppCamera = on) } }
+        if (s.mediaVisibilityInGallery) {
+            RowDivider()
+            ValueRow(R.string.home_hide_contact_media_from_gallery, s.hiddenGalleryJids.size.toString()) { show(ModsDialog.HIDE_MEDIA) }
+        }
+    }
+}
+
+@Composable
+private fun NotifyPage(s: GlobalStealthConfig, set: ((GlobalStealthConfig) -> GlobalStealthConfig) -> Unit, show: (ModsDialog) -> Unit) {
+    val context = LocalContext.current
+    val bannerHidden = onEachReturn { WaRealtimeService.isRealtimeStatusNotificationHidden(context) }
+    val batteryFree = onEachReturn { WaRealtimeService.isIgnoringBatteryOptimizations(context) }
+    Card {
+        ValueRow(R.string.settings_read_popup_title, s.readPopupScope.title) { show(ModsDialog.READ_SCOPE) }
+        if (s.readPopupScope != ReadPopupScope.OFF) {
+            RowDivider()
+            ValueRow(R.string.settings_read_popup_position_title, s.readPopupPosition.title) { show(ModsDialog.READ_POSITION) }
+        }
+        RowDivider()
+        SwitchRow(R.string.settings_notify_group_bundle_title, null, s.groupMessageNotifications) { on -> set { it.copy(groupMessageNotifications = on) } }
+    }
+    Card {
+        SwitchRow(R.string.mods_hide_banner, R.string.mods_hide_banner_sub, bannerHidden) { hide ->
+            if (hide) show(ModsDialog.HIDE_BANNER)
+            else WaRealtimeService.openNotificationChannelSettings(context = context, channelId = WaRealtimeService.CHANNEL_ID)
+        }
+        RowDivider()
+        SwitchRow(R.string.mods_battery, R.string.mods_battery_sub, batteryFree) { WaRealtimeService.openBatteryOptimizationSettings(context) }
+    }
+}
+
+@Composable
+private fun AutoReplyPage(c: AutoReplyConfig, show: (ModsDialog) -> Unit) {
+    Card {
+        SwitchRow(R.string.mods_auto_reply, R.string.mods_auto_reply_sub, c.enabled) { on ->
+            if (on && c.text.isBlank()) show(ModsDialog.REPLY_TEXT) else AutoReply.setEnabled(on)
+        }
+        RowDivider()
+        ValueRow(R.string.mods_auto_reply_text, c.text.ifBlank { stringResource(R.string.mods_auto_reply_empty) }) { show(ModsDialog.REPLY_TEXT) }
+        RowDivider()
+        SwitchRow(R.string.mods_auto_reply_unsaved, null, c.includeUnsaved) { on -> AutoReply.update { it.copy(includeUnsaved = on) } }
+    }
+}
+
+@Composable
+private fun OnlinePage(c: OnlineAlertsConfig, lastSeenFrozen: Boolean, show: (ModsDialog) -> Unit) {
+    Card {
+        SwitchRow(R.string.mods_online_popup, R.string.mods_online_popup_sub, c.enabled) { on ->
+            OnlineAlerts.setEnabled(on)
+            if (on && c.people.isEmpty()) show(ModsDialog.ONLINE_PEOPLE)
+        }
+        RowDivider()
+        ValueRow(R.string.mods_online_people, c.people.size.toString()) { show(ModsDialog.ONLINE_PEOPLE) }
+    }
+    if (c.enabled && lastSeenFrozen) Note(R.string.mods_online_needs_last_seen)
+}
+
+@Composable
+private fun HelpPage(viewModel: MainViewModel, links: ModsLinks, show: (ModsDialog) -> Unit) {
+    val context = LocalContext.current
+    val early by viewModel.includePreReleases.collectAsStateWithLifecycle()
+    val linkCount = onEachReturn { enabledLinkHostCount(context) }
+    Card {
+        ValueRow(R.string.home_check_for_updates, stringResource(R.string.mods_version, BuildConfig.VERSION_NAME)) { viewModel.checkForUpdates(silent = false) }
+        RowDivider()
+        SwitchRow(R.string.home_receive_pre_release_updates, null, early) { viewModel.setIncludePreReleases(it) }
+    }
+    Card {
+        ValueRow(
+            R.string.links_settings_title,
+            when {
+                linkCount < 0 -> stringResource(R.string.links_settings_subtitle)
+                linkCount == 0 -> stringResource(R.string.links_settings_off)
+                linkCount < WhatsAppLinks.HOSTS.size -> stringResource(R.string.links_settings_partial, linkCount, WhatsAppLinks.HOSTS.size)
+                else -> stringResource(R.string.links_settings_on)
+            }
+        ) { openLinkDefaultsSettings(context) }
+        RowDivider()
+        NavRow(R.string.settings_account_limits_title) { show(ModsDialog.LIMITS) }
+    }
+    Card {
+        NavRow(R.string.home_report_a_bug_issue) { links.feedback(GitHubFeedbackType.BUG) }
+        RowDivider()
+        NavRow(R.string.home_request_a_feature) { links.feedback(GitHubFeedbackType.FEATURE) }
+        RowDivider()
+        NavRow(R.string.ui_diagnostics_logs_diagnostics_crash_logs) { show(ModsDialog.LOGS) }
+        RowDivider()
+        NavRow(R.string.home_github_repository) {
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/${BuildConfig.GITHUB_REPO}"))
+                )
+            }
+        }
+    }
+}
+
+/** A value read from the phone's own settings, read again each time the app comes back to the front. */
+@Composable
+private fun <T> onEachReturn(read: () -> T): T {
+    var value by remember { mutableStateOf(read()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { value = read() }
+    return value
 }
 
 @Composable
@@ -384,18 +774,56 @@ private fun ThemesPage(s: GlobalStealthConfig, setTheme: (WuppThemeMode) -> Unit
 private fun UniversalPage(
     s: GlobalStealthConfig,
     set: ((GlobalStealthConfig) -> GlobalStealthConfig) -> Unit,
-    open: (ModsPage) -> Unit,
-    show: (ModsDialog) -> Unit
+    viewModel: MainViewModel,
+    open: (ModsPage) -> Unit
 ) {
+    val context = LocalContext.current
+    var clock by remember { mutableStateOf(false) }
+    val canReadContacts = onEachReturn { DeviceContactFallbackResolver.hasReadContactsPermission(context) }
+    var granted by remember(canReadContacts) { mutableStateOf(canReadContacts) }
+    val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        granted = ok
+        viewModel.setLocalContactFallbackEnabled(ok)
+    }
+    val phoneNames = s.localContactFallbackEnabled && granted
     Card {
         NavRow(ModsPage.STYLES.title) { open(ModsPage.STYLES) }
         RowDivider()
-        ValueRow(R.string.mods_app_language, null) { show(ModsDialog.LANGUAGE) }
+        SwitchRow(R.string.settings_system_font_title, null, s.useSystemFont) { viewModel.setUseSystemFont(it) }
         RowDivider()
-        SwitchRow(R.string.mods_hide_media, R.string.mods_hide_media_sub, !s.mediaVisibilityInGallery) { on -> set { it.copy(mediaVisibilityInGallery = !on) } }
+        ValueRow(R.string.ui_home_time_format, s.clockFormat.label) { clock = true }
         RowDivider()
-        SwitchRow(R.string.mods_chat_sounds, null, s.chatSoundsEnabled) { on -> set { it.copy(chatSoundsEnabled = on) } }
+        SwitchRow(R.string.settings_look_seconds_title, null, s.showSecondsInTimestamps) { on -> set { it.copy(showSecondsInTimestamps = on) } }
     }
+    Card {
+        SwitchRow(R.string.mods_phone_names, R.string.mods_phone_names_sub, phoneNames) { on ->
+            if (on && !granted) askContacts.launch(android.Manifest.permission.READ_CONTACTS) else viewModel.setLocalContactFallbackEnabled(on)
+        }
+        if (phoneNames) {
+            RowDivider()
+            SwitchRow(R.string.home_prefer_phonebook_contact_names, null, s.preferPhonebookContactNames) { viewModel.setPreferPhonebookContactNames(it) }
+            RowDivider()
+            ValueRow(R.string.home_refresh_phonebook_contacts, null) { viewModel.syncDeviceContactFallbacks(forceRefresh = true, notifyUser = true) }
+        }
+    }
+    Card {
+        SwitchRow(R.string.settings_look_refresh_title, null, s.highRefreshRate) { on -> set { it.copy(highRefreshRate = on) } }
+        RowDivider()
+        SwitchRow(R.string.mods_glass, R.string.mods_glass_sub, !s.classicFlatLook) { on -> set { it.copy(classicFlatLook = !on) } }
+        if (!s.classicFlatLook) {
+            RowDivider()
+            SwitchRow(R.string.settings_look_smooth_mode_title, R.string.mods_smooth_sub, DevicePerformance.smoothModeActive(context, s.smoothMode)) { on ->
+                set { it.copy(smoothMode = if (on) DevicePerformance.SMOOTH_ON else DevicePerformance.SMOOTH_OFF) }
+            }
+        }
+    }
+    if (clock) SettingsChoiceDialog(
+        title = stringResource(R.string.ui_home_time_format),
+        options = WuppClockFormat.entries.map { it to it.label },
+        selected = s.clockFormat,
+        onSelect = { format -> set { it.copy(clockFormat = format) } },
+        onDismiss = { clock = false }
+    )
 }
 
 @Composable
@@ -424,6 +852,7 @@ private fun HomePage(
     s: GlobalStealthConfig,
     home: HomeAppearanceConfig,
     set: ((GlobalStealthConfig) -> GlobalStealthConfig) -> Unit,
+    editTabs: () -> Unit,
     open: (ModsPage) -> Unit,
     show: (ModsDialog) -> Unit
 ) {
@@ -433,9 +862,23 @@ private fun HomePage(
         NavRow(ModsPage.HOME_ROWS.title) { open(ModsPage.HOME_ROWS) }
         RowDivider()
         ValueRow(R.string.mods_home_style, home.layoutPreset.label) { show(ModsDialog.HOME_LAYOUT) }
+        RowDivider()
+        NavRow(R.string.nav_edit_title, editTabs)
+        RowDivider()
+        NavRow(R.string.home_wallpaper_title) { show(ModsDialog.HOME_WALLPAPER) }
     }
     Card {
         SwitchRow(R.string.mods_separate_groups, R.string.mods_separate_groups_sub, s.separateGroupsAndChats) { on -> set { it.copy(separateGroupsAndChats = on) } }
+        RowDivider()
+        SwitchRow(R.string.settings_look_compact_rows_title, null, s.compactChatRows) { on -> set { it.copy(compactChatRows = on) } }
+        RowDivider()
+        SwitchRow(R.string.home_chat_preview_on_long_press, null, s.chatPreviewOnLongPress) { on -> set { it.copy(chatPreviewOnLongPress = on) } }
+        RowDivider()
+        SwitchRow(R.string.mods_show_camera, null, !s.hideHomeCameraShortcut) { on -> set { it.copy(hideHomeCameraShortcut = !on) } }
+        RowDivider()
+        SwitchRow(R.string.settings_look_meta_ai_button_title, null, s.showHomeMetaAiButton) { on -> set { it.copy(showHomeMetaAiButton = on) } }
+        RowDivider()
+        SwitchRow(R.string.mods_privacy_badges, R.string.mods_privacy_badges_sub, !s.hideStealthStatusBadges) { on -> set { it.copy(hideStealthStatusBadges = !on) } }
         RowDivider()
         SwitchRow(R.string.mods_hide_plus, null, mods.hidePlusButton) { on -> ModsOptions.update { it.copy(hidePlusButton = on) } }
         RowDivider()
@@ -462,8 +905,6 @@ private fun HomeHeaderPage(
             RowDivider()
             ValueRow(R.string.mods_header_name, mods.headerName.ifBlank { stringResource(R.string.mods_header_name_sub) }) { show(ModsDialog.NAME) }
         }
-        RowDivider()
-        SwitchRow(R.string.mods_show_camera, null, !s.hideHomeCameraShortcut) { on -> set { it.copy(hideHomeCameraShortcut = !on) } }
         RowDivider()
         SwitchRow(R.string.mods_show_night, null, mods.showNightToggle) { on -> ModsOptions.update { it.copy(showNightToggle = on) } }
         RowDivider()
@@ -512,6 +953,14 @@ private fun ChatPage(
         NavRow(ModsPage.CHAT_ENTRY.title) { open(ModsPage.CHAT_ENTRY) }
     }
     Card {
+        SliderRow(
+            R.string.settings_sticker_size_title, null,
+            value = s.stickerSizeDp.toFloat(), range = STICKER_SIZE_MIN_DP.toFloat()..STICKER_SIZE_MAX_DP.toFloat(),
+            shown = "${s.stickerSizeDp * 100 / STICKER_SIZE_DEFAULT_DP}%"
+        ) { v -> set { it.copy(stickerSizeDp = v.roundToInt()) } }
+        RowDivider()
+        SwitchRow(R.string.mods_always_about, R.string.mods_always_about_sub, s.alwaysShowContactBio) { on -> set { it.copy(alwaysShowContactBio = on) } }
+        RowDivider()
         SwitchRow(R.string.mods_confirm_sticker, null, s.confirmStickerSend) { on -> set { it.copy(confirmStickerSend = on) } }
         RowDivider()
         ValueRow(R.string.mods_reactions, s.quickReactionEmojis.joinToString(" ")) { show(ModsDialog.REACTIONS) }
@@ -561,9 +1010,9 @@ private fun BubblesPage(s: GlobalStealthConfig, viewModel: MainViewModel) {
 @Composable
 private fun EntryPage(s: GlobalStealthConfig, set: ((GlobalStealthConfig) -> GlobalStealthConfig) -> Unit) {
     Card {
-        SwitchRow(R.string.mods_enter_sends, null, s.enterIsSend) { on -> set { it.copy(enterIsSend = on) } }
-        RowDivider()
         SwitchRow(R.string.mods_swap_buttons, null, s.composerSwapCameraAndAttach) { on -> set { it.copy(composerSwapCameraAndAttach = on) } }
+        RowDivider()
+        SwitchRow(R.string.settings_composer_attach_inside_title, null, s.composerAttachInsideField) { on -> set { it.copy(composerAttachInsideField = on) } }
     }
 }
 
@@ -879,8 +1328,13 @@ private fun SwatchRow(@StringRes title: Int, choices: List<Long>, picked: Long, 
 /** The bar color only shows in the Teal theme, so say it before someone wonders why nothing changed. */
 @Composable
 private fun TealOnlyNote() {
+    Note(R.string.mods_teal_only)
+}
+
+@Composable
+private fun Note(@StringRes text: Int) {
     Text(
-        stringResource(R.string.mods_teal_only), color = LocalWaColors.current.textSecondary, fontSize = 13.sp,
+        stringResource(text), color = LocalWaColors.current.textSecondary, fontSize = 13.sp,
         modifier = Modifier.padding(horizontal = 32.dp)
     )
 }
@@ -903,6 +1357,84 @@ private fun <T> ChoiceDialog(title: String, options: List<Pair<T, String>>, sele
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel), color = colors.textSecondary) } }
+    )
+}
+
+@Composable
+private fun MessageDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val colors = LocalWaColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.elevatedBar,
+        title = { Text(title, color = colors.textPrimary) },
+        text = { Text(text, color = colors.textSecondary, fontSize = 15.sp, lineHeight = 21.sp) },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onConfirm()
+            }) { Text(confirm, color = colors.brightGreen) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel), color = colors.textSecondary) } }
+    )
+}
+
+@Composable
+private fun TextDialog(title: String, current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    val colors = LocalWaColors.current
+    var text by rememberSaveable { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.elevatedBar,
+        title = { Text(title, color = colors.textPrimary) },
+        text = { OutlinedTextField(value = text, onValueChange = { text = it }, minLines = 3, maxLines = 6) },
+        confirmButton = {
+            TextButton(onClick = { onSave(text.trim()) }, enabled = text.isNotBlank()) {
+                Text(stringResource(R.string.common_save), color = colors.brightGreen.copy(alpha = if (text.isBlank()) 0.4f else 1f))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel), color = colors.textSecondary) } }
+    )
+}
+
+/** Pick people from your one-to-one chats. */
+@Composable
+private fun PeoplePickDialog(title: String, chats: List<ChatEntity>, picked: Set<String>, onToggle: (String) -> Unit, onDismiss: () -> Unit) {
+    val colors = LocalWaColors.current
+    var query by rememberSaveable { mutableStateOf("") }
+    // Picked people first, in the order they had when the list opened.
+    val first = remember { picked }
+    val people = remember(chats, query) {
+        chats.filter { !it.isGroup && (it.jid.endsWith("@s.whatsapp.net") || it.jid.endsWith("@lid")) && it.name.contains(query.trim(), ignoreCase = true) }
+            .sortedByDescending { it.jid in first }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.elevatedBar,
+        title = { Text(title, color = colors.textPrimary) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    placeholder = { Text(stringResource(R.string.ui_home_appearance_search)) }, modifier = Modifier.fillMaxWidth()
+                )
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                    items(people, key = { it.jid }) { chat ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { onToggle(chat.jid) }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ContactAvatar(jid = chat.jid, avatarPath = chat.avatarPath, isGroup = false, size = 36.dp)
+                            Text(
+                                chatListTitle(chat), color = colors.textPrimary, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
+                            )
+                            Checkbox(checked = chat.jid in picked, onCheckedChange = { onToggle(chat.jid) })
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_done), color = colors.brightGreen) } }
     )
 }
 

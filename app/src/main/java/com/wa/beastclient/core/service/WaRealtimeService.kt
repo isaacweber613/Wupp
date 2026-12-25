@@ -663,6 +663,8 @@ class WaRealtimeService : Service() {
         UnreadMentionManager.init(applicationContext)
         CallStateManager.init(applicationContext)
         SoundPoolManager.init(applicationContext)
+        AutoReply.init(applicationContext)
+        OnlineAlerts.init(applicationContext)
 
         launchStartupMaintenance()
 
@@ -743,6 +745,13 @@ class WaRealtimeService : Service() {
                 if (!healPrefs.getBoolean("newsletter_unread_healed_v1", false)) {
                     dao.resetInflatedNewsletterUnread()
                     healPrefs.edit().putBoolean("newsletter_unread_healed_v1", true).apply()
+                }
+                // Until 0.4.0 the played mark of older voice notes was lost, so they all looked new.
+                // What was really heard is unknown by now; in a chat without unread messages they count as heard.
+                if (!healPrefs.getBoolean("voice_notes_played_healed_v1", false)) {
+                    dao.markOldVoiceNotesPlayed()
+                    dao.markOldVoiceNotePreviewsPlayed()
+                    healPrefs.edit().putBoolean("voice_notes_played_healed_v1", true).apply()
                 }
                 dao.cleanupEmptyProtocolChats()
                 dao.clearStaleUnpinnedPinOrders()
@@ -1730,6 +1739,7 @@ class WaRealtimeService : Service() {
                     runCatching {
                         Whatsbridge.setGhostPresence(effectiveGhostPresence(StealthMatrixManager.config.value.ghostPresence, AppVisibilityTracker.isAnyScreenVisible))
                     }
+                    OnlineAlerts.watch()
                     postConnectSyncJob?.cancel()
                     postConnectSyncJob = serviceScope.launch {
                         // Heal any existing split @lid/@pn chats from local SQLite with cooldown so brief
@@ -2661,6 +2671,10 @@ class WaRealtimeService : Service() {
             if (!suppressHiddenAlerts) {
                 postIncomingMessageNotification(msg, isGrp)
             }
+            if (!isGrp) {
+                val received = msg
+                serviceScope.launch { AutoReply.onIncoming(applicationContext, dao, received) }
+            }
         }
     }
 
@@ -3521,7 +3535,9 @@ class WaRealtimeService : Service() {
         // last seen just now, so record that instead of keeping an old value.
         val reportedLastSeen = json.optLong("lastSeen", 0L)
         val lastSeen = if (!isOnline && reportedLastSeen <= 0L && dao.getChat(jid)?.isOnline == true) ts else reportedLastSeen
+        val wasOnline = dao.getChat(jid)?.isOnline == true
         dao.updateChatPresenceOnline(jid, isOnline, lastSeen)
+        OnlineAlerts.onPresence(jid, wasOnline, isOnline)
         val resolvedName = resolveSenderNameLocally(jid, altJid, "", jid)
         val name = resolvedName.ifBlank {
             if (jid.endsWith("@s.whatsapp.net")) {
@@ -3788,6 +3804,16 @@ class WaRealtimeService : Service() {
         val jid = if (altJid.isNotBlank()) canonicalizeAndMergeAlias(rawJid, altJid) else (chatAliasToCanonical[rawJid] ?: rawJid)
         val preferPhonebook = DeviceContactFallbackResolver.isPreferPhonebookEnabled()
         when (kind) {
+            "STAR" -> {
+                val id = json.optString("messageId")
+                if (id.isBlank()) return
+                if (json.optBoolean("starred")) {
+                    val at = json.optLong("timestamp").takeIf { it > 0L } ?: System.currentTimeMillis()
+                    dao.addStars(listOf(com.wa.beastclient.data.db.StarredMessageEntity(id, at)))
+                } else {
+                    dao.removeStars(listOf(id))
+                }
+            }
             "CONTACT" -> {
                 val serverName = json.optString("name").trim()
                 val ts = json.optLong("timestamp", System.currentTimeMillis())
@@ -4467,6 +4493,8 @@ class WaRealtimeService : Service() {
             EagerMediaVault.ensureDirectories(appCtx)
             StealthMatrixManager.reloadForActiveAccount(appCtx)
             UnreadMentionManager.reloadForActiveAccount()
+            AutoReply.reload(appCtx)
+            OnlineAlerts.reload(appCtx)
             CustomStickerStore.getInstance(appCtx).reloadForActiveAccount()
             StickerFavoritesStore.getInstance(appCtx).reloadForActiveAccount()
             com.wa.beastclient.domain.scheduling.ScheduledMessageManager.reloadForActiveAccount(appCtx)
@@ -6015,16 +6043,17 @@ class WaRealtimeService : Service() {
             }.getOrDefault(emptyList())
         }
 
-        fun getGroupAdminJids(groupJid: String): Set<String> {
-            if (!groupJid.endsWith("@g.us")) return emptySet()
-            if (!runCatching { Whatsbridge.isLoggedIn() }.getOrDefault(false)) return emptySet()
+        fun getGroupAdminJids(groupJid: String): Set<String> = getGroupInfo(groupJid)?.admins.orEmpty()
+
+        /** Asks WhatsApp for one group's details. Null when offline or refused. */
+        fun getGroupInfo(groupJid: String): GroupInfoUi? {
+            if (!groupJid.endsWith("@g.us")) return null
+            if (!runCatching { Whatsbridge.isLoggedIn() }.getOrDefault(false)) return null
             return runCatching {
-                val method = Whatsbridge::class.java.getMethod("getGroupInfoJson", String::class.java)
-                val raw = method.invoke(null, groupJid) as? String ?: return emptySet()
-                val obj = JSONObject(raw)
-                val arr = obj.optJSONArray("participants") ?: return emptySet()
+                val obj = JSONObject(Whatsbridge.getGroupInfoJson(groupJid))
+                val arr = obj.optJSONArray("participants") ?: return null
                 val svcCtx = instance?.applicationContext
-                buildSet {
+                val admins = buildSet {
                     for (i in 0 until arr.length()) {
                         val p = arr.optJSONObject(i) ?: continue
                         val j = p.optString("jid").trim()
@@ -6040,7 +6069,13 @@ class WaRealtimeService : Service() {
                         }
                     }
                 }
-            }.getOrDefault(emptySet())
+                GroupInfoUi(
+                    admins = admins,
+                    description = obj.optString("description").trim(),
+                    inviteLink = obj.optString("inviteLink").trim(),
+                    onlyAdminsEdit = obj.optBoolean("isLocked", false)
+                )
+            }.getOrNull()
         }
 
         private val presenceSubscribedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -6521,7 +6556,14 @@ class WaRealtimeService : Service() {
                 if (!runCatching { Whatsbridge.isLoggedIn() }.getOrDefault(false)) return@launch
                 val ghost = effectiveGhostPresence(StealthMatrixManager.config.value.ghostPresence, visible)
                 runCatching { Whatsbridge.setGhostPresence(ghost) }
+                if (visible) OnlineAlerts.watch()
             }
+        }
+
+        fun isOwnChat(chatJid: String): Boolean {
+            val status = _bridgeStatus.value
+            return StealthMatrixManager.isSelfChatJid(chatJid, status.ownJid) ||
+                (status.ownLid.isNotBlank() && StealthMatrixManager.isSelfChatJid(chatJid, status.ownLid))
         }
 
         private const val APP_AWAY_PRESENCE_DELAY_MS = 5_000L
@@ -6933,6 +6975,41 @@ class WaRealtimeService : Service() {
         /** When the last status went out from Wupp, for the posting cooldown (#496). */
         @Volatile
         private var lastStatusPostAtMs = 0L
+
+        /**
+         * Posts a video longer than one status allows as several statuses, in order. Keeps the
+         * same pause between posts as posting by hand. Runs on after the composer closes, and
+         * deletes [source] when it is done.
+         */
+        fun postLongStatusVideo(context: Context, source: File, mimeType: String, caption: String, parts: List<LongRange>) {
+            val app = context.applicationContext
+            companionScope.launch {
+                var posted = 0
+                val result = runCatching {
+                    parts.forEachIndexed { i, part ->
+                        val clip = com.wa.beastclient.data.media.OutboundVideoPreparer.clip(app, source, mimeType, part)
+                            ?: error(appString(R.string.status_post_failed))
+                        try {
+                            val wait = lastStatusPostAtMs + STATUS_POST_COOLDOWN_MS - System.currentTimeMillis()
+                            if (wait > 0L) kotlinx.coroutines.delay(wait)
+                            postStatus(app, "", 0, clip, "video/mp4", if (i == 0) caption else "").getOrThrow()
+                            posted++
+                        } finally {
+                            clip.delete()
+                        }
+                    }
+                }
+                source.delete()
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(
+                        app,
+                        if (result.isSuccess) appString(R.string.status_parts_done, parts.size)
+                        else appString(R.string.status_parts_stopped, posted, parts.size, result.exceptionOrNull()?.message.orEmpty()),
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
 
         /**
          * Posts a status straight from Wupp (#496): text when [sourceFile] is null, otherwise
@@ -7392,17 +7469,21 @@ class WaRealtimeService : Service() {
             }
         }
 
-        private fun probeOutboundVideoDurationSec(file: File): Int {
+        internal fun probeVideoDurationMs(file: File): Long {
             val retriever = MediaMetadataRetriever()
             return try {
                 retriever.setDataSource(file.absolutePath)
-                val ms = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                if (ms > 0L) ((ms + 500L) / 1000L).toInt().coerceAtLeast(1) else 0
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             } catch (_: Throwable) {
-                0
+                0L
             } finally {
                 runCatching { retriever.release() }
             }
+        }
+
+        private fun probeOutboundVideoDurationSec(file: File): Int {
+            val ms = probeVideoDurationMs(file)
+            return if (ms > 0L) ((ms + 500L) / 1000L).toInt().coerceAtLeast(1) else 0
         }
 
         suspend fun editOwnMessage(context: Context, chatJid: String, messageId: String, newText: String): Result<Unit> =
@@ -7595,12 +7676,12 @@ class WaRealtimeService : Service() {
                 }
             }
 
-        suspend fun sendManualPlayedReceipt(context: Context, msg: MessageEntity): Result<Unit> =
+        suspend fun markAudioPlayed(context: Context, msg: MessageEntity, tellSender: Boolean): Result<Unit> =
             withContext(Dispatchers.IO) {
                 runCatching {
-                    if (StealthMatrixManager.config.value.offlineMode) return@runCatching
                     val dao = WaUiDatabase.getInstance(context).waDao()
                     dao.updateDeliveryStatus(msg.id, "PLAYED")
+                    if (!tellSender || StealthMatrixManager.config.value.offlineMode) return@runCatching
                     if (runCatching { Whatsbridge.isLoggedIn() }.getOrDefault(false)) {
                         val senderParam = if (msg.chatJid.endsWith("@g.us")) msg.senderJid else ""
                         Whatsbridge.sendPlayedReceiptManual(msg.chatJid, senderParam, msg.id)
@@ -8298,6 +8379,23 @@ class WaRealtimeService : Service() {
                     )
                 )
 
+                // Nora: several updates, two of them seen. Lina: all seen, from yesterday.
+                for (n in 1..5) {
+                    dao.upsertStatus(
+                        StatusEntity(
+                            id = "st_nora_$n", senderJid = noraJid, senderName = "Nora Field", msgType = "IMAGE", mimeType = "image/png",
+                            localMediaPath = (if (n % 2 == 0) voImageFile else elenaAvatarFile).absolutePath,
+                            timestamp = now - (6 - n) * 2_400_000L, isViewed = n <= 2
+                        )
+                    )
+                }
+                dao.upsertStatus(
+                    StatusEntity(
+                        id = "st_lina_1", senderJid = "15550143377@s.whatsapp.net", senderName = "Lina Brook", caption = "Fresh bread today",
+                        msgType = "TEXT", timestamp = now - 82_800_000L, isViewed = true
+                    )
+                )
+
                 // Presence History timeline
                 dao.insertPresenceLog(PresenceLogEntity(jid = elenaJid, contactName = "Elena Vance", state = "OFFLINE", timestamp = now - 1_800_000L))
                 dao.insertPresenceLog(PresenceLogEntity(jid = elenaJid, contactName = "Elena Vance", state = "ONLINE", timestamp = now - 600_000L))
@@ -8635,6 +8733,15 @@ class WaRealtimeService : Service() {
         }
     }
 }
+
+data class GroupInfoUi(
+    val admins: Set<String>,
+    val description: String,
+    /** Only admins get one from WhatsApp. */
+    val inviteLink: String,
+    /** Only admins may change the name, photo and description. */
+    val onlyAdminsEdit: Boolean
+)
 
 data class OwnProfileUi(
     val ownJid: String = "",

@@ -359,6 +359,7 @@ import com.wa.beastclient.ui.components.StatusViewerIdentity
 import com.wa.beastclient.ui.components.StorageUsageDialog
 import com.wa.beastclient.ui.components.WhatsAppAccountPrivacyDialog
 import com.wa.beastclient.ui.components.buildContactStatusSummaries
+import com.wa.beastclient.ui.components.formatStatusRelativeTime
 import com.wa.beastclient.ui.components.formatFontScaleLabel
 import com.wa.beastclient.ui.components.isOwnStatusSender
 import com.wa.beastclient.ui.components.partitionOwnAndContactStatuses
@@ -549,8 +550,6 @@ fun HomeScreen(
     communitiesListState: LazyListState = rememberLazyListState(),
     callsListState: LazyListState = rememberLazyListState(),
     toolsListState: LazyListState = rememberLazyListState(),
-    highlightTelegramInSettings: Boolean = false,
-    onTelegramSettingsHighlightConsumed: () -> Unit = {},
     pendingShortcutAction: com.wa.beastclient.core.shortcuts.AppShortcutManager.StaticShortcutAction? = null,
     onShortcutActionConsumed: () -> Unit = {},
     onCameraCaptured: (List<com.wa.beastclient.ui.camera.CapturedMedia>) -> Unit = {}
@@ -630,6 +629,8 @@ fun HomeScreen(
     var overflowExpanded by remember { mutableStateOf(false) }
     var showPairingDialog by remember { mutableStateOf(false) }
     var showQuickContactPicker by remember { mutableStateOf(false) }
+    var newGroupOpen by remember { mutableStateOf(false) }
+    var starredOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showMultiSendComposer by remember { mutableStateOf(false) }
     var showContactQrSheet by remember { mutableStateOf(false) }
     var contactQrInitialTab by remember { mutableIntStateOf(0) }
@@ -699,98 +700,7 @@ fun HomeScreen(
     val haptics = LocalHapticFeedback.current
     val homeScope = rememberCoroutineScope()
     var showHomeCallingSetupDialog by remember { mutableStateOf(false) }
-    var pendingHomeCall by remember { mutableStateOf<PendingHomeCallRequest?>(null) }
-
-    val startResolvedHomeCall: (PendingHomeCallRequest) -> Unit = { req ->
-        val isGroup = req.peerJid.endsWith("@g.us")
-        homeScope.launch {
-            val digits = if (isGroup) "" else withContext(Dispatchers.IO) {
-                val direct = extractDialablePhoneDigits(req.peerJid)
-                if (direct.isNotEmpty()) {
-                    direct
-                } else {
-                    val rawJson = WaRealtimeService.resolveParticipantNamesJson(req.peerJid)
-                    val entry = runCatching { JSONObject(rawJson).optJSONObject(req.peerJid) }.getOrNull()
-                    val altJid = entry?.optString("altJid").orEmpty()
-                    val resolvedPhone = entry?.optString("phone").orEmpty()
-                    extractDialablePhoneDigits(req.peerJid, altJid, resolvedPhone)
-                }
-            }
-            if (stealth.offlineMode) {
-                Toast.makeText(context, appString(R.string.chat_disable_offline_mode_to_place_calls), Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            if (stealth.callBackendMode == CallBackendMode.OFF) {
-                showHomeCallingSetupDialog = true
-                return@launch
-            }
-            if (!isGroup && digits.isEmpty()) {
-                Toast.makeText(context, appString(R.string.chat_unable_to_resolve_contact_phone_number), Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            CallStateManager.startOutgoingCall(
-                context = context,
-                peerJid = req.peerJid,
-                peerName = req.peerName,
-                peerAvatarPath = req.avatarPath,
-                phoneDigits = digits,
-                isVideo = req.isVideo,
-                isGroup = isGroup
-            )
-        }
-    }
-
-    val homeCallPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        val req = pendingHomeCall ?: return@rememberLauncherForActivityResult
-        pendingHomeCall = null
-        val micGranted = grants[Manifest.permission.RECORD_AUDIO] == true ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        val camGranted = !req.isVideo || grants[Manifest.permission.CAMERA] == true ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        if (micGranted && camGranted) {
-            startResolvedHomeCall(req)
-        } else {
-            Toast.makeText(
-                context,
-                if (req.isVideo) appString(R.string.chat_microphone_amp_camera_permissions_are_required)
-                else appString(R.string.chat_microphone_permission_is_required_for_voice),
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-
-    val launchHomeCall: (String, String, String?, Boolean) -> Unit = { peerJid, peerName, avatarPath, isVideo ->
-        if (com.wa.beastclient.core.calling.isMetaAiCallBlocked(peerJid)) {
-            Toast.makeText(context, appString(R.string.chat_this_chat_doesn_t_support_whatsapp), Toast.LENGTH_SHORT).show()
-        } else if (stealth.offlineMode) {
-            Toast.makeText(context, appString(R.string.chat_disable_offline_mode_to_place_calls), Toast.LENGTH_SHORT).show()
-        } else if (stealth.callBackendMode == CallBackendMode.OFF) {
-            showHomeCallingSetupDialog = true
-        } else {
-            val missing = buildList {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    add(Manifest.permission.RECORD_AUDIO)
-                }
-                if (isVideo && ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                    add(Manifest.permission.CAMERA)
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    add(Manifest.permission.BLUETOOTH_CONNECT)
-                }
-            }
-            val request = PendingHomeCallRequest(peerJid, peerName, avatarPath, isVideo)
-            if (missing.isEmpty()) {
-                startResolvedHomeCall(request)
-            } else {
-                pendingHomeCall = request
-                homeCallPermissionLauncher.launch(missing.toTypedArray())
-            }
-        }
-    }
+    val launchHomeCall = com.wa.beastclient.ui.components.rememberCallLauncher(stealth) { showHomeCallingSetupDialog = true }
 
     val hostActivity = remember(context) { context.findFragmentActivity() }
     val lockedDeviceAuthLauncher = rememberLauncherForActivityResult(
@@ -1011,13 +921,16 @@ fun HomeScreen(
     val topTabsHome = homeAppearance.layoutPreset == HomeLayoutPreset.TOP_TABS
     var modsOpen by rememberSaveable { mutableStateOf(false) }
     var messageNumberOpen by rememberSaveable { mutableStateOf(false) }
-    val ownPhotoPath = remember(bridgeStatus.ownJid, allChats) {
+    var updatesSearchOpen by rememberSaveable { mutableStateOf(false) }
+    var statusPrivacyOpen by remember { mutableStateOf(false) }
+    val ownChatPhotoPath = remember(bridgeStatus.ownJid, allChats) {
         val ownUser = bridgeStatus.ownJid.substringBefore("@").substringBefore(":")
         allChats.firstOrNull { ch ->
             ownUser.isNotBlank() && !ch.avatarPath.isNullOrBlank() &&
                 ch.jid.substringBefore("@").substringBefore(":") == ownUser
         }?.avatarPath
     }
+    val ownPhotoPath = ownChatPhotoPath ?: rememberOwnPhotoFile(bridgeStatus.ownJid, bridgeStatus.isLoggedIn)
     val hasNewStatus = remember(statuses, bridgeStatus.ownJid) {
         statuses.any { !it.isViewed && !isOwnStatusSender(it.senderJid, bridgeStatus.ownJid) }
     }
@@ -1153,7 +1066,8 @@ fun HomeScreen(
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = appString(R.string.chat_selected, selCount),
+                                text = if (homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD) selCount.toString()
+                                else appString(R.string.chat_selected, selCount),
                                 fontSize = WuppTextSize.TitleLarge,
                                 fontWeight = FontWeight.Medium,
                                 color = colors.textPrimary,
@@ -1210,7 +1124,7 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Delete,
                                     contentDescription = appString(R.string.home_delete_locally),
-                                    tint = colors.antiDeleteRed,
+                                    tint = if (homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD) colors.textPrimary else colors.antiDeleteRed,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -1249,11 +1163,19 @@ fun HomeScreen(
                                     if (selectedChats.size == 1) {
                                         val only = selectedChats.first()
                                         DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.chat_privacy_and_look)) },
+                                            onClick = {
+                                                selectionOverflowExpanded = false
+                                                chatSelectionState = ChatSelectionState()
+                                                quickControlsChatTarget = only
+                                            }
+                                        )
+                                        DropdownMenuItem(
                                             text = { Text(if (only.jid.endsWith("@newsletter", ignoreCase = true)) appString(R.string.home_channel_info) else appString(R.string.home_view_contact)) },
                                             onClick = {
                                                 selectionOverflowExpanded = false
                                                 chatSelectionState = ChatSelectionState()
-                                                if (only.jid.endsWith("@newsletter", ignoreCase = true)) {
+                                                if (homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD || only.jid.endsWith("@newsletter", ignoreCase = true)) {
                                                     onOpenContactInfo(only.jid)
                                                 } else {
                                                     quickContactTarget = only
@@ -1323,10 +1245,10 @@ fun HomeScreen(
                 val showTopBarNewChat = homeAppearance.newChatButtonStyle == HomeNewChatStyle.TOP_BAR_ONLY ||
                     homeAppearance.newChatButtonStyle == HomeNewChatStyle.BOTH
                 val homeMenu: List<Pair<Int, () -> Unit>> = buildList {
+                    add(R.string.group_new to { newGroupOpen = true })
                     add(R.string.ui_home_linked_devices to { showPairingDialog = true })
                     add(R.string.ui_home_starred_messages to {
-                        viewModel.selectFilter(HomeFilterChip.FAVORITES)
-                        onSelectTab(0)
+                        starredOpen = true
                     })
                     add(R.string.home_archived_chats to {
                         viewModel.openArchivedScreen(
@@ -1337,17 +1259,23 @@ fun HomeScreen(
                             }
                         )
                     })
-                    add(R.string.multi_send_title to { showMultiSendComposer = true })
-                    add(R.string.ui_chat_scheduled_messages to { showScheduledSheet = true })
-                    add(R.string.ui_home_message_history to {
-                        messageHistoryChatFilter = null
-                        showMessageHistorySheet = true
-                    })
-                    add(R.string.ui_home_media_vault to { showMediaVaultSheet = true })
+                    // The Standard menu stays as short as the stock one: these are all in Tealo settings.
+                    val extras = homeAppearance.layoutPreset != HomeLayoutPreset.STANDARD
+                    if (extras) {
+                        add(R.string.multi_send_title to { showMultiSendComposer = true })
+                        add(R.string.ui_chat_scheduled_messages to { showScheduledSheet = true })
+                        add(R.string.ui_home_message_history to {
+                            messageHistoryChatFilter = null
+                            showMessageHistorySheet = true
+                        })
+                        add(R.string.ui_home_media_vault to { showMediaVaultSheet = true })
+                    }
                     add(R.string.ui_home_switch_account to { showAccountSwitcherSheet = true })
                     add(R.string.mods_title to { modsOpen = true })
-                    add(R.string.theme_picker_theme to { showThemePickerDialog = true })
-                    add(R.string.ui_home_check_for_updates to { viewModel.checkForUpdates(silent = false) })
+                    if (extras) {
+                        add(R.string.theme_picker_theme to { showThemePickerDialog = true })
+                        add(R.string.ui_home_check_for_updates to { viewModel.checkForUpdates(silent = false) })
+                    }
                     add(R.string.nav_settings to {
                         if (3 in activeTabOrder) {
                             onSelectTab(3)
@@ -1365,6 +1293,10 @@ fun HomeScreen(
                         (bridgeStatus.isLoggedIn && bridgeStatus.connectionState != "CONNECTED"),
                     showCamera = !stealth.hideHomeCameraShortcut && bridgeStatus.isLoggedIn,
                     onCamera = { openCameraToChat() },
+                    onSearch = if (chromeTab == 1) ({
+                        updatesSearchOpen = !updatesSearchOpen
+                        if (!updatesSearchOpen) viewModel.updateHomeSearch("")
+                    }) else null,
                     menu = homeMenu
                 ) else if (topTabsHome) TopTabsHomeHeader(
                     title = homeHeaderTitle(mods, ownPushName),
@@ -1475,8 +1407,7 @@ fun HomeScreen(
                                         leadingIcon = { Icon(Icons.Rounded.StarOutline, null) },
                                         onClick = {
                                             overflowExpanded = false
-                                            viewModel.selectFilter(HomeFilterChip.FAVORITES)
-                                            onSelectTab(0)
+                                            starredOpen = true
                                         }
                                     )
                                     DropdownMenuItem(
@@ -1851,7 +1782,15 @@ fun HomeScreen(
                 (homeAppearance.newChatButtonStyle == HomeNewChatStyle.FLOATING_CIRCLE ||
                     homeAppearance.newChatButtonStyle == HomeNewChatStyle.EXTENDED_PILL ||
                     homeAppearance.newChatButtonStyle == HomeNewChatStyle.BOTH)
-            if (showFab) {
+            if (chromeTab == 1 && stealth.statusVerticalLayout && !archivedScreenOpen && !settingsScreenOpen &&
+                !chatSelectionState.hasAnySelection
+            ) {
+                StatusListButtons(
+                    accent = homeAccent,
+                    onText = { statusComposerInitialMode = StatusComposerMode.TEXT },
+                    onCamera = { statusComposerInitialMode = StatusComposerMode.MEDIA }
+                )
+            } else if (showFab) {
                 val newChatFabInteraction = remember { MutableInteractionSource() }
                 val onNewChatFabClick = rememberFabClickWithLongPress(
                     interactionSource = newChatFabInteraction,
@@ -1981,12 +1920,14 @@ fun HomeScreen(
         val mergedChatsByJid = remember(allChats, chats, groupsChats, allArchivedThreads) {
             (allChats + chats + groupsChats + allArchivedThreads).associateBy { it.jid }
         }
+        // The Standard look puts every action in the bar on top, also for a single chat.
+        val barOnly = homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD
         val toggleSelection: (ChatEntity) -> Unit = { chat ->
             chatSelectionState = applyChatTapInSelection(
                 state = chatSelectionState,
                 target = chat,
                 allChatsByJid = mergedChatsByJid
-            )
+            ).let { if (barOnly) it.inBar() else it }
             selectionOverflowExpanded = false
         }
         val handleLongClick: (ChatEntity) -> Unit = { chat ->
@@ -1998,7 +1939,7 @@ fun HomeScreen(
                         state = chatSelectionState,
                         target = chat,
                         allChatsByJid = mergedChatsByJid
-                    )
+                    ).let { if (barOnly) it.inBar() else it }
                 }
             }
             selectionOverflowExpanded = false
@@ -2029,29 +1970,16 @@ fun HomeScreen(
                 viewModel = viewModel,
                 listState = toolsListState,
                 bottomPadding = contentBottomPad,
-                savedHistoryCount = (deletedHistory.asSequence().map { it.id } + editedHistory.asSequence().map { it.id }).toSet().size,
-                customStickerCount = customStickers.size,
                 editProfileRequestNonce = editProfileRequestNonce,
                 isTabActive = isActive,
-                highlightTelegramInSettings = highlightTelegramInSettings,
-                onTelegramHighlightConsumed = onTelegramSettingsHighlightConsumed,
                 onOpenStarredChats = {
-                    settingsScreenOpen = false
-                    viewModel.selectFilter(HomeFilterChip.FAVORITES)
-                    onSelectTab(0)
+                    starredOpen = true
                 },
-                onOpenMessageHistory = {
-                    messageHistoryChatFilter = null
-                    showMessageHistorySheet = true
-                },
-                onOpenMediaVault = { showMediaVaultSheet = true },
-                onOpenStickerStudio = { showStickerStudioDialog = true },
                 onOpenContactQr = {
                     contactQrInitialTab = 0
                     showContactQrSheet = true
                 },
-                onOpenNavBarEditor = { showNavBarEditor = true },
-                onOpenFeedback = { activeFeedbackType = it }
+                onOpenTealoSettings = { modsOpen = true }
             )
         }
 
@@ -2189,6 +2117,9 @@ fun HomeScreen(
                                 bottomPadding = contentBottomPad,
                                 verticalStatusLayout = stealth.statusVerticalLayout,
                                 hideChannels = stealth.hideChannels || showChannelsTab,
+                                showSearch = !topTabsHome &&
+                                    (homeAppearance.layoutPreset != HomeLayoutPreset.STANDARD || updatesSearchOpen),
+                                onStatusPrivacy = { statusPrivacyOpen = true },
                                 showSeconds = showSeconds,
                                 selectedChatJids = chatSelectionState.multiSelectedJids,
                                 singleSelectedChatJid = liveSingleSelectedChat?.jid,
@@ -2418,6 +2349,18 @@ fun HomeScreen(
         )
     }
 
+    if (statusPrivacyOpen) {
+        AlertDialog(
+            onDismissRequest = { statusPrivacyOpen = false },
+            containerColor = colors.elevatedBar,
+            title = { Text(stringResource(R.string.status_privacy_button), color = colors.textPrimary) },
+            text = { Text(stringResource(R.string.status_post_audience_note), color = colors.textSecondary, fontSize = WuppTextSize.Body) },
+            confirmButton = {
+                TextButton(onClick = { statusPrivacyOpen = false }) { Text(stringResource(R.string.common_done), color = colors.brightGreen) }
+            }
+        )
+    }
+
     AnimatedVisibility(
         visible = modsOpen,
         enter = if (isReducedMotion) fadeIn() else slideInHorizontally { it } + fadeIn(),
@@ -2426,7 +2369,19 @@ fun HomeScreen(
         ModsScreen(
             viewModel = viewModel,
             ownName = ownPushName,
-            onOpenAllThemes = { showThemePickerDialog = true },
+            links = ModsLinks(
+                allThemes = { showThemePickerDialog = true },
+                history = {
+                    messageHistoryChatFilter = null
+                    showMessageHistorySheet = true
+                },
+                vault = { showMediaVaultSheet = true },
+                stickers = { showStickerStudioDialog = true },
+                editTabs = { showNavBarEditor = true },
+                multiSend = { showMultiSendComposer = true },
+                scheduled = { showScheduledSheet = true },
+                feedback = { activeFeedbackType = it }
+            ),
             onClose = { modsOpen = false }
         )
     }
@@ -2515,19 +2470,23 @@ fun HomeScreen(
         )
     }
 
-    if (showQuickContactPicker) {
-        NewChatPickerDialog(
+    AnimatedVisibility(
+        visible = showQuickContactPicker,
+        enter = slideInHorizontally { it / 5 } + fadeIn(tween(160)),
+        exit = slideOutHorizontally { it / 5 } + fadeOut(tween(120))
+    ) {
+        SelectContactScreen(
             ownJid = bridgeStatus.ownJid,
             chats = allChats,
             contacts = allContacts,
-            onDismiss = { showQuickContactPicker = false },
+            onBack = { showQuickContactPicker = false },
             onSelectChat = { jid ->
                 showQuickContactPicker = false
                 onOpenChat(jid)
             },
-            onOpenLinkedDevices = {
+            onNewGroup = {
                 showQuickContactPicker = false
-                showPairingDialog = true
+                newGroupOpen = true
             },
             onOpenQrScanner = {
                 showQuickContactPicker = false
@@ -2537,6 +2496,48 @@ fun HomeScreen(
             onFindUsername = { initial ->
                 showQuickContactPicker = false
                 usernameLookupQuery = initial
+            }
+        )
+    }
+
+    AnimatedVisibility(
+        visible = starredOpen,
+        enter = slideInHorizontally { it / 5 } + fadeIn(tween(160)),
+        exit = slideOutHorizontally { it / 5 } + fadeOut(tween(120))
+    ) {
+        val starred by remember { viewModel.observeStarredMessages() }.collectAsStateWithLifecycle(initialValue = null)
+        starred?.let { messages ->
+            StarredScreen(
+                messages = messages,
+                chats = allChats,
+                preview = { m -> chatPreviewBase(ChatEntity(jid = m.chatJid, name = "", lastMessagePreview = m.body, lastMessageType = m.msgType)) },
+                time = { com.wa.beastclient.ui.components.formatChatListTime(it) },
+                onBack = { starredOpen = false },
+                onOpen = { m ->
+                    ChatJumpRequest.target = m.chatJid to m.id
+                    onOpenChat(m.chatJid)
+                }
+            )
+        }
+    }
+
+    AnimatedVisibility(
+        visible = newGroupOpen,
+        enter = slideInHorizontally { it / 5 } + fadeIn(tween(160)),
+        exit = slideOutHorizontally { it / 5 } + fadeOut(tween(120))
+    ) {
+        NewGroupScreen(
+            ownJid = bridgeStatus.ownJid,
+            chats = allChats,
+            contacts = allContacts,
+            onBack = { newGroupOpen = false },
+            onCreate = { name, photo, people ->
+                val jid = viewModel.createGroup(name, photo, people.map { it.phoneJid ?: it.jid })
+                if (jid != null) {
+                    newGroupOpen = false
+                    onOpenChat(jid)
+                }
+                jid != null
             }
         )
     }
@@ -3194,13 +3195,6 @@ fun HomeScreen(
     }
 }
 
-private data class PendingHomeCallRequest(
-    val peerJid: String,
-    val peerName: String,
-    val avatarPath: String?,
-    val isVideo: Boolean
-)
-
 /**
  * Material FABs only take a click. This watches the button's presses and runs [onLongPress]
  * after the usual hold time; the returned click handler then skips the tap that ends that hold.
@@ -3797,6 +3791,27 @@ private object AvatarDirIndex {
 
 /** Two background threads for avatars, so a screen full of them can't crowd out other work. */
 private val avatarDecodeDispatcher = Dispatchers.IO.limitedParallelism(2)
+
+/**
+ * Your own profile photo for people without a chat with themselves: that chat is where the path
+ * is normally kept. Asks WhatsApp once when the phone has no copy, then looks for the saved file.
+ */
+@Composable
+private fun rememberOwnPhotoFile(ownJid: String, loggedIn: Boolean): String? {
+    val context = LocalContext.current.applicationContext
+    val user = ownJid.substringBefore("@").substringBefore(":")
+    return androidx.compose.runtime.produceState<String?>(null, user, loggedIn) {
+        if (user.isBlank()) return@produceState
+        suspend fun look() = withContext(Dispatchers.IO) { AvatarDirIndex.find(context, user)?.absolutePath }
+        value = look()
+        if (value != null || !loggedIn) return@produceState
+        WaRealtimeService.requestAvatarIfNeeded("$user@s.whatsapp.net")
+        while (value == null) {
+            kotlinx.coroutines.delay(15_000L)
+            value = look()
+        }
+    }.value
+}
 
 /** Finds and decodes one avatar, shrunk to [AVATAR_MAX_DECODE_PX]. Call off the main thread. */
 private fun loadAvatarBitmap(context: android.content.Context, jid: String, avatarPath: String?): ImageBitmap? {
@@ -4979,8 +4994,12 @@ internal fun ChatListRow(
         animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "chat_row_selection_bg"
     )
+    // The Standard look tints a held chat from edge to edge, without a frame.
+    val flatSelection = homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD &&
+        homeAppearance.surfaceTone != HomeSurfaceTone.ELEVATED_CARDS
+    val framed = selected && !flatSelection
     val rowRadius by animateDpAsState(
-        targetValue = if (selected) 20.dp else if (homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 16.dp else 14.dp,
+        targetValue = if (framed) 20.dp else if (flatSelection) 0.dp else if (homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 16.dp else 14.dp,
         animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "chat_row_radius"
     )
@@ -4999,14 +5018,14 @@ internal fun ChatListRow(
             .onGloballyPositioned { coords -> onBoundsChanged(coords.boundsInRoot()) }
             .then(if (reducedMotion) Modifier else Modifier.expressivePressScale(rowInteraction, pressedScale = 0.985f))
             .padding(
-                horizontal = if (selected || homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 8.dp else 0.dp,
+                horizontal = if (framed || homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 8.dp else 0.dp,
                 vertical = if (homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 3.dp else 1.dp
             )
             .clip(RoundedCornerShape(rowRadius))
             .height(rowHeight)
             .background(rowBg)
             .then(
-                if (selected) {
+                if (framed) {
                     Modifier.border(
                         1.dp,
                         homeAccent.copy(alpha = 0.35f),
@@ -5023,8 +5042,8 @@ internal fun ChatListRow(
                 onLongClick = onRowLongClick
             )
             .padding(
-                start = if (selected) 10.dp else if (standardRows) 12.5.dp else 14.dp,
-                end = if (selected) 10.dp else if (standardRows) 16.dp else 14.dp,
+                start = if (framed) 10.dp else if (standardRows) 12.5.dp else 14.dp,
+                end = if (framed) 10.dp else if (standardRows) 16.dp else 14.dp,
                 top = rowVerticalPad,
                 bottom = rowVerticalPad
             ),
@@ -5507,6 +5526,8 @@ private fun UpdatesStatusTab(
     bottomPadding: Dp = 96.dp,
     verticalStatusLayout: Boolean = false,
     hideChannels: Boolean = false,
+    showSearch: Boolean = true,
+    onStatusPrivacy: () -> Unit = {},
     showSeconds: Boolean = false,
     selectedChatJids: Set<String> = emptySet(),
     singleSelectedChatJid: String? = null,
@@ -5560,6 +5581,7 @@ private fun UpdatesStatusTab(
         filterChannelsByQuery(channels, searchQuery)
     }
     val iosCircleBg = if (colors.isDark) Color(0xFF1F2024) else Color(0xFFEBEBF0)
+    val use24Hour = LocalWuppUse24Hour.current
 
     LazyColumn(
         state = listState,
@@ -5576,7 +5598,7 @@ private fun UpdatesStatusTab(
             ),
         contentPadding = PaddingValues(bottom = bottomPadding + 16.dp)
     ) {
-        item(key = "updates_ios_search") {
+        if (showSearch) item(key = "updates_ios_search") {
             IosInlineSearchBar(
                 query = searchQuery,
                 onQueryChange = onSearchChange,
@@ -5584,7 +5606,8 @@ private fun UpdatesStatusTab(
             )
         }
 
-        item(key = "updates_status_header") {
+        if (verticalStatusLayout) item(key = "updates_status_list_header") { StatusListHeader(onStatusPrivacy) }
+        else item(key = "updates_status_header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -5634,106 +5657,54 @@ private fun UpdatesStatusTab(
         }
 
         if (verticalStatusLayout) {
+            fun detailOf(st: StatusEntity, latest: Long): String = buildString {
+                append(statusListTime(latest, showSeconds, use24Hour))
+                if (st.isRevoked) {
+                    append(" · ")
+                    append(
+                        formatDeletedLabel(
+                            deletedAtMs = st.revokedAt,
+                            fallbackTimestampMs = st.timestamp,
+                            includeSeconds = showSeconds,
+                            use24Hour = use24Hour
+                        )
+                    )
+                }
+            }
             item(key = "updates_my_status_vertical") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            if (latestOwnStatus != null) {
-                                onOpenStatus(latestOwnStatus)
-                            } else {
-                                onAddStatus(StatusComposerMode.MEDIA)
-                            }
-                        }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                StatusListRow(
+                    name = stringResource(R.string.status_my_status),
+                    detail = latestOwnStatus?.let { detailOf(it, it.timestamp) } ?: stringResource(R.string.status_add_update),
+                    detailIsWarning = latestOwnStatus?.isRevoked == true,
+                    ring = statusRingParts(ownStatuses) { false },
+                    picture = latestOwnStatus,
+                    onClick = { if (latestOwnStatus != null) onOpenStatus(latestOwnStatus) else onAddStatus(StatusComposerMode.MEDIA) },
+                    onAdd = if (latestOwnStatus == null) ({ onAddStatus(StatusComposerMode.MEDIA) }) else null
                 ) {
-                    Box(modifier = Modifier.size(50.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .then(
-                                    if (latestOwnStatus != null) {
-                                        Modifier
-                                            .border(2.dp, if (latestOwnStatus.isRevoked) colors.antiDeleteRed else colors.brightGreen, CircleShape)
-                                            .padding(2.dp)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .background(Color(0xFF4A2531)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (ownJid.isNotBlank() && !ownAvatarPath.isNullOrBlank()) {
-                                ContactAvatar(
-                                    jid = ownJid,
-                                    avatarPath = ownAvatarPath,
-                                    isGroup = false,
-                                    size = 44.dp
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Person,
-                                    contentDescription = null,
-                                    tint = Color(0xFFF48FB1),
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(19.dp)
-                                .align(Alignment.BottomEnd)
-                                .clip(CircleShape)
-                                .background(colors.brightGreen)
-                                .border(2.dp, colors.appSurface, CircleShape)
-                                .clickable { onAddStatus(StatusComposerMode.MEDIA) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = appString(R.string.home_add_status),
-                                tint = colors.brightGreen.contrastingContentColor(),
-                                modifier = Modifier.size(12.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = stringResource(R.string.status_my_status),
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = WuppTextSize.Title
-                        )
-                        Text(
-                            text = if (latestOwnStatus != null) {
-                                buildString {
-                                    append(formatMessageClock(latestOwnStatus.timestamp, includeSeconds = showSeconds, use24Hour = LocalWuppUse24Hour.current))
-                                    if (latestOwnStatus.isRevoked) {
-                                        append(" · ")
-                                        append(
-                                            formatDeletedLabel(
-                                                deletedAtMs = latestOwnStatus.revokedAt,
-                                                fallbackTimestampMs = latestOwnStatus.timestamp,
-                                                includeSeconds = showSeconds,
-                                                use24Hour = LocalWuppUse24Hour.current
-                                            )
-                                        )
-                                    }
-                                    if (ownStatuses.size > 1) {
-                                        append(" · ${ownStatuses.size}")
-                                    }
-                                }
-                            } else {
-                                stringResource(R.string.status_add_update)
-                            },
-                            color = if (latestOwnStatus?.isRevoked == true) colors.antiDeleteRed else colors.textSecondary,
-                            fontSize = WuppTextSize.BodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    ContactAvatar(jid = ownJid, avatarPath = ownAvatarPath, isGroup = false, size = 48.dp)
+                }
+            }
+            val sections = groupedStatuses.partition { it.hasUnviewed }
+            listOf(
+                R.string.status_recent_updates to sections.first,
+                R.string.status_viewed_updates to sections.second
+            ).forEach { (label, people) ->
+                if (people.isEmpty()) return@forEach
+                item(key = "status_label_$label") { StatusListLabel(label) }
+                items(people, key = { "status_vert_${it.senderKey}" }) { summary ->
+                    val st = summary.representativeStatus
+                    val senderChat = resolveStatusSenderChat(st.senderJid, chatsByJid, chatsByUser)
+                    val norm = normalizeStatusSenderJid(st.senderJid)
+                    val senderContact = contactsByJid[st.senderJid] ?: contactsByJid[norm] ?: contactsByUser[norm.substringBefore("@").trim()]
+                    StatusListRow(
+                        name = resolveStatusDisplayName(st.senderJid, st.senderName, senderChat, senderContact, preferPhonebookNames),
+                        detail = detailOf(st, summary.latestTimestamp),
+                        detailIsWarning = st.isRevoked,
+                        ring = statusRingParts(summary.items) { it.isViewed || it.id in locallySeenStatuses },
+                        picture = summary.items.last(),
+                        onClick = { onOpenStatus(st) }
+                    ) {
+                        ContactAvatar(jid = senderChat?.jid ?: st.senderJid, avatarPath = senderChat?.avatarPath, isGroup = false, size = 48.dp)
                     }
                 }
             }
@@ -5745,76 +5716,6 @@ private fun UpdatesStatusTab(
                         fontSize = WuppTextSize.Body,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                     )
-                }
-            } else {
-                items(groupedStatuses, key = { "status_vert_${it.senderKey}" }) { summary ->
-                    val st = summary.representativeStatus
-                    val senderChat = resolveStatusSenderChat(st.senderJid, chatsByJid, chatsByUser)
-                    val norm = normalizeStatusSenderJid(st.senderJid)
-                    val senderContact = contactsByJid[st.senderJid] ?: contactsByJid[norm] ?: contactsByUser[norm.substringBefore("@").trim()]
-                    val displayName = resolveStatusDisplayName(st.senderJid, st.senderName, senderChat, senderContact, preferPhonebookNames)
-                    val ringColor = when {
-                        summary.hasRevoked -> colors.antiDeleteRed
-                        summary.hasUnviewed -> colors.brightGreen
-                        else -> colors.textSecondary.copy(alpha = 0.55f)
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenStatus(st) }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
-                                .border(2.dp, ringColor, CircleShape)
-                                .padding(3.dp)
-                        ) {
-                            ContactAvatar(
-                                jid = senderChat?.jid ?: st.senderJid,
-                                avatarPath = senderChat?.avatarPath,
-                                isGroup = false,
-                                size = 46.dp
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = displayName,
-                                color = colors.textPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = WuppTextSize.Title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = buildString {
-                                    append(formatMessageClock(st.timestamp, includeSeconds = showSeconds, use24Hour = LocalWuppUse24Hour.current))
-                                    if (st.isRevoked) {
-                                        append(" · ")
-                                        append(
-                                            formatDeletedLabel(
-                                                deletedAtMs = st.revokedAt,
-                                                fallbackTimestampMs = st.timestamp,
-                                                includeSeconds = showSeconds,
-                                                use24Hour = LocalWuppUse24Hour.current
-                                            )
-                                        )
-                                    }
-                                    if (st.caption.isNotBlank()) {
-                                        append(" · ")
-                                        append(st.caption)
-                                    }
-                                },
-                                color = if (st.isRevoked) colors.antiDeleteRed else colors.textSecondary,
-                                fontSize = WuppTextSize.BodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
                 }
             }
         } else {
@@ -5928,6 +5829,19 @@ private fun UpdatesStatusTab(
                 }
             }
         }
+    }
+}
+
+/** "15 minutes ago", then the clock time for today, "Yesterday", and the date for anything older. */
+internal fun statusListTime(epochMs: Long, showSeconds: Boolean, use24Hour: Boolean, now: Long = System.currentTimeMillis()): String {
+    val minutes = (now - epochMs) / 60_000L
+    if (minutes < 60L) return formatStatusRelativeTime(epochMs, use24Hour)
+    val zone = java.time.ZoneId.systemDefault()
+    fun day(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+    return when (java.time.temporal.ChronoUnit.DAYS.between(day(epochMs), day(now))) {
+        0L -> formatMessageClock(epochMs, includeSeconds = showSeconds, use24Hour = use24Hour)
+        1L -> appString(R.string.chat_yesterday)
+        else -> java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(epochMs))
     }
 }
 
@@ -6144,7 +6058,7 @@ private fun buildStatusChatLookup(
     return byJid to byUser
 }
 
-private fun resolveStatusSenderChat(
+internal fun resolveStatusSenderChat(
     senderJid: String,
     chatsByJid: Map<String, ChatEntity>,
     chatsByUser: Map<String, ChatEntity>
@@ -6170,7 +6084,7 @@ internal fun findHomeMetaAiChatJid(chats: List<ChatEntity>): String? =
 
 /** "24 hours (WhatsApp)", "3 days", "1 week", "30 days" for the "Keep statuses for" choice (#574). */
 @Composable
-private fun statusKeepLabel(hours: Int): String = when {
+internal fun statusKeepLabel(hours: Int): String = when {
     hours <= StealthMatrixManager.STATUS_LIFETIME_HOURS -> stringResource(R.string.settings_status_keep_default)
     else -> pluralStringResource(R.plurals.settings_status_keep_days, hours / 24, hours / 24)
 }
@@ -6321,7 +6235,7 @@ private fun StatusVideoBadge(modifier: Modifier = Modifier) {
  * the status. Looked up off the main thread; Coil then loads it at card size.
  */
 @Composable
-private fun rememberStatusCardImage(status: StatusEntity?): File? {
+internal fun rememberStatusCardImage(status: StatusEntity?): File? {
     val context = LocalContext.current
     val id = status?.id.orEmpty()
     val path = status?.localMediaPath
@@ -7162,37 +7076,52 @@ private enum class SettingsCategory(
     val tintColor: Color? = null
 ) {
     ALL(R.string.settings_category_all_label, R.string.settings_category_all_subtitle, WuppGlyphs.CatAll),
-    ACCOUNT(R.string.settings_category_account_label, R.string.settings_category_account_subtitle, WuppGlyphs.CatAccount),
-    PRIVACY(R.string.chat_privacy, R.string.settings_category_privacy_subtitle, WuppGlyphs.CatPrivacy, Color(0xFF38BDF8)),
-    CALLS(R.string.nav_calls, R.string.settings_category_calls_subtitle, WuppGlyphs.CatCalls, Color(0xFF10B981)),
-    MEDIA(R.string.settings_category_media_label, R.string.settings_category_media_subtitle, WuppGlyphs.CatMedia, Color(0xFFF59E0B)),
-    APPEARANCE(R.string.settings_category_appearance_label, R.string.settings_category_appearance_subtitle, WuppGlyphs.CatAppearance, Color(0xFFA855F7)),
-    ALERTS(R.string.first_install_setup_notifications, R.string.settings_category_alerts_subtitle, WuppGlyphs.CatAlerts, Color(0xFFEC4899)),
-    UPDATES(R.string.settings_category_updates_label, R.string.settings_category_updates_subtitle, WuppGlyphs.CatUpdates, Color(0xFF06B6D4));
+    ACCOUNT(R.string.settings_category_account_label, R.string.settings_category_account_sub, WuppGlyphs.CatAccount),
+    PRIVACY(R.string.chat_privacy, R.string.settings_category_privacy_sub, WuppGlyphs.CatPrivacy, Color(0xFF38BDF8)),
+    APPEARANCE(R.string.nav_chats, R.string.settings_category_chats_sub, WuppGlyphs.CatAppearance, Color(0xFFA855F7)),
+    ALERTS(R.string.first_install_setup_notifications, R.string.settings_category_alerts_sub, WuppGlyphs.CatAlerts, Color(0xFFEC4899)),
+    MEDIA(R.string.settings_category_storage, R.string.settings_category_storage_sub, WuppGlyphs.CatMedia, Color(0xFFF59E0B));
 
     val label: String get() = appString(labelRes)
 
     val subtitle: String get() = appString(subtitleRes)
 }
 
+private class LandingRow(val icon: ImageVector, val title: String, val detail: String, val onClick: () -> Unit)
+
+/** The three choices of the stock theme setting; any other theme shows its own name. */
+@Composable
+private fun stockThemeLabel(mode: com.wa.beastclient.ui.theme.WuppThemeMode): String = when (mode) {
+    com.wa.beastclient.ui.theme.WuppThemeMode.STANDARD -> stringResource(R.string.settings_theme_system)
+    com.wa.beastclient.ui.theme.WuppThemeMode.STANDARD_LIGHT -> stringResource(R.string.settings_theme_light)
+    com.wa.beastclient.ui.theme.WuppThemeMode.STANDARD_DARK -> stringResource(R.string.settings_theme_dark)
+    else -> mode.label
+}
+
+@Composable
+private fun languageLabel(code: String): String = stringResource(
+    when (code) {
+        LocaleHelper.LANG_TR -> R.string.language_turkish
+        LocaleHelper.LANG_EN -> R.string.language_english
+        LocaleHelper.LANG_ES -> R.string.language_spanish
+        LocaleHelper.LANG_FR -> R.string.language_french
+        LocaleHelper.LANG_IT -> R.string.language_italian
+        LocaleHelper.LANG_AR -> R.string.language_arabic
+        else -> R.string.language_system
+    }
+)
+
+/** The regular settings, the ones the stock app has too. Everything extra lives in Tealo settings. */
 @Composable
 private fun ToolsVaultTab(
     viewModel: MainViewModel,
     listState: LazyListState,
     bottomPadding: Dp = 96.dp,
-    savedHistoryCount: Int = 0,
-    customStickerCount: Int = 0,
     editProfileRequestNonce: Int = 0,
     isTabActive: Boolean = false,
-    highlightTelegramInSettings: Boolean = false,
-    onTelegramHighlightConsumed: () -> Unit = {},
     onOpenStarredChats: () -> Unit = {},
-    onOpenMessageHistory: () -> Unit = {},
-    onOpenMediaVault: () -> Unit = {},
-    onOpenStickerStudio: () -> Unit = {},
     onOpenContactQr: () -> Unit = {},
-    onOpenNavBarEditor: () -> Unit = {},
-    onOpenFeedback: (GitHubFeedbackType) -> Unit
+    onOpenTealoSettings: () -> Unit
 ) {
     val context = LocalContext.current
     val tabScope = rememberCoroutineScope()
@@ -7204,9 +7133,16 @@ private fun ToolsVaultTab(
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val activeAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
     val isSwitchingAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
-    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
-    val includePreReleases by viewModel.includePreReleases.collectAsStateWithLifecycle()
     var ownProfile by remember { mutableStateOf(OwnProfileUi()) }
+    val ownChatAvatar = remember(bridgeStatus.ownJid, allChats) {
+        val ownUser = bridgeStatus.ownJid.substringBefore("@").substringBefore(":")
+        allChats.firstOrNull { ch ->
+            !ch.avatarPath.isNullOrBlank() &&
+                ownUser.isNotBlank() &&
+                ch.jid.substringBefore("@").substringBefore(":") == ownUser
+        }?.avatarPath
+    }
+    val ownAvatarPath = ownChatAvatar ?: rememberOwnPhotoFile(bridgeStatus.ownJid, bridgeStatus.isLoggedIn)
     var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.ALL) }
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
 
@@ -7223,39 +7159,10 @@ private fun ToolsVaultTab(
     // Leaving the You tab and coming back keeps the open settings page and its scroll spot, so you
     // can check a change on another tab and come straight back to it (#506). Only back or the
     // top-left arrow returns to the main list.
-    val telegramFlashAlpha = remember { Animatable(0f) }
-    var pendingTelegramFlash by remember { mutableStateOf(false) }
-    LaunchedEffect(isTabActive, highlightTelegramInSettings) {
-        if (isTabActive && highlightTelegramInSettings && !pendingTelegramFlash) {
-            pendingTelegramFlash = true
-            onTelegramHighlightConsumed()
-        }
-    }
-    LaunchedEffect(pendingTelegramFlash) {
-        if (pendingTelegramFlash) {
-            selectedCategory = SettingsCategory.UPDATES
-            settingsSearchQuery = ""
-            kotlinx.coroutines.delay(180L)
-            val targetIdx = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-            if (targetIdx > 0) {
-                listState.animateScrollToItem(targetIdx)
-            }
-            kotlinx.coroutines.delay(100L)
-            repeat(3) {
-                telegramFlashAlpha.animateTo(1f, animationSpec = tween(durationMillis = 220))
-                telegramFlashAlpha.animateTo(0f, animationSpec = tween(durationMillis = 260))
-            }
-            pendingTelegramFlash = false
-        }
-    }
+    var showStockThemeDialog by remember { mutableStateOf(false) }
     var infoDialogContent by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showAccountSwitcherSheet by remember { mutableStateOf(false) }
     var showProfileEditorDialog by remember { mutableStateOf(false) }
-    var showDiagnosticsLogsDialog by rememberSaveable { mutableStateOf(false) }
-    var pendingViewOnceModeToggle by remember { mutableStateOf<Boolean?>(null) }
-    // #349: (feature key, feature name, what to do after Continue)
-    var pendingExperimental by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
-    var settingsBackupMode by rememberSaveable { mutableStateOf<SettingsBackupMode?>(null) }
     LaunchedEffect(editProfileRequestNonce) {
         if (editProfileRequestNonce > 0) {
             showProfileEditorDialog = true
@@ -7263,68 +7170,14 @@ private fun ToolsVaultTab(
     }
     var showAccountPrivacyDialog by remember { mutableStateOf(false) }
     var showBlockedContactsDialog by remember { mutableStateOf(false) }
-    var showCompanionScopeDialog by remember { mutableStateOf(false) }
     var showStorageUsageDialog by remember { mutableStateOf(false) }
     var showFontSizeDialog by remember { mutableStateOf(false) }
     var editingAutoDlNetwork by remember { mutableStateOf<AutoDownloadNetwork?>(null) }
-    var showGalleryContactsDialog by remember { mutableStateOf(false) }
     var showWallpaperDialog by remember { mutableStateOf(false) }
-    var showHomeWallpaperDialog by remember { mutableStateOf(false) }
-    var showEmojiStyleDialog by remember { mutableStateOf(false) }
-    var showReactionDialog by remember { mutableStateOf(false) }
     var showAppLockDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
-    var showClockFormatDialog by remember { mutableStateOf(false) }
-    var showStatusKeepDialog by remember { mutableStateOf(false) }
-    var showHideNotifGuide by remember { mutableStateOf(false) }
-    var showCallingSetupDialog by remember { mutableStateOf(false) }
-    var showAntiCallDialog by remember { mutableStateOf(false) }
-    var showReadPopupScopeDialog by remember { mutableStateOf(false) }
-    var showReadPopupPositionDialog by remember { mutableStateOf(false) }
-    var isSyncNotifHidden by remember {
-        mutableStateOf(WaRealtimeService.isRealtimeStatusNotificationHidden(context))
-    }
-    var isBatteryUnrestricted by remember {
-        mutableStateOf(WaRealtimeService.isIgnoringBatteryOptimizations(context))
-    }
-    var isFullScreenCallsAllowed by remember {
-        mutableStateOf(com.wa.beastclient.core.calling.FullScreenCallAccess.isAllowed(context))
-    }
-    var hasContactsPermission by remember {
-        mutableStateOf(DeviceContactFallbackResolver.hasReadContactsPermission(context))
-    }
-    val contactsPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasContactsPermission = granted
-        if (granted) {
-            viewModel.setLocalContactFallbackEnabled(true)
-        } else {
-            viewModel.setLocalContactFallbackEnabled(false)
-            Toast.makeText(
-                context,
-                appString(R.string.home_contacts_permission_not_granted_showing_server),
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-
     LaunchedEffect(bridgeStatus.isLoggedIn, bridgeStatus.connectionState) {
         viewModel.fetchOwnProfile().onSuccess { ownProfile = it }
-    }
-
-    DisposableEffect(context) {
-        val lifecycleOwner = context as? LifecycleOwner
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                isSyncNotifHidden = WaRealtimeService.isRealtimeStatusNotificationHidden(context)
-                isBatteryUnrestricted = WaRealtimeService.isIgnoringBatteryOptimizations(context)
-                isFullScreenCallsAllowed = com.wa.beastclient.core.calling.FullScreenCallAccess.isAllowed(context)
-                hasContactsPermission = DeviceContactFallbackResolver.hasReadContactsPermission(context)
-            }
-        }
-        lifecycleOwner?.lifecycle?.addObserver(observer)
-        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
     }
 
     val normalizedQuery = settingsSearchQuery.trim().lowercase()
@@ -7335,10 +7188,6 @@ private fun ToolsVaultTab(
     }
     fun showCategory(cat: SettingsCategory): Boolean =
         isSearching || selectedCategory == cat
-
-    val privacyDotActive = stealth.offlineMode || stealth.ghostPresence || stealth.hideReadReceipts ||
-        stealth.blueTicksAfterReply || stealth.hideChatContactNames || stealth.hideChatProfilePictures
-    val updatesDotActive = updateState is UpdateUiState.UpdateAvailable || updateState is UpdateUiState.ReadyToInstall
 
     BackHandler(enabled = isTabActive && selectedCategory != SettingsCategory.ALL && !isSearching) {
         openCategory(SettingsCategory.ALL)
@@ -7468,49 +7317,28 @@ private fun ToolsVaultTab(
 
         }
 
-        val showAccountSection = showCategory(SettingsCategory.ACCOUNT) && (
-            matchesSearch("switch", "add", "whatsapp", "account", "multi") ||
-                matchesSearch(stringResource(R.string.settings_wa_privacy_title), "privacy", "last seen", "profile photo") ||
-                matchesSearch(stringResource(R.string.settings_blocked_contacts_title), "blocked", "contacts") ||
-                matchesSearch(stringResource(R.string.settings_account_limits_title), "companion", "limits", "linked") ||
-                matchesSearch(stringResource(R.string.links_settings_title), "links", "wa.me", "open by default")
-            )
-        val showPrivacySection = showCategory(SettingsCategory.PRIVACY) && (
-            matchesSearch("offline mode", "pause sync", "disconnect") ||
-                matchesSearch("ghost mode", "freeze last seen", "online", "outbound", "ghost profile", "profiles", "visible") ||
-                matchesSearch("hide read receipts", "blue ticks", "blue ticks after reply", "after reply", "seen") ||
-                matchesSearch("hide played receipts", "voice notes", "audio") ||
-                matchesSearch("hide typing", "recording") ||
-                matchesSearch("anti-delete", "deleted messages", "statuses") ||
-                matchesSearch("disappearing", "ephemeral", "immunity") ||
-                matchesSearch(stringResource(R.string.settings_applock_row_title), "app lock", "pin", "biometric") ||
-                matchesSearch(stringResource(R.string.settings_allow_screenshots_title), "screenshots", "screen") ||
-                matchesSearch("privacy mode", "hide contact names", "hide profile pictures", "dp", "avatar", "names")
-            )
-        val showCallingSection = showCategory(SettingsCategory.CALLS) && (
-            matchesSearch("calling", "lock screen", "full screen", "voip", "voice", "video", "always ready", "smart warm", "official", "ring", "silence", "unknown", "unsaved", "callers", "anti-call", "record", "pip", "swap", "flip", "preview", "layout")
-            )
-        val showVaultsSection = showCategory(SettingsCategory.MEDIA) && (
-            matchesSearch("deleted", "edited", "history", "vault", "call recordings", "view once", "sticker studio")
-            )
-        val showMediaSection = showCategory(SettingsCategory.MEDIA) && (
-            matchesSearch(stringResource(R.string.settings_manage_storage_title), stringResource(R.string.settings_in_app_camera_title), "storage", "cache", "auto-download", "mobile data", "wifi", "roaming", "media visibility", "gallery", "hide contact media", "camera", "photo", "video")
-            )
-        val showAppearanceSection = showCategory(SettingsCategory.APPEARANCE) && (
-            matchesSearch("theme", "oled", "material you", "accent", "bubble", "font", "wallpaper", "reactions", "emoji", "language", "enter sends", "sticker", "confirm")
-            )
-        val showLooksSection = showCategory(SettingsCategory.APPEARANCE) && (
-            matchesSearch("status", "auto advance", "auto-advance", "vertical", "bio", "classic", "compact", "chat preview", "peek", "long press", "popup", "seconds", "time format", "clock", "camera", "badges", "separate groups", "channels", "local contact names", "fallback", "phonebook", "prefer", "navigation bar", "bottom bar", "tabs", "customize")
-            )
-        val showAlertsSection = showCategory(SettingsCategory.ALERTS) && (
-            matchesSearch("notifications", "dm", "group", "bundle", "stack", "preview", "vibrate", "conversation sounds", "chat sounds", "sound", "sync banner", "battery", "unrestricted", "24/7", "read", "pop-up", "popup", "seen", "position")
-            )
-        val showUpdatesSection = showCategory(SettingsCategory.UPDATES) && (
-            matchesSearch("update", "pre-release", "bug", "feature", "feedback", "github", "telegram", "community", "group", "version", "about", "log", "logs", "crash", "diagnostic", "share", "save", "export", "import", "backup", "restore", "json", "settings")
-            )
-        val hasAnyVisibleSection = showAccountSection || showPrivacySection || showCallingSection ||
-            showVaultsSection || showMediaSection || showAppearanceSection ||
-            showLooksSection || showAlertsSection || showUpdatesSection
+        val showAccountSection = showCategory(SettingsCategory.ACCOUNT) &&
+            matchesSearch(stringResource(R.string.home_switch_or_add_whatsapp_account), "switch", "add", "account")
+        val showPrivacySection = showCategory(SettingsCategory.PRIVACY) && matchesSearch(
+            stringResource(R.string.settings_wa_privacy_title), stringResource(R.string.settings_blocked_contacts_title),
+            stringResource(R.string.settings_applock_row_title), "privacy", "last seen", "profile photo", "blocked", "app lock", "pin"
+        )
+        val showAppearanceSection = showCategory(SettingsCategory.APPEARANCE) && matchesSearch(
+            stringResource(R.string.settings_theme_stock), stringResource(R.string.settings_wallpaper_title),
+            stringResource(R.string.settings_font_size_title), stringResource(R.string.settings_enter_sends_title),
+            stringResource(R.string.ui_contact_info_media_visibility), "theme", "dark", "light", "wallpaper", "font", "enter", "gallery"
+        )
+        val showAlertsSection = showCategory(SettingsCategory.ALERTS) && matchesSearch(
+            stringResource(R.string.settings_notify_dm_title), stringResource(R.string.settings_notify_group_title),
+            stringResource(R.string.settings_message_tone_title), stringResource(R.string.home_conversation_sounds),
+            "notifications", "alerts", "sound", "tone", "ringtone", "vibrate", "preview"
+        )
+        val showMediaSection = showCategory(SettingsCategory.MEDIA) && matchesSearch(
+            stringResource(R.string.settings_manage_storage_title), stringResource(R.string.ui_contact_info_media_auto_download),
+            "storage", "auto download", "wi-fi", "roaming", "cache"
+        )
+        val hasAnyVisibleSection = showAccountSection || showPrivacySection || showAppearanceSection ||
+            showAlertsSection || showMediaSection
 
         LazyColumn(
             state = listState,
@@ -7525,14 +7353,6 @@ private fun ToolsVaultTab(
         ) {
             if (!isSearching && (selectedCategory == SettingsCategory.ALL || selectedCategory == SettingsCategory.ACCOUNT)) {
                 item(key = "patch_section_profile_card") {
-                    val ownAvatarPath = remember(bridgeStatus.ownJid, allChats) {
-                        val ownUser = bridgeStatus.ownJid.substringBefore("@").substringBefore(":")
-                        allChats.firstOrNull { ch ->
-                            !ch.avatarPath.isNullOrBlank() &&
-                                ownUser.isNotBlank() &&
-                                ch.jid.substringBefore("@").substringBefore(":") == ownUser
-                        }?.avatarPath
-                    }
                     SettingsProfileHeaderCard(
                         ownJid = bridgeStatus.ownJid,
                         profile = ownProfile,
@@ -7554,9 +7374,6 @@ private fun ToolsVaultTab(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             val quickRows = listOf(
                                 Triple(WuppGlyphs.QuickStarred, appString(R.string.ui_home_starred_messages), onOpenStarredChats),
-                                Triple(WuppGlyphs.QuickHistory, if (savedHistoryCount > 0) appString(R.string.home_message_history, savedHistoryCount) else appString(R.string.ui_home_message_history), onOpenMessageHistory),
-                                Triple(WuppGlyphs.QuickVault, appString(R.string.ui_home_media_vault), onOpenMediaVault),
-                                Triple(WuppGlyphs.QuickStickers, if (customStickerCount > 0) appString(R.string.home_sticker_studio, customStickerCount) else appString(R.string.ui_home_sticker_studio), onOpenStickerStudio),
                                 Triple(WuppGlyphs.QuickQr, appString(R.string.home_my_qr_code_amp_scan), onOpenContactQr)
                             )
                             quickRows.forEachIndexed { idx, (icon, label, action) ->
@@ -7615,13 +7432,7 @@ private fun ToolsVaultTab(
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             landingCategories.forEachIndexed { idx, category ->
-                                val showDot = when (category) {
-                                    SettingsCategory.PRIVACY -> privacyDotActive
-                                    SettingsCategory.UPDATES -> updatesDotActive
-                                    else -> false
-                                }
                                 // Plain line icons, no colored tiles: lighter and closer to the system settings.
-                                val itemTint = colors.accentGreen
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -7653,15 +7464,6 @@ private fun ToolsVaultTab(
                                             )
                                         }
                                     }
-                                    if (showDot) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(itemTint)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                    }
                                     if (!flatList) Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                         contentDescription = null,
@@ -7675,6 +7477,40 @@ private fun ToolsVaultTab(
                                         thickness = 0.5.dp,
                                         modifier = Modifier.padding(start = 54.dp)
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!isSearching && selectedCategory == SettingsCategory.ALL) {
+                item(key = "settings_landing_more") {
+                    val flatList = LocalStandardLook.current
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(WuppRadius.XLarge))
+                            .background(if (flatList) Color.Transparent else if (colors.isDark) Color(0xFF1A1B1E) else colors.elevatedBar)
+                    ) {
+                        listOf(
+                            LandingRow(WuppGlyphs.Language, stringResource(R.string.settings_language_title), languageLabel(stealth.appLanguage)) {
+                                showLanguageDialog = true
+                            },
+                            LandingRow(Icons.Rounded.Tune, stringResource(R.string.mods_title), stringResource(R.string.mods_entry_sub), onOpenTealoSettings)
+                        ).forEach { row ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = row.onClick)
+                                    .padding(horizontal = if (flatList) 8.dp else 16.dp, vertical = if (flatList) 14.dp else 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(row.icon, contentDescription = null, tint = colors.textPrimary.copy(alpha = 0.82f), modifier = Modifier.size(22.dp))
+                                Spacer(modifier = Modifier.width(if (flatList) 24.dp else 16.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(row.title, color = colors.textPrimary, fontSize = if (flatList) WuppTextSize.Title else WuppTextSize.BodyLarge)
+                                    Text(row.detail, color = colors.textSecondary, fontSize = WuppTextSize.BodySmall)
                                 }
                             }
                         }
@@ -7720,7 +7556,7 @@ private fun ToolsVaultTab(
             }
 
             if (showAccountSection) {
-                item(key = "patch_section_account_privacy") {
+                item(key = "patch_section_account") {
                     val activeAccount = accounts.firstOrNull { it.id == activeAccountId } ?: accounts.firstOrNull()
                     val acctSubtitle = buildString {
                         if (activeAccount != null) {
@@ -7735,52 +7571,13 @@ private fun ToolsVaultTab(
                         }
                         append(if (accounts.size == 1) appString(R.string.home_1_account_tap_to_add) else appString(R.string.home_accounts, accounts.size))
                     }
-                    ExpressiveSegmentedGroup(title = stringResource(R.string.settings_section_account_privacy)) {
+                    ExpressiveSegmentedGroup(title = stringResource(R.string.settings_category_account_label)) {
                         ExpressiveSegmentedActionRow(
                             icon = WuppGlyphs.AccountSwitch,
                             title = appString(R.string.home_switch_or_add_whatsapp_account),
                             subtitle = acctSubtitle,
-                            position = ExpressiveSegmentPosition.TOP,
+                            position = ExpressiveSegmentPosition.SINGLE,
                             onClick = { showAccountSwitcherSheet = true }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.PrivacyKey,
-                            title = stringResource(R.string.settings_wa_privacy_title),
-                            subtitle = stringResource(R.string.settings_wa_privacy_subtitle),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { showAccountPrivacyDialog = true }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.BlockedPerson,
-                            title = stringResource(R.string.settings_blocked_contacts_title),
-                            subtitle = stringResource(R.string.settings_blocked_contacts_subtitle),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { showBlockedContactsDialog = true }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Gauge,
-                            title = stringResource(R.string.settings_account_limits_title),
-                            subtitle = stringResource(R.string.settings_account_limits_subtitle),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { showCompanionScopeDialog = true }
-                        )
-                        // Re-checked each time the app comes back, e.g. from the Open by default page.
-                        var linkHostCount by remember { mutableIntStateOf(com.wa.beastclient.core.links.enabledLinkHostCount(context)) }
-                        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                            linkHostCount = com.wa.beastclient.core.links.enabledLinkHostCount(context)
-                        }
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.LinkOpen,
-                            title = stringResource(R.string.links_settings_title),
-                            subtitle = when {
-                                linkHostCount < 0 -> stringResource(R.string.links_settings_subtitle)
-                                linkHostCount == 0 -> stringResource(R.string.links_settings_off)
-                                linkHostCount < com.wa.beastclient.core.links.WhatsAppLinks.HOSTS.size ->
-                                    stringResource(R.string.links_settings_partial, linkHostCount, com.wa.beastclient.core.links.WhatsAppLinks.HOSTS.size)
-                                else -> stringResource(R.string.links_settings_on)
-                            },
-                            position = ExpressiveSegmentPosition.BOTTOM,
-                            onClick = { com.wa.beastclient.core.links.openLinkDefaultsSettings(context) }
                         )
                     }
                 }
@@ -7794,224 +7591,25 @@ private fun ToolsVaultTab(
                         appLockConfig.hasSecretCode -> stringResource(R.string.settings_applock_row_subtitle_secret)
                         else -> stringResource(R.string.settings_applock_row_subtitle_off)
                     }
-                    ExpressiveSegmentedGroup(title = appString(R.string.home_privacy_stealth_amp_security)) {
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Airplane,
-                            title = appString(R.string.home_offline_mode_pause_sync),
-                            checked = stealth.offlineMode,
+                    Column {
+                    ExpressiveSegmentedGroup(title = stringResource(R.string.chat_privacy)) {
+                        ExpressiveSegmentedActionRow(
+                            icon = WuppGlyphs.PrivacyKey,
+                            title = stringResource(R.string.settings_wa_privacy_title),
+                            subtitle = stringResource(R.string.settings_wa_privacy_subtitle),
                             position = ExpressiveSegmentPosition.TOP,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_offline_mode_pause_sync) to
-                                    appString(R.string.home_disconnects_whatsapp_sync_while_keeping_internet)
-                            },
-                            onCheckedChange = { viewModel.setOfflineMode(it) }
+                            onClick = { showAccountPrivacyDialog = true }
                         )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Ghost,
-                            title = appString(R.string.home_ghost_mode_freeze_last_seen),
-                            checked = stealth.ghostPresence,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_ghost_mode_freeze_last_seen) to
-                                    appString(R.string.home_keeps_your_online_status_typing_indicator)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(ghostPresence = it) }
-                            }
+                        ExpressiveSegmentedActionRow(
+                            icon = WuppGlyphs.BlockedPerson,
+                            title = stringResource(R.string.settings_blocked_contacts_title),
+                            subtitle = stringResource(R.string.settings_blocked_contacts_subtitle),
+                            position = ExpressiveSegmentPosition.BOTTOM,
+                            onClick = { showBlockedContactsDialog = true }
                         )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.GhostSwap,
-                            title = appString(R.string.ghost_profiles_title),
-                            checked = stealth.ghostProfilesEnabled,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.ghost_profiles_title) to
-                                    appString(R.string.ghost_profiles_info)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(ghostProfilesEnabled = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.ConfirmSend,
-                            title = appString(R.string.home_outbound_activity_confirmation),
-                            checked = stealth.ghostOutboundGuardPrompt,
-                            enabled = stealth.ghostPresence,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_outbound_activity_confirmation) to
-                                    appString(R.string.home_asks_for_confirmation_before_sending_messages)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(ghostOutboundGuardPrompt = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.TickSlash,
-                            title = appString(R.string.home_hide_read_receipts),
-                            checked = stealth.hideReadReceipts,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_hide_read_receipts) to
-                                    (appString(R.string.home_read_incoming_messages_privately_without_sending) +
-                                        "\n\n" + appString(R.string.hide_read_receipts_still_see_others))
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(hideReadReceipts = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.ReplyTick,
-                            title = appString(R.string.home_blue_ticks_after_reply),
-                            checked = stealth.blueTicksAfterReply,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_blue_ticks_after_reply) to
-                                    appString(R.string.home_keep_received_messages_unread_when_opening)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(blueTicksAfterReply = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.HeadphonesSlash,
-                            title = appString(R.string.home_hide_played_receipts),
-                            checked = stealth.hidePlayedReceipts,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_hide_played_receipts) to
-                                    appString(R.string.home_play_voice_notes_and_audio_messages)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(hidePlayedReceipts = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.TypingBubble,
-                            title = appString(R.string.home_hide_typing_amp_recording),
-                            checked = stealth.hideTypingRecording,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_hide_typing_amp_recording) to
-                                    appString(R.string.home_suppresses_typing_and_recording_audio_indicators)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(hideTypingRecording = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.TrashRestore,
-                            title = appString(R.string.home_anti_delete_messages_amp_statuses),
-                            checked = stealth.antiDeleteEnabled,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_anti_delete_messages_amp_statuses) to
-                                    appString(R.string.home_keeps_messages_media_and_statuses_even)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(antiDeleteEnabled = it) }
-                            }
-                        )
-                        // View Once mode is for test builds only. Release builds show it only while it is on,
-                        // so anyone already using it can switch back to standard linking.
-                        if (WaRealtimeService.shouldShowViewOnceModeToggle(
-                                available = WaRealtimeService.isAndroidCompanionModeAvailable,
-                                currentlyOn = bridgeStatus.isAndroidCompanion
-                            )
-                        ) {
-                            ExpressiveSegmentedSwitchRow(
-                                icon = WuppGlyphs.OnceRing,
-                                title = appString(R.string.home_view_once_media),
-                                checked = bridgeStatus.isAndroidCompanion,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onInfoClick = {
-                                    infoDialogContent = appString(R.string.home_view_once_media) to
-                                        appString(R.string.home_receives_opens_and_saves_view_once)
-                                },
-                                onCheckedChange = { wantEnabled ->
-                                    if (wantEnabled != bridgeStatus.isAndroidCompanion) {
-                                        val key = com.wa.beastclient.ui.components.ExperimentalFeatures.VIEW_ONCE_LINKING
-                                        if (wantEnabled && !com.wa.beastclient.ui.components.ExperimentalFeatures.hasSeen(context, key)) {
-                                            pendingExperimental = Triple(key, appString(R.string.home_view_once_media)) {
-                                                pendingViewOnceModeToggle = true
-                                            }
-                                        } else {
-                                            pendingViewOnceModeToggle = wantEnabled
-                                        }
-                                    }
-                                }
-                            )
-                        }
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Hourglass,
-                            title = appString(R.string.home_disappearing_message_immunity),
-                            checked = stealth.disappearingImmunity,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_disappearing_message_immunity) to
-                                    appString(R.string.home_prevents_ephemeral_timers_from_expiring_messages)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(disappearingImmunity = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = Icons.AutoMirrored.Rounded.Forward,
-                            title = appString(R.string.home_hide_forwarded_flag),
-                            checked = stealth.hideForwardedFlag,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_hide_forwarded_flag) to
-                                    appString(R.string.home_hide_forwarded_flag_info)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(hideForwardedFlag = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Mask,
-                            title = appString(R.string.ui_per_chat_quick_controls_hide_names_dps_in_chats),
-                            checked = stealth.hideChatContactNames && stealth.hideChatProfilePictures,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.ui_per_chat_quick_controls_hide_names_dps_in_chats) to
-                                    appString(R.string.home_turns_on_both_contact_name_masking)
-                            },
-                            onCheckedChange = { enabled ->
-                                viewModel.updateGlobalStealth { c ->
-                                    c.copy(
-                                        hideChatContactNames = enabled,
-                                        hideChatProfilePictures = enabled
-                                    )
-                                }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.NameTag,
-                            title = appString(R.string.home_hide_contact_names_in_chats),
-                            checked = stealth.hideChatContactNames,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_hide_contact_names_in_chats) to
-                                    appString(R.string.home_replaces_contact_group_and_sender_names)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(hideChatContactNames = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.AvatarHidden,
-                            title = appString(R.string.home_hide_profile_pictures_dps_in_chats),
-                            checked = stealth.hideChatProfilePictures,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_hide_profile_pictures_dps_in_chats) to
-                                    appString(R.string.home_hides_contact_and_participant_profile_photos)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(hideChatProfilePictures = it) }
-                            }
-                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    ExpressiveSegmentedGroup(title = stringResource(R.string.mods_security)) {
                         ExpressiveSegmentedActionRow(
                             icon = WuppGlyphs.Padlock,
                             title = stringResource(R.string.settings_applock_row_title),
@@ -8019,196 +7617,161 @@ private fun ToolsVaultTab(
                             badgeText = if (appLockConfig.mode != AppLockMode.OFF || appLockConfig.hasSecretCode) {
                                 stringResource(R.string.common_enabled)
                             } else null,
-                            position = ExpressiveSegmentPosition.MIDDLE,
+                            position = ExpressiveSegmentPosition.SINGLE,
                             onClick = { showAppLockDialog = true }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Screenshot,
-                            title = stringResource(R.string.settings_allow_screenshots_title),
-                            checked = appLockConfig.allowScreenshots,
-                            position = if (appLockConfig.mode != AppLockMode.OFF) {
-                                ExpressiveSegmentPosition.MIDDLE
-                            } else {
-                                ExpressiveSegmentPosition.BOTTOM
-                            },
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_allow_screenshots_title) to
-                                    context.getString(R.string.settings_allow_screenshots_subtitle)
-                            },
-                            onCheckedChange = { AppLockManager.setAllowScreenshots(it) }
                         )
                         if (appLockConfig.mode != AppLockMode.OFF) {
                             ExpressiveSegmentedActionRow(
                                 icon = WuppGlyphs.LockNow,
                                 title = stringResource(R.string.settings_lock_now_title),
                                 subtitle = stringResource(R.string.settings_lock_now_subtitle),
-                                position = ExpressiveSegmentPosition.BOTTOM,
+                                position = ExpressiveSegmentPosition.SINGLE,
                                 onClick = { AppLockManager.lockNow() }
                             )
                         }
                     }
+                    }
                 }
             }
 
-            if (showCallingSection) {
-                item(key = "patch_section_calling") {
-                    ExpressiveSegmentedGroup(title = appString(R.string.nav_calls)) {
-                        val nativeActive = stealth.callBackendMode != CallBackendMode.OFF
-                        val linkBadge = if (nativeActive) appString(R.string.home_native_voip) else appString(R.string.home_official_app)
-                        val statusSummary = when {
-                            stealth.offlineMode -> appString(R.string.home_paused_while_offline_mode_is_enabled)
-                            !nativeActive -> appString(R.string.calling_setup_handing_off_calls_to_official_whatsapp)
-                            else -> appString(R.string.home_active_backend, stealth.callBackendMode.title)
-                        }
+            if (showAppearanceSection) {
+                item(key = "patch_section_appearance") {
+                    ExpressiveSegmentedGroup(title = stringResource(R.string.nav_chats)) {
                         ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.CallSetup,
-                            title = appString(R.string.home_in_app_calling_setup_amp_mode),
-                            subtitle = statusSummary,
-                            badgeText = linkBadge,
+                            icon = WuppGlyphs.CatAppearance,
+                            title = stringResource(R.string.settings_theme_stock),
+                            subtitle = stockThemeLabel(stealth.themeMode),
                             position = ExpressiveSegmentPosition.TOP,
-                            onClick = { showCallingSetupDialog = true }
-                        )
-                        // Android 14+ can block the call screen over the lock screen; older versions always allow it.
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                            ExpressiveSegmentedActionRow(
-                                icon = WuppGlyphs.Padlock,
-                                title = stringResource(R.string.call_full_screen_title),
-                                subtitle = stringResource(
-                                    if (isFullScreenCallsAllowed) R.string.call_full_screen_on else R.string.call_full_screen_off
-                                ),
-                                badgeText = stringResource(
-                                    if (isFullScreenCallsAllowed) R.string.call_full_screen_badge_on else R.string.call_full_screen_allow
-                                ),
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onClick = { com.wa.beastclient.core.calling.FullScreenCallAccess.openSettings(context) }
-                            )
-                        }
-                        val orderedModes = listOf(CallBackendMode.ALWAYS_READY, CallBackendMode.SMART_WARM, CallBackendMode.OFF)
-                        orderedModes.forEach { mode ->
-                            val selected = stealth.callBackendMode == mode
-                            ExpressiveSegmentedSwitchRow(
-                                icon = WuppGlyphs.Switches,
-                                title = mode.title,
-                                subtitle = mode.subtitle,
-                                checked = selected,
-                                position = ExpressiveSegmentPosition.MIDDLE,
-                                onCheckedChange = { checked ->
-                                    if (checked) {
-                                        viewModel.updateGlobalStealth { c -> c.copy(callBackendMode = mode) }
-                                    } else if (selected && mode != CallBackendMode.OFF) {
-                                        viewModel.updateGlobalStealth { c -> c.copy(callBackendMode = CallBackendMode.OFF) }
-                                    }
-                                }
-                            )
-                        }
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.RingHandoff,
-                            title = appString(R.string.home_let_official_whatsapp_ring_instead),
-                            checked = stealth.suppressIncomingRingWhenOfficialInstalled,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_let_official_whatsapp_ring_instead) to
-                                    appString(R.string.home_silences_wupp_s_incoming_ringtone_and)
-                            },
-                            onCheckedChange = { enabled ->
-                                viewModel.updateGlobalStealth { c ->
-                                    c.copy(
-                                        suppressIncomingRingWhenOfficialInstalled = enabled,
-                                        officialCallMuteConfirmed = if (enabled) false else c.officialCallMuteConfirmed
-                                    )
-                                }
-                                com.wa.beastclient.core.calling.CallStateManager.onConfigChanged(
-                                    com.wa.beastclient.domain.stealth.StealthMatrixManager.config.value
-                                )
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.PhoneQuestion,
-                            title = appString(R.string.ui_whats_app_settings_silence_unknown_callers),
-                            subtitle = appString(R.string.home_quietly_silence_unsaved_numbers_without_declining),
-                            checked = stealth.antiCallMode == AntiCallMode.SILENCE_UNSAVED,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.ui_whats_app_settings_silence_unknown_callers) to
-                                    appString(R.string.home_enables_whatsapp_s_official_silence_unknown)
-                            },
-                            onCheckedChange = { enabled ->
-                                viewModel.setSilenceUnknownCallers(enabled)
-                            }
+                            onClick = { showStockThemeDialog = true }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.PhoneShield,
-                            title = appString(R.string.ui_home_anti_call_protection),
-                            subtitle = stealth.antiCallMode.subtitle,
-                            badgeText = stealth.antiCallMode.badgeLabel.ifBlank { null },
+                            icon = WuppGlyphs.Wallpaper,
+                            title = stringResource(R.string.settings_wallpaper_title),
+                            subtitle = describeChatWallpaper(stealth.chatWallpaperUri),
                             position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { showAntiCallDialog = true }
+                            onClick = { showWallpaperDialog = true }
                         )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.PipTap,
-                            title = appString(R.string.home_video_preview_tap_action),
-                            subtitle = stealth.callPipTapAction.title,
-                            badgeText = if (stealth.callPipTapAction == CallPipTapAction.SWAP_LAYOUT) appString(R.string.home_swap) else appString(R.string.home_flip),
+                        ExpressiveSegmentedSliderRow(
+                            icon = WuppGlyphs.FontSize,
+                            title = stringResource(R.string.settings_font_size_title),
+                            valueLabel = formatFontScaleLabel(stealth.chatFontScale),
+                            // Same range the setting is saved with; values past it did nothing.
+                            value = stealth.chatFontScale.coerceIn(0.85f, 1.25f),
+                            valueRange = 0.85f..1.25f,
+                            steps = 7,
                             position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = {
-                                val next = if (stealth.callPipTapAction == CallPipTapAction.SWAP_LAYOUT) {
-                                    CallPipTapAction.FLIP_CAMERA
-                                } else {
-                                    CallPipTapAction.SWAP_LAYOUT
-                                }
-                                viewModel.updateGlobalStealth { c -> c.copy(callPipTapAction = next) }
+                            onValueChange = { scale ->
+                                viewModel.updateGlobalStealth { c -> c.copy(chatFontScale = scale) }
+                            },
+                            onClick = { showFontSizeDialog = true }
+                        )
+                        ExpressiveSegmentedSwitchRow(
+                            icon = WuppGlyphs.EnterKey,
+                            title = stringResource(R.string.settings_enter_sends_title),
+                            checked = stealth.enterIsSend,
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onInfoClick = {
+                                infoDialogContent = context.getString(R.string.settings_enter_sends_title) to
+                                    context.getString(R.string.settings_enter_sends_subtitle)
+                            },
+                            onCheckedChange = {
+                                viewModel.updateGlobalStealth { c -> c.copy(enterIsSend = it) }
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Record,
-                            title = appString(R.string.home_auto_record_in_app_calls),
-                            checked = stealth.autoRecordCalls,
+                            icon = WuppGlyphs.PhotoStack,
+                            title = appString(R.string.ui_contact_info_media_visibility),
+                            checked = stealth.mediaVisibilityInGallery,
                             position = ExpressiveSegmentPosition.BOTTOM,
                             onInfoClick = {
-                                infoDialogContent = appString(R.string.home_auto_record_in_app_calls) to
-                                    appString(R.string.home_automatically_saves_dual_sided_call_audio)
+                                infoDialogContent = appString(R.string.ui_contact_info_media_visibility) to
+                                    appString(R.string.home_shows_newly_downloaded_media_in_your)
                             },
-                            onCheckedChange = { on ->
-                                val key = com.wa.beastclient.ui.components.ExperimentalFeatures.CALL_RECORDING
-                                if (on && !com.wa.beastclient.ui.components.ExperimentalFeatures.hasSeen(context, key)) {
-                                    pendingExperimental = Triple(key, appString(R.string.home_auto_record_in_app_calls)) {
-                                        viewModel.setAutoRecordCalls(true)
-                                    }
-                                } else {
-                                    viewModel.setAutoRecordCalls(on)
-                                }
-                            }
+                            onCheckedChange = { viewModel.setMediaVisibilityInGallery(it) }
                         )
                     }
                 }
             }
 
-            if (showVaultsSection) {
-                item(key = "patch_section_vaults_studios") {
-                    ExpressiveSegmentedGroup(title = appString(R.string.home_saved_items)) {
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.HistoryDoc,
-                            title = appString(R.string.home_deleted_amp_edited_message_history),
-                            subtitle = appString(R.string.home_recovered_deleted_messages_and_edit_timelines),
-                            badgeText = if (savedHistoryCount > 0) "$savedHistoryCount" else null,
+            if (showAlertsSection) {
+                item(key = "patch_section_notifications_sync") {
+                    ExpressiveSegmentedGroup(title = stringResource(R.string.first_install_setup_notifications)) {
+                        ExpressiveSegmentedSwitchRow(
+                            icon = WuppGlyphs.BellDot,
+                            title = stringResource(R.string.settings_notify_dm_title),
+                            checked = stealth.notifyDmEnabled,
                             position = ExpressiveSegmentPosition.TOP,
-                            onClick = onOpenMessageHistory
+                            onInfoClick = {
+                                infoDialogContent = context.getString(R.string.settings_notify_dm_title) to
+                                    context.getString(R.string.settings_notify_dm_subtitle)
+                            },
+                            onCheckedChange = {
+                                viewModel.updateGlobalStealth { c -> c.copy(notifyDmEnabled = it) }
+                            }
                         )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Vault,
-                            title = appString(R.string.home_media_vault_amp_call_recordings),
-                            subtitle = appString(R.string.home_private_folders_for_view_once_statuses),
-                            badgeText = if (stealth.vaultLockEnabled) "LOCKED" else "OPEN",
+                        ExpressiveSegmentedSwitchRow(
+                            icon = WuppGlyphs.BellRinging,
+                            title = stringResource(R.string.settings_notify_group_title),
+                            checked = stealth.notifyGroupEnabled,
                             position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = onOpenMediaVault
+                            onInfoClick = {
+                                infoDialogContent = context.getString(R.string.settings_notify_group_title) to
+                                    context.getString(R.string.settings_notify_group_subtitle)
+                            },
+                            onCheckedChange = {
+                                viewModel.updateGlobalStealth { c -> c.copy(notifyGroupEnabled = it) }
+                            }
+                        )
+                        ExpressiveSegmentedSwitchRow(
+                            icon = WuppGlyphs.PreviewBanner,
+                            title = stringResource(R.string.settings_notify_preview_title),
+                            checked = stealth.notifyShowPreview,
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onInfoClick = {
+                                infoDialogContent = context.getString(R.string.settings_notify_preview_title) to
+                                    context.getString(R.string.settings_notify_preview_subtitle)
+                            },
+                            onCheckedChange = {
+                                viewModel.updateGlobalStealth { c -> c.copy(notifyShowPreview = it) }
+                            }
+                        )
+                        ExpressiveSegmentedSwitchRow(
+                            icon = WuppGlyphs.Vibrate,
+                            title = stringResource(R.string.settings_notify_vibrate_title),
+                            checked = stealth.notifyVibrateEnabled,
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onInfoClick = {
+                                infoDialogContent = context.getString(R.string.settings_notify_vibrate_title) to
+                                    context.getString(R.string.settings_notify_vibrate_subtitle)
+                            },
+                            onCheckedChange = {
+                                viewModel.updateGlobalStealth { c -> c.copy(notifyVibrateEnabled = it) }
+                            }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Sticker,
-                            title = appString(R.string.ui_sticker_studio_sticker_studio),
-                            subtitle = appString(R.string.home_create_transparent_webp_stickers),
-                            badgeText = if (customStickerCount > 0) "$customStickerCount" else null,
+                            icon = WuppGlyphs.Speaker,
+                            title = stringResource(R.string.settings_message_tone_title),
+                            subtitle = stringResource(R.string.settings_message_tone_subtitle),
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onClick = { WaRealtimeService.openMessageToneSettings(context) }
+                        )
+                        CallRingtoneRow(
+                            selectedUri = stealth.callRingtoneUri,
+                            onPicked = { picked -> viewModel.updateGlobalStealth { c -> c.copy(callRingtoneUri = picked) } }
+                        )
+                        ExpressiveSegmentedSwitchRow(
+                            icon = WuppGlyphs.Speaker,
+                            title = appString(R.string.home_conversation_sounds),
+                            subtitle = appString(R.string.home_play_audio_effects_for_incoming_and_2),
+                            checked = stealth.chatSoundsEnabled,
                             position = ExpressiveSegmentPosition.BOTTOM,
-                            onClick = onOpenStickerStudio
+                            onInfoClick = {
+                                infoDialogContent = appString(R.string.home_conversation_sounds) to
+                                    appString(R.string.home_play_audio_effects_for_incoming_and)
+                            },
+                            onCheckedChange = {
+                                viewModel.updateGlobalStealth { c -> c.copy(chatSoundsEnabled = it) }
+                            }
                         )
                     }
                 }
@@ -8216,26 +7779,13 @@ private fun ToolsVaultTab(
 
             if (showMediaSection) {
                 item(key = "patch_section_storage_media") {
-                    ExpressiveSegmentedGroup(title = appString(R.string.home_storage_amp_media)) {
+                    ExpressiveSegmentedGroup(title = stringResource(R.string.settings_category_storage)) {
                         ExpressiveSegmentedActionRow(
                             icon = WuppGlyphs.Database,
                             title = stringResource(R.string.settings_manage_storage_title),
                             subtitle = stringResource(R.string.settings_manage_storage_subtitle),
                             position = ExpressiveSegmentPosition.TOP,
                             onClick = { showStorageUsageDialog = true }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.AttachCamera,
-                            title = stringResource(R.string.settings_in_app_camera_title),
-                            checked = stealth.useInAppCamera,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.settings_in_app_camera_title) to
-                                    appString(R.string.settings_in_app_camera_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(useInAppCamera = it) }
-                            }
                         )
                         ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.DownloadTray,
@@ -8281,846 +7831,8 @@ private fun ToolsVaultTab(
                                 appString(R.string.home_turn_on_media_auto_download_to)
                             },
                             enabled = stealth.autoDownloadEnabled,
-                            position = ExpressiveSegmentPosition.MIDDLE,
+                            position = ExpressiveSegmentPosition.BOTTOM,
                             onClick = { editingAutoDlNetwork = AutoDownloadNetwork.ROAMING }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.PhotoStack,
-                            title = appString(R.string.ui_contact_info_media_visibility),
-                            checked = stealth.mediaVisibilityInGallery,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.ui_contact_info_media_visibility) to
-                                    appString(R.string.home_shows_newly_downloaded_media_in_your)
-                            },
-                            onCheckedChange = { viewModel.setMediaVisibilityInGallery(it) }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.ImageSlash,
-                            title = appString(R.string.home_hide_contact_media_from_gallery),
-                            subtitle = if (!stealth.mediaVisibilityInGallery) {
-                                appString(R.string.home_all_media_is_already_hidden_from)
-                            } else if (stealth.hiddenGalleryJids.isEmpty()) {
-                                appString(R.string.home_keep_specific_contacts_or_groups_out)
-                            } else {
-                                if (stealth.hiddenGalleryJids.size == 1) appString(R.string.home_one_chat_hidden) else appString(R.string.home_chats_hidden, stealth.hiddenGalleryJids.size)
-                            },
-                            enabled = stealth.mediaVisibilityInGallery,
-                            position = ExpressiveSegmentPosition.BOTTOM,
-                            onClick = { showGalleryContactsDialog = true }
-                        )
-                    }
-                }
-            }
-
-            if (showAppearanceSection) {
-                item(key = "patch_section_appearance") {
-                    ExpressiveSegmentedGroup(title = stringResource(R.string.settings_section_appearance)) {
-                        val langSubtitle = when (stealth.appLanguage) {
-                            LocaleHelper.LANG_TR -> stringResource(R.string.language_turkish)
-                            LocaleHelper.LANG_EN -> stringResource(R.string.language_english)
-                            LocaleHelper.LANG_ES -> stringResource(R.string.language_spanish)
-                            LocaleHelper.LANG_FR -> stringResource(R.string.language_french)
-                            LocaleHelper.LANG_IT -> stringResource(R.string.language_italian)
-                            LocaleHelper.LANG_AR -> stringResource(R.string.language_arabic)
-                            else -> stringResource(R.string.language_system)
-                        }
-                        val reactionPreview = stealth.quickReactionEmojis
-                            .ifEmpty { StealthMatrixManager.DEFAULT_QUICK_REACTIONS }
-                            .joinToString("  ")
-
-                        ExpressiveSegmentedContainer(position = ExpressiveSegmentPosition.TOP) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 15.dp, vertical = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    ExpressiveIconBadge(
-                                        icon = WuppGlyphs.CatAppearance,
-                                        contentDescription = stringResource(R.string.settings_theme_title),
-                                        active = true
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.settings_theme_title),
-                                            color = colors.textPrimary,
-                                            fontSize = WuppTextSize.BodyLarge,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = buildString {
-                                                append(stealth.themeMode.label)
-                                                append(" — ")
-                                                append(stealth.themeMode.tagline)
-                                                if (stealth.dynamicMaterialYou) append(" · Material You")
-                                            },
-                                            color = colors.textSecondary,
-                                            fontSize = WuppTextSize.Label
-                                        )
-                                    }
-                                }
-                                ThemeSelectorGrid(
-                                    selectedTheme = stealth.themeMode,
-                                    onSelectTheme = { viewModel.setThemeMode(it) },
-                                    extraContent = {
-                                        com.wa.beastclient.ui.components.StyleStudioSection(
-                                            iconPack = stealth.iconPack,
-                                            onSelectIconPack = { viewModel.setIconPack(it) },
-                                            tickStyle = stealth.tickStyle,
-                                            onSelectTickStyle = { viewModel.setTickStyle(it) },
-                                            bubbleStyle = stealth.bubbleStyle,
-                                            onSelectBubbleStyle = { viewModel.setBubbleStyle(it) },
-                                            themeMode = stealth.themeMode
-                                        )
-                                    },
-                                    selectedAccent = stealth.accentColor,
-                                    onSelectAccent = { viewModel.setAccentColor(it) },
-                                    pureBlackOled = stealth.pureBlackOled,
-                                    onTogglePureBlackOled = { viewModel.setPureBlackOled(it) },
-                                    dynamicMaterialYou = stealth.dynamicMaterialYou,
-                                    onToggleDynamicMaterialYou = { viewModel.setDynamicMaterialYou(it) },
-                                    bubbleCornerRadiusDp = stealth.bubbleCornerRadiusDp,
-                                    onBubbleCornerRadiusChange = { viewModel.setBubbleCornerRadiusDp(it) },
-                                    bubbleTails = stealth.bubbleTails,
-                                    onToggleBubbleTails = { viewModel.setBubbleTails(it) },
-                                    bubbleTailOnTop = stealth.bubbleTailOnTop,
-                                    onToggleBubbleTailOnTop = { on -> viewModel.updateGlobalStealth { c -> c.copy(bubbleTailOnTop = on) } },
-                                    customOutgoingBubbleArgb = stealth.customOutgoingBubbleArgb,
-                                    customIncomingBubbleArgb = stealth.customIncomingBubbleArgb,
-                                    onCustomBubbleColorsChange = { outArgb, inArgb -> viewModel.setCustomBubbleColors(outArgb, inArgb) },
-                                    selectedFontStyle = stealth.fontStyle,
-                                    hasImportedFont = stealth.customFontPath.isNotBlank(),
-                                    onSelectFontStyle = { viewModel.setFontStyle(it) },
-                                    onImportCustomFontUri = { viewModel.importCustomFontFromUri(it) }
-                                )
-                            }
-                        }
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Wallpaper,
-                            title = stringResource(R.string.settings_wallpaper_title),
-                            subtitle = describeChatWallpaper(stealth.chatWallpaperUri),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { showWallpaperDialog = true }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Wallpaper,
-                            title = stringResource(R.string.home_wallpaper_title),
-                            subtitle = stringResource(
-                                if (stealth.homeWallpaperUri.startsWith("file:")) R.string.home_wallpaper_on else R.string.home_wallpaper_none
-                            ),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { showHomeWallpaperDialog = true }
-                        )
-                        ExpressiveSegmentedSliderRow(
-                            icon = WuppGlyphs.FontSize,
-                            title = stringResource(R.string.settings_font_size_title),
-                            valueLabel = formatFontScaleLabel(stealth.chatFontScale),
-                            // Same range the setting is saved with; values past it did nothing.
-                            value = stealth.chatFontScale.coerceIn(0.85f, 1.25f),
-                            valueRange = 0.85f..1.25f,
-                            steps = 7,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onValueChange = { scale ->
-                                viewModel.updateGlobalStealth { c -> c.copy(chatFontScale = scale) }
-                            },
-                            onClick = { showFontSizeDialog = true }
-                        )
-                        // #499: stickers can be made smaller (or a bit bigger) than the default.
-                        ExpressiveSegmentedSliderRow(
-                            icon = WuppGlyphs.AttachSticker,
-                            title = stringResource(R.string.settings_sticker_size_title),
-                            valueLabel = stringResource(
-                                R.string.settings_sticker_size_value,
-                                stealth.stickerSizeDp * 100 / com.wa.beastclient.domain.stealth.STICKER_SIZE_DEFAULT_DP
-                            ),
-                            value = stealth.stickerSizeDp.toFloat(),
-                            valueRange = com.wa.beastclient.domain.stealth.STICKER_SIZE_MIN_DP.toFloat()..
-                                com.wa.beastclient.domain.stealth.STICKER_SIZE_MAX_DP.toFloat(),
-                            steps = (com.wa.beastclient.domain.stealth.STICKER_SIZE_MAX_DP -
-                                com.wa.beastclient.domain.stealth.STICKER_SIZE_MIN_DP) / 10 - 1,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onValueChange = { dp ->
-                                viewModel.updateGlobalStealth { c -> c.copy(stickerSizeDp = dp.roundToInt()) }
-                            },
-                            onClick = {
-                                viewModel.updateGlobalStealth { c ->
-                                    c.copy(stickerSizeDp = com.wa.beastclient.domain.stealth.STICKER_SIZE_DEFAULT_DP)
-                                }
-                            }
-                        )
-                        // #497: emoji look in chats.
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.ReactionAdd,
-                            title = stringResource(R.string.emoji_style_title),
-                            subtitle = stringResource(com.wa.beastclient.data.emoji.EmojiStyle.fromKey(stealth.emojiStyle).labelRes),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { showEmojiStyleDialog = true }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Typeface,
-                            title = stringResource(R.string.settings_system_font_title),
-                            checked = stealth.useSystemFont,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_system_font_title) to
-                                    context.getString(R.string.settings_system_font_subtitle)
-                            },
-                            onCheckedChange = { viewModel.setUseSystemFont(it) }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.EnterKey,
-                            title = stringResource(R.string.settings_enter_sends_title),
-                            checked = stealth.enterIsSend,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_enter_sends_title) to
-                                    context.getString(R.string.settings_enter_sends_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(enterIsSend = it) }
-                            }
-                        )
-                        // #483: rearrange the message bar buttons.
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.AttachCamera,
-                            title = stringResource(R.string.settings_composer_swap_camera_title),
-                            checked = stealth.composerSwapCameraAndAttach,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_composer_swap_camera_title) to
-                                    context.getString(R.string.settings_composer_swap_camera_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(composerSwapCameraAndAttach = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.AttachGallery,
-                            title = stringResource(R.string.settings_composer_attach_inside_title),
-                            checked = stealth.composerAttachInsideField,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_composer_attach_inside_title) to
-                                    context.getString(R.string.settings_composer_attach_inside_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(composerAttachInsideField = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.StickerCheck,
-                            title = stringResource(R.string.settings_confirm_sticker_title),
-                            checked = stealth.confirmStickerSend,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_confirm_sticker_title) to
-                                    context.getString(R.string.settings_confirm_sticker_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(confirmStickerSend = it) }
-                            }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.ReactionAdd,
-                            title = stringResource(R.string.settings_reactions_title),
-                            subtitle = reactionPreview,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { showReactionDialog = true }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Language,
-                            title = stringResource(R.string.settings_language_title),
-                            subtitle = langSubtitle,
-                            position = ExpressiveSegmentPosition.BOTTOM,
-                            onClick = { showLanguageDialog = true }
-                        )
-                    }
-                }
-            }
-
-            if (showLooksSection) {
-                item(key = "patch_section_looks") {
-                    ExpressiveSegmentedGroup(title = stringResource(R.string.settings_section_looks)) {
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Columns,
-                            title = stringResource(R.string.settings_look_vertical_status_title),
-                            checked = stealth.statusVerticalLayout,
-                            position = ExpressiveSegmentPosition.TOP,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_vertical_status_title) to
-                                    context.getString(R.string.settings_look_vertical_status_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(statusVerticalLayout = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.StatusHold,
-                            title = stringResource(R.string.settings_status_auto_advance_title),
-                            checked = stealth.statusAutoAdvance,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_status_auto_advance_title) to
-                                    context.getString(R.string.settings_status_auto_advance_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(statusAutoAdvance = it) }
-                            }
-                        )
-                        // #574: keep other people's statuses longer than WhatsApp's 24 hours.
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Clock24,
-                            title = stringResource(R.string.settings_status_keep_title),
-                            subtitle = statusKeepLabel(stealth.statusKeepHours),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_status_keep_title) to
-                                    context.getString(R.string.settings_status_keep_subtitle)
-                            },
-                            onClick = { showStatusKeepDialog = true }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.IdCard,
-                            title = stringResource(R.string.settings_look_always_bio_title),
-                            checked = stealth.alwaysShowContactBio,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_always_bio_title) to
-                                    context.getString(R.string.settings_look_always_bio_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(alwaysShowContactBio = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Layout,
-                            title = stringResource(R.string.settings_look_classic_ui_title),
-                            checked = stealth.classicFlatLook,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_classic_ui_title) to
-                                    context.getString(R.string.settings_look_classic_ui_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(classicFlatLook = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Gauge,
-                            title = stringResource(R.string.settings_look_smooth_mode_title),
-                            checked = remember(stealth.smoothMode) {
-                                com.wa.beastclient.core.perf.DevicePerformance.smoothModeActive(context, stealth.smoothMode)
-                            },
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_smooth_mode_title) to
-                                    context.getString(R.string.settings_look_smooth_mode_subtitle)
-                            },
-                            onCheckedChange = {
-                                val pref = if (it) {
-                                    com.wa.beastclient.core.perf.DevicePerformance.SMOOTH_ON
-                                } else {
-                                    com.wa.beastclient.core.perf.DevicePerformance.SMOOTH_OFF
-                                }
-                                viewModel.updateGlobalStealth { c -> c.copy(smoothMode = pref) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Rows,
-                            title = stringResource(R.string.settings_look_compact_rows_title),
-                            checked = stealth.compactChatRows,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_compact_rows_title) to
-                                    context.getString(R.string.settings_look_compact_rows_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(compactChatRows = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Peek,
-                            title = appString(R.string.home_chat_preview_on_long_press),
-                            checked = stealth.chatPreviewOnLongPress,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_chat_preview_on_long_press) to
-                                    appString(R.string.home_long_pressing_a_chat_opens_a)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(chatPreviewOnLongPress = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Stopwatch,
-                            title = stringResource(R.string.settings_look_seconds_title),
-                            checked = stealth.showSecondsInTimestamps,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_seconds_title) to
-                                    context.getString(R.string.settings_look_seconds_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(showSecondsInTimestamps = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.RefreshWave,
-                            title = stringResource(R.string.settings_look_refresh_title),
-                            checked = stealth.highRefreshRate,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_refresh_title) to
-                                    context.getString(R.string.settings_look_refresh_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(highRefreshRate = it) }
-                            }
-                        )
-                        val clockFormatSubtitle = when (stealth.clockFormat) {
-                            WuppClockFormat.SYSTEM -> appString(R.string.home_follow_device_clock, if (LocalWuppUse24Hour.current) WuppClockFormat.HOUR_24.label else WuppClockFormat.HOUR_12.label)
-                            WuppClockFormat.HOUR_24 -> appString(R.string.home_24_hour_14_30)
-                            WuppClockFormat.HOUR_12 -> appString(R.string.home_12_hour_2_30_pm)
-                        }
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Clock24,
-                            title = appString(R.string.ui_home_time_format),
-                            subtitle = clockFormatSubtitle,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { showClockFormatDialog = true }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.CameraSlash,
-                            title = stringResource(R.string.settings_look_hide_camera_title),
-                            checked = stealth.hideHomeCameraShortcut,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_hide_camera_title) to
-                                    context.getString(R.string.settings_look_hide_camera_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(hideHomeCameraShortcut = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.AutoAwesome,
-                            title = stringResource(R.string.settings_look_meta_ai_button_title),
-                            checked = stealth.showHomeMetaAiButton,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_meta_ai_button_title) to
-                                    context.getString(R.string.settings_look_meta_ai_button_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(showHomeMetaAiButton = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.BadgeSlash,
-                            title = stringResource(R.string.settings_look_hide_badges_title),
-                            checked = stealth.hideStealthStatusBadges,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_hide_badges_title) to
-                                    context.getString(R.string.settings_look_hide_badges_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(hideStealthStatusBadges = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.GroupsSplit,
-                            title = stringResource(R.string.settings_look_separate_groups_title),
-                            checked = stealth.separateGroupsAndChats,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_separate_groups_title) to
-                                    context.getString(R.string.settings_look_separate_groups_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(separateGroupsAndChats = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.ChannelSplit,
-                            title = stringResource(R.string.settings_look_separate_channels_title),
-                            checked = stealth.separateChannelsTab,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_separate_channels_title) to
-                                    context.getString(R.string.settings_look_separate_channels_subtitle)
-                            },
-                            onCheckedChange = { enabled ->
-                                viewModel.updateGlobalStealth { c ->
-                                    c.copy(
-                                        separateChannelsTab = enabled,
-                                        hideChannels = if (enabled) false else c.hideChannels
-                                    )
-                                }
-                            }
-                        )
-                        val fallbackActive = stealth.localContactFallbackEnabled && hasContactsPermission
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.AddressBook,
-                            title = appString(R.string.home_local_contact_names_fallback),
-                            checked = fallbackActive,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_local_contact_names_fallback) to
-                                    appString(R.string.home_reads_your_phone_s_contacts_locally)
-                            },
-                            onCheckedChange = { enabled ->
-                                if (enabled) {
-                                    if (DeviceContactFallbackResolver.hasReadContactsPermission(context)) {
-                                        hasContactsPermission = true
-                                        viewModel.setLocalContactFallbackEnabled(true)
-                                    } else {
-                                        contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                                    }
-                                } else {
-                                    viewModel.setLocalContactFallbackEnabled(false)
-                                }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.PhonebookStar,
-                            title = appString(R.string.home_prefer_phonebook_contact_names),
-                            checked = stealth.preferPhonebookContactNames,
-                            enabled = fallbackActive,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_prefer_phonebook_contact_names) to
-                                    appString(R.string.home_shows_the_saved_name_from_your)
-                            },
-                            onCheckedChange = { prefer ->
-                                viewModel.setPreferPhonebookContactNames(prefer)
-                            }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.BookRefresh,
-                            title = appString(R.string.home_refresh_phonebook_contacts),
-                            subtitle = if (fallbackActive) {
-                                appString(R.string.home_re_scan_your_device_contacts_and)
-                            } else {
-                                appString(R.string.home_turn_on_local_contact_names_fallback)
-                            },
-                            enabled = fallbackActive,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = {
-                                viewModel.syncDeviceContactFallbacks(forceRefresh = true, notifyUser = true)
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.MegaphoneSlash,
-                            title = stringResource(R.string.settings_look_hide_channels_title),
-                            checked = stealth.hideChannels,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_look_hide_channels_title) to
-                                    context.getString(R.string.settings_look_hide_channels_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(hideChannels = it) }
-                            }
-                        )
-                        val navAppearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
-                        val navOrderAll = resolveHomeTabOrder(
-                            separateGroupsAndChats = stealth.separateGroupsAndChats,
-                            separateChannelsTab = stealth.separateChannelsTab && !stealth.hideChannels,
-                            hiddenNavTabs = emptySet()
-                        )
-                        val navOrderVisible = resolveHomeTabOrder(
-                            separateGroupsAndChats = stealth.separateGroupsAndChats,
-                            separateChannelsTab = stealth.separateChannelsTab && !stealth.hideChannels,
-                            hiddenNavTabs = navAppearance.hiddenNavTabs
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.NavBar,
-                            title = appString(R.string.nav_edit_title),
-                            subtitle = appString(R.string.home_of_tabs_visible, navOrderVisible.size, navOrderAll.size),
-                            position = ExpressiveSegmentPosition.BOTTOM,
-                            onClick = { onOpenNavBarEditor() }
-                        )
-                    }
-                }
-            }
-
-            if (showAlertsSection) {
-                item(key = "patch_section_notifications_sync") {
-                    ExpressiveSegmentedGroup(title = appString(R.string.home_notifications_amp_background_sync)) {
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.BellDot,
-                            title = stringResource(R.string.settings_notify_dm_title),
-                            checked = stealth.notifyDmEnabled,
-                            position = ExpressiveSegmentPosition.TOP,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_notify_dm_title) to
-                                    context.getString(R.string.settings_notify_dm_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(notifyDmEnabled = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.BellRinging,
-                            title = stringResource(R.string.settings_notify_group_title),
-                            checked = stealth.notifyGroupEnabled,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_notify_group_title) to
-                                    context.getString(R.string.settings_notify_group_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(notifyGroupEnabled = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.PreviewBanner,
-                            title = stringResource(R.string.settings_notify_preview_title),
-                            checked = stealth.notifyShowPreview,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_notify_preview_title) to
-                                    context.getString(R.string.settings_notify_preview_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(notifyShowPreview = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.NotifyStack,
-                            title = stringResource(R.string.settings_notify_group_bundle_title),
-                            checked = stealth.groupMessageNotifications,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_notify_group_bundle_title) to
-                                    context.getString(R.string.settings_notify_group_bundle_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(groupMessageNotifications = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Vibrate,
-                            title = stringResource(R.string.settings_notify_vibrate_title),
-                            checked = stealth.notifyVibrateEnabled,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_notify_vibrate_title) to
-                                    context.getString(R.string.settings_notify_vibrate_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(notifyVibrateEnabled = it) }
-                            }
-                        )
-                        // #535: pick the message tone and the call ringtone from the phone's sounds.
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Speaker,
-                            title = stringResource(R.string.settings_message_tone_title),
-                            subtitle = stringResource(R.string.settings_message_tone_subtitle),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { WaRealtimeService.openMessageToneSettings(context) }
-                        )
-                        CallRingtoneRow(
-                            selectedUri = stealth.callRingtoneUri,
-                            onPicked = { picked -> viewModel.updateGlobalStealth { c -> c.copy(callRingtoneUri = picked) } }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Speaker,
-                            title = appString(R.string.home_conversation_sounds),
-                            subtitle = appString(R.string.home_play_audio_effects_for_incoming_and_2),
-                            checked = stealth.chatSoundsEnabled,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_conversation_sounds) to
-                                    appString(R.string.home_play_audio_effects_for_incoming_and)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(chatSoundsEnabled = it) }
-                            }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.DoneAll,
-                            title = stringResource(R.string.settings_read_popup_title),
-                            subtitle = stealth.readPopupScope.title,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_read_popup_title) to
-                                    context.getString(R.string.settings_read_popup_subtitle)
-                            },
-                            onClick = { showReadPopupScopeDialog = true }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.SwapVert,
-                            title = stringResource(R.string.settings_read_popup_position_title),
-                            subtitle = stealth.readPopupPosition.title,
-                            enabled = stealth.readPopupScope != ReadPopupScope.OFF,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_read_popup_position_title) to
-                                    context.getString(R.string.settings_read_popup_position_subtitle)
-                            },
-                            onClick = { showReadPopupPositionDialog = true }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = if (isSyncNotifHidden) WuppGlyphs.BannerOff else WuppGlyphs.BannerOn,
-                            title = if (isSyncNotifHidden) appString(R.string.home_persistent_sync_banner) else appString(R.string.home_hide_persistent_sync_banner),
-                            subtitle = if (isSyncNotifHidden) {
-                                appString(R.string.home_hidden_24_7_sync_amp_alerts)
-                            } else {
-                                appString(R.string.home_hide_constant_notification_without_breaking_sync)
-                            },
-                            badgeText = if (isSyncNotifHidden) "HIDDEN" else appString(R.string.home_1_tap_guide),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = {
-                                if (isSyncNotifHidden) {
-                                    WaRealtimeService.openNotificationChannelSettings(
-                                        context = context,
-                                        channelId = WaRealtimeService.CHANNEL_ID
-                                    )
-                                } else {
-                                    showHideNotifGuide = true
-                                }
-                            }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.BatteryBolt,
-                            title = appString(R.string.home_unrestricted_battery_24_7_sync),
-                            subtitle = if (isBatteryUnrestricted) {
-                                appString(R.string.home_allowed_android_won_t_kill_background)
-                            } else {
-                                appString(R.string.home_allow_unrestricted_background_use)
-                            },
-                            badgeText = if (isBatteryUnrestricted) "ACTIVE" else "ALLOW",
-                            position = ExpressiveSegmentPosition.BOTTOM,
-                            onClick = {
-                                WaRealtimeService.openBatteryOptimizationSettings(context)
-                            }
-                        )
-                    }
-                }
-            }
-
-            if (showUpdatesSection) {
-                item(key = "patch_section_updates_support") {
-                    val updateSubtitle = when (val st = updateState) {
-                        is UpdateUiState.Checking -> appString(R.string.home_checking_github_releases)
-                        is UpdateUiState.UpToDate -> appString(R.string.home_up_to_date_v, st.currentVersion)
-                        is UpdateUiState.UpdateAvailable -> appString(R.string.home_new_update_available, st.release.tagName)
-                        is UpdateUiState.Downloading -> {
-                            if (st.progressPercent >= 0) appString(R.string.home_downloading_2, st.release.tagName, st.progressPercent)
-                            else appString(R.string.home_downloading, st.release.tagName)
-                        }
-                        is UpdateUiState.ReadyToInstall -> appString(R.string.home_ready_tap_to_install, st.release.tagName)
-                        is UpdateUiState.Error -> if (!st.silent) st.message else appString(R.string.home_installed_v, BuildConfig.VERSION_NAME)
-                        UpdateUiState.Idle -> appString(R.string.home_installed_v, BuildConfig.VERSION_NAME)
-                    }
-                    val updateBadge = when (updateState) {
-                        is UpdateUiState.UpdateAvailable -> "NEW"
-                        is UpdateUiState.ReadyToInstall -> "INSTALL"
-                        else -> null
-                    }
-
-                    ExpressiveSegmentedGroup(title = appString(R.string.home_updates_amp_github_support)) {
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.UpdateArrow,
-                            title = appString(R.string.home_check_for_updates),
-                            subtitle = updateSubtitle,
-                            badgeText = updateBadge,
-                            position = ExpressiveSegmentPosition.TOP,
-                            onClick = {
-                                when (updateState) {
-                                    is UpdateUiState.UpdateAvailable,
-                                    is UpdateUiState.Downloading,
-                                    is UpdateUiState.ReadyToInstall -> viewModel.openUpdatePrompt()
-                                    else -> viewModel.checkForUpdates(silent = false)
-                                }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Flask,
-                            title = appString(R.string.home_receive_pre_release_updates),
-                            checked = includePreReleases,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = appString(R.string.home_receive_pre_release_updates) to
-                                    appString(R.string.home_tester_channel_fetches_github_pre_releases)
-                            },
-                            onCheckedChange = { viewModel.setIncludePreReleases(it) }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.CloudUp,
-                            title = stringResource(R.string.settings_backup_row_title),
-                            subtitle = stringResource(R.string.settings_backup_row_subtitle),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { settingsBackupMode = SettingsBackupMode.BACKUP }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.CloudDown,
-                            title = stringResource(R.string.settings_restore_row_title),
-                            subtitle = stringResource(R.string.settings_restore_row_subtitle),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { settingsBackupMode = SettingsBackupMode.RESTORE }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Bug,
-                            title = appString(R.string.home_report_a_bug_issue),
-                            subtitle = appString(R.string.home_open_a_pre_filled_bug_report),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { onOpenFeedback(GitHubFeedbackType.BUG) }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Bulb,
-                            title = appString(R.string.home_request_a_feature),
-                            subtitle = appString(R.string.home_suggest_improvements_on_github),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { onOpenFeedback(GitHubFeedbackType.FEATURE) }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.FeedbackStar,
-                            title = appString(R.string.home_give_feedback),
-                            subtitle = appString(R.string.home_share_thoughts_on_github),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { onOpenFeedback(GitHubFeedbackType.FEEDBACK) }
-                        )
-                        val hasPendingCrash = AppLogManager.hasCrashLog(context)
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.Terminal,
-                            title = appString(R.string.ui_diagnostics_logs_diagnostics_crash_logs),
-                            subtitle = if (hasPendingCrash) {
-                                appString(R.string.home_crash_report_available_save_or_share)
-                            } else if (bridgeStatus.isAndroidCompanion) {
-                                appString(R.string.home_view_once_mode_active_save_logs)
-                            } else {
-                                appString(R.string.home_save_or_share_app_and_runtime)
-                            },
-                            badgeText = when {
-                                hasPendingCrash -> appString(R.string.home_crash_log)
-                                bridgeStatus.isAndroidCompanion -> appString(R.string.ui_full_screen_media_viewer_view_once)
-                                else -> null
-                            },
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onClick = { showDiagnosticsLogsDialog = true }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.CodeBranch,
-                            title = appString(R.string.home_github_repository),
-                            subtitle = "${BuildConfig.GITHUB_REPO} · v${BuildConfig.VERSION_NAME}",
-                            position = ExpressiveSegmentPosition.BOTTOM,
-                            onClick = {
-                                val repo = BuildConfig.GITHUB_REPO.trim().trim('/')
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/$repo"))
-                                    )
-                                }
-                            }
                         )
                     }
                 }
@@ -9188,20 +7900,11 @@ private fun ToolsVaultTab(
         )
     }
 
-    if (showGalleryContactsDialog) {
-        GalleryVisibilityContactsDialog(
-            chats = allChats,
-            hiddenJids = stealth.hiddenGalleryJids,
-            onToggleHideContact = { jid, hide ->
-                viewModel.setChatMediaVisibility(jid, if (hide) false else null)
-            },
-            onDismiss = { showGalleryContactsDialog = false }
-        )
-    }
-
     if (showProfileEditorDialog) {
         ProfileEditorDialog(
             initialProfile = ownProfile,
+            avatarPath = ownAvatarPath,
+            onSetPhoto = { viewModel.setPhoto(null, it) },
             onSaveName = { viewModel.saveOwnPushName(it) },
             onSaveAbout = { viewModel.saveOwnAbout(it) },
             onDismiss = {
@@ -9249,176 +7952,6 @@ private fun ToolsVaultTab(
         )
     }
 
-    if (showReadPopupScopeDialog) {
-        SettingsChoiceDialog(
-            title = stringResource(R.string.settings_read_popup_title),
-            options = ReadPopupScope.entries.map { it to it.title },
-            selected = stealth.readPopupScope,
-            onSelect = { choice -> viewModel.updateGlobalStealth { c -> c.copy(readPopupScope = choice) } },
-            onDismiss = { showReadPopupScopeDialog = false }
-        )
-    }
-
-    if (showReadPopupPositionDialog) {
-        SettingsChoiceDialog(
-            title = stringResource(R.string.settings_read_popup_position_title),
-            options = ReadPopupPosition.entries.map { it to it.title },
-            selected = stealth.readPopupPosition,
-            onSelect = { choice -> viewModel.updateGlobalStealth { c -> c.copy(readPopupPosition = choice) } },
-            onDismiss = { showReadPopupPositionDialog = false }
-        )
-    }
-
-    if (showAntiCallDialog) {
-        val colors = LocalWaColors.current
-        AlertDialog(
-            onDismissRequest = { showAntiCallDialog = false },
-            containerColor = colors.elevatedBar,
-            title = {
-                Text(
-                    text = stringResource(R.string.ui_home_anti_call_protection),
-                    color = colors.textPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AntiCallMode.entries.forEach { mode ->
-                        val selected = stealth.antiCallMode == mode
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(WuppRadius.Medium))
-                                .clickable {
-                                    viewModel.setAntiCallMode(mode)
-                                    showAntiCallDialog = false
-                                }
-                                .padding(horizontal = 6.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = selected,
-                                onClick = {
-                                    viewModel.setAntiCallMode(mode)
-                                    showAntiCallDialog = false
-                                },
-                                colors = RadioButtonDefaults.colors(selectedColor = colors.brightGreen)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = mode.title,
-                                    color = colors.textPrimary,
-                                    fontSize = WuppTextSize.Body,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                                Text(
-                                    text = mode.subtitle,
-                                    color = colors.textSecondary,
-                                    fontSize = WuppTextSize.Label,
-                                    lineHeight = 15.sp
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAntiCallDialog = false }) {
-                    Text(stringResource(R.string.common_close), color = colors.brightGreen)
-                }
-            }
-        )
-    }
-
-    if (showCompanionScopeDialog) {
-        CompanionScopeInfoDialog(onDismiss = { showCompanionScopeDialog = false })
-    }
-
-    if (showDiagnosticsLogsDialog) {
-        DiagnosticsLogsDialog(
-            onDismiss = { showDiagnosticsLogsDialog = false }
-        )
-    }
-
-    pendingExperimental?.let { (key, name, proceed) ->
-        com.wa.beastclient.ui.components.ExperimentalFeatureDialog(
-            featureName = name,
-            onContinue = {
-                com.wa.beastclient.ui.components.ExperimentalFeatures.markSeen(context, key)
-                pendingExperimental = null
-                proceed()
-            },
-            onCancel = { pendingExperimental = null }
-        )
-    }
-
-    pendingViewOnceModeToggle?.let { enableViewOnce ->
-        AlertDialog(
-            onDismissRequest = { pendingViewOnceModeToggle = null },
-            containerColor = colors.elevatedBar,
-            title = {
-                Text(
-                    text = if (enableViewOnce) appString(R.string.home_enable_view_once_media) else appString(R.string.home_turn_off_view_once_media),
-                    color = colors.textPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = if (enableViewOnce) {
-                        appString(R.string.home_to_receive_and_save_view_once) +
-                            appString(R.string.home_wupp_will_sign_out_this_session_2) +
-                            appString(R.string.home_re_linking_uses_qr_code_only) +
-                            appString(R.string.home_your_local_chats_and_saved_media) +
-                            appString(R.string.home_experimental_linking_as_android_can_carry)
-                    } else {
-                        appString(R.string.home_turning_off_view_once_media_switches) +
-                            appString(R.string.home_wupp_will_sign_out_this_session) +
-                            appString(R.string.home_both_qr_code_and_phone_number)
-                    },
-                    color = colors.textSecondary,
-                    fontSize = WuppTextSize.BodySmall,
-                    lineHeight = 19.sp
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingViewOnceModeToggle = null
-                        viewModel.relinkForViewOnceMode(enableViewOnce)
-                    }
-                ) {
-                    Text(
-                        text = if (enableViewOnce) appString(R.string.home_re_link_as_android) else appString(R.string.home_re_link_as_standard),
-                        color = colors.brightGreen,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingViewOnceModeToggle = null }) {
-                    Text(stringResource(R.string.common_cancel), color = colors.textSecondary)
-                }
-            }
-        )
-    }
-
-    settingsBackupMode?.let { backupMode ->
-        SettingsBackupDialog(
-            mode = backupMode,
-            // bridgeStatus.ownJid is empty while logged out, so fall back to the account's stored JID.
-            ownJid = bridgeStatus.ownJid.ifBlank {
-                accounts.firstOrNull { it.id == activeAccountId }?.ownJid.orEmpty()
-            },
-            onDismiss = { settingsBackupMode = null },
-            onLanguageChanged = {
-                settingsBackupMode = null
-                context.findFragmentActivity()?.recreate()
-            }
-        )
-    }
-
     if (showAccountSwitcherSheet) {
         AccountSwitcherSheet(
             accounts = accounts,
@@ -9429,26 +7962,6 @@ private fun ToolsVaultTab(
             onRenameAccount = { id, label -> viewModel.renameAccount(id, label) },
             onRemoveAccount = { viewModel.removeInactiveAccount(it) },
             onDismiss = { showAccountSwitcherSheet = false }
-        )
-    }
-
-    if (showEmojiStyleDialog) {
-        com.wa.beastclient.ui.components.EmojiStyleDialog(
-            selectedKey = stealth.emojiStyle,
-            onSelect = { key -> viewModel.updateGlobalStealth { c -> c.copy(emojiStyle = key) } },
-            onDismiss = { showEmojiStyleDialog = false }
-        )
-    }
-    if (showHomeWallpaperDialog) {
-        com.wa.beastclient.ui.components.HomeWallpaperDialog(
-            currentUri = stealth.homeWallpaperUri,
-            dim = stealth.homeWallpaperDim,
-            blurDp = stealth.homeWallpaperBlur,
-            onPick = { viewModel.importHomeWallpaperFromUri(it) },
-            onRemove = { viewModel.clearHomeWallpaper() },
-            onDimChange = { viewModel.setHomeWallpaperDim(it) },
-            onBlurChange = { viewModel.setHomeWallpaperBlur(it) },
-            onDismiss = { showHomeWallpaperDialog = false }
         )
     }
 
@@ -9469,19 +7982,24 @@ private fun ToolsVaultTab(
         )
     }
 
-    if (showReactionDialog) {
-        ReactionEmojiCustomizerDialog(
-            currentEmojis = stealth.quickReactionEmojis,
-            onSave = { viewModel.setQuickReactionEmojis(it) },
-            onReset = { viewModel.resetQuickReactionEmojis() },
-            onDismiss = { showReactionDialog = false }
-        )
-    }
-
     if (showAppLockDialog) {
         AppLockConfigDialog(
             config = appLockConfig,
             onDismiss = { showAppLockDialog = false }
+        )
+    }
+
+    if (showStockThemeDialog) {
+        SettingsChoiceDialog(
+            title = stringResource(R.string.settings_theme_stock),
+            options = listOf(
+                com.wa.beastclient.ui.theme.WuppThemeMode.STANDARD,
+                com.wa.beastclient.ui.theme.WuppThemeMode.STANDARD_LIGHT,
+                com.wa.beastclient.ui.theme.WuppThemeMode.STANDARD_DARK
+            ).map { it to stockThemeLabel(it) },
+            selected = stealth.themeMode,
+            onSelect = { viewModel.setThemeMode(it) },
+            onDismiss = { showStockThemeDialog = false }
         )
     }
 
@@ -9499,509 +8017,6 @@ private fun ToolsVaultTab(
         )
     }
 
-    if (showStatusKeepDialog) {
-        val colors = LocalWaColors.current
-        AlertDialog(
-            onDismissRequest = { showStatusKeepDialog = false },
-            containerColor = colors.elevatedBar,
-            titleContentColor = colors.textPrimary,
-            textContentColor = colors.textPrimary,
-            title = {
-                Text(
-                    text = stringResource(R.string.settings_status_keep_title),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = WuppTextSize.TitleLarge
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.settings_status_keep_subtitle),
-                        color = colors.textSecondary,
-                        fontSize = WuppTextSize.BodySmall
-                    )
-                    StealthMatrixManager.STATUS_KEEP_HOURS_OPTIONS.forEach { hours ->
-                        val selected = hours == stealth.statusKeepHours
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(WuppRadius.Medium))
-                                .background(if (selected) colors.pillActiveBg else Color.Transparent)
-                                .clickable {
-                                    viewModel.updateGlobalStealth { c -> c.copy(statusKeepHours = hours) }
-                                    showStatusKeepDialog = false
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = statusKeepLabel(hours),
-                                color = if (selected) colors.pillActiveText else colors.textPrimary,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                fontSize = WuppTextSize.BodyLarge,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (selected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = appString(R.string.home_appearance_selected),
-                                    tint = colors.accentGreen,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showStatusKeepDialog = false }) {
-                    Text(stringResource(R.string.common_close), color = colors.accentGreen)
-                }
-            }
-        )
-    }
-
-    if (showClockFormatDialog) {
-        val colors = LocalWaColors.current
-        AlertDialog(
-            onDismissRequest = { showClockFormatDialog = false },
-            containerColor = colors.elevatedBar,
-            titleContentColor = colors.textPrimary,
-            textContentColor = colors.textPrimary,
-            title = {
-                Text(
-                    text = stringResource(R.string.ui_home_time_format),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = WuppTextSize.TitleLarge
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WuppClockFormat.entries.forEach { option ->
-                        val selected = option == stealth.clockFormat
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(WuppRadius.Medium))
-                                .background(if (selected) colors.pillActiveBg else Color.Transparent)
-                                .clickable {
-                                    viewModel.updateGlobalStealth { c -> c.copy(clockFormat = option) }
-                                    showClockFormatDialog = false
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = option.label,
-                                    color = if (selected) colors.pillActiveText else colors.textPrimary,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    fontSize = WuppTextSize.BodyLarge
-                                )
-                                Text(
-                                    text = option.subtitle,
-                                    color = colors.textSecondary,
-                                    fontSize = WuppTextSize.Label
-                                )
-                            }
-                            if (selected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = appString(R.string.home_appearance_selected),
-                                    tint = colors.accentGreen,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showClockFormatDialog = false }) {
-                    Text(stringResource(R.string.common_close), color = colors.accentGreen)
-                }
-            }
-        )
-    }
-
-    if (showHideNotifGuide) {
-        val colors = LocalWaColors.current
-        AlertDialog(
-            onDismissRequest = { showHideNotifGuide = false },
-            containerColor = colors.elevatedBar,
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.NotificationsOff,
-                        contentDescription = null,
-                        tint = colors.accentGreen,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.ui_home_hide_constant_banner),
-                        color = colors.textPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = WuppTextSize.TitleLarge
-                    )
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = stringResource(R.string.ui_home_android_requires_a_background_service),
-                        color = colors.textSecondary,
-                        fontSize = WuppTextSize.Body,
-                        lineHeight = 19.sp
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(WuppRadius.Medium))
-                            .background(colors.appSurface)
-                            .border(0.8.dp, colors.accentGreen.copy(alpha = 0.35f), RoundedCornerShape(WuppRadius.Medium))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.ui_home_on_the_next_screen_1),
-                            color = colors.textPrimary,
-                            fontSize = WuppTextSize.BodySmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = stringResource(R.string.ui_home_switch_show_notifications_off_at),
-                            color = colors.accentGreen,
-                            fontSize = WuppTextSize.BodySmall,
-                            fontWeight = FontWeight.Medium,
-                            lineHeight = 18.sp
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.ui_home_real_time_sync_stays_100),
-                        color = colors.textSecondary,
-                        fontSize = WuppTextSize.BodySmall,
-                        lineHeight = 18.sp
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showHideNotifGuide = false
-                        WaRealtimeService.openNotificationChannelSettings(
-                            context = context,
-                            channelId = WaRealtimeService.CHANNEL_ID
-                        )
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accentGreen,
-                        contentColor = colors.accentGreen.contrastingContentColor()
-                    )
-                ) {
-                    Text(stringResource(R.string.ui_home_open_setting), fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showHideNotifGuide = false }) {
-                    Text(stringResource(R.string.common_cancel), color = colors.textSecondary)
-                }
-            }
-        )
-    }
-
-    if (showCallingSetupDialog) {
-        CallingSetupDialog(
-            ownJid = bridgeStatus.ownJid,
-            stealth = stealth,
-            onDismiss = { showCallingSetupDialog = false }
-        )
-    }
-}
-
-@Composable
-private fun NewChatPickerDialog(
-    ownJid: String = "",
-    chats: List<ChatEntity>,
-    contacts: List<ContactEntity>,
-    onDismiss: () -> Unit,
-    onSelectChat: (String) -> Unit,
-    onOpenLinkedDevices: () -> Unit,
-    onOpenQrScanner: () -> Unit = {},
-    onFindUsername: (String) -> Unit = {}
-) {
-    val colors = LocalWaColors.current
-    val pickerContext = LocalContext.current
-    var query by remember { mutableStateOf("") }
-    val selfChatJid = remember(ownJid) { StealthMatrixManager.canonicalSelfChatJid(ownJid) }
-    val selfChatEntry = remember(selfChatJid, ownJid, chats, contacts) {
-        if (selfChatJid.isBlank()) null
-        else {
-            val existingChat = chats.firstOrNull { StealthMatrixManager.isSelfChatJid(it.jid, ownJid) }
-            val existingContact = contacts.firstOrNull { StealthMatrixManager.isSelfChatJid(it.jid, ownJid) }
-            val resolvedName = existingChat?.name?.takeIf { it.isNotBlank() }
-                ?: existingContact?.name?.takeIf { it.isNotBlank() }
-                ?: "+${selfChatJid.substringBefore("@")}"
-            val formattedTitle = if (resolvedName.contains("(You)", ignoreCase = true)) {
-                resolvedName
-            } else {
-                "$resolvedName (You)"
-            }
-            ChatEntity(
-                jid = existingChat?.jid?.takeIf { it.isNotBlank() } ?: selfChatJid,
-                name = formattedTitle,
-                avatarPath = existingChat?.avatarPath?.takeIf { it.isNotBlank() } ?: existingContact?.avatarPath,
-                aboutText = appString(R.string.home_message_yourself)
-            )
-        }
-    }
-    // One entry per person (hidden-number and phone records joined). With no search, only people
-    // the user knows are offered; strangers from groups show up only when searched.
-    val mergedContacts = remember(chats, contacts, ownJid) {
-        ContactDirectory.build(
-            contacts = contacts,
-            chats = chats,
-            ownJid = ownJid,
-            lidToPn = HashMap(WaRealtimeService.persistedLidToPn)
-        ).sortedWith(contactPickerOrder)
-    }
-    val digitsQuery = remember(query) { query.filter { it.isDigit() } }
-    val filtered = remember(mergedContacts, query) {
-        val q = query.trim().lowercase()
-        val qDigits = q.filter { it.isDigit() }
-        val matches = if (q.isEmpty()) mergedContacts.filter { it.isKnown }
-        else mergedContacts.filter { it.matchesPickerQuery(q, qDigits) }
-        matches.take(60).map { it.toPickerChat() }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.elevatedBar,
-        title = { Text(stringResource(R.string.ui_home_select_contact), color = colors.textPrimary, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.ui_in_app_contact_picker_search_name_or_number)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                val showSelfEntry = remember(selfChatEntry, query) {
-                    val entry = selfChatEntry ?: return@remember false
-                    val q = query.trim().lowercase()
-                    q.isEmpty() ||
-                        "message yourself".contains(q) ||
-                        "you".contains(q) ||
-                        entry.name.lowercase().contains(q) ||
-                        entry.jid.lowercase().contains(q)
-                }
-                LazyColumn(modifier = Modifier.height(260.dp)) {
-                    item(key = "new_contact_qr_row") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    val insertIntent = Intent(ContactsContract.Intents.Insert.ACTION).apply {
-                                        type = ContactsContract.RawContacts.CONTENT_TYPE
-                                    }
-                                    runCatching { pickerContext.startActivity(insertIntent) }.onFailure {
-                                        Toast.makeText(pickerContext, appString(R.string.chat_no_contacts_app_available), Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.accentGreen),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PersonAdd,
-                                    contentDescription = appString(R.string.ui_home_new_contact),
-                                    tint = colors.accentGreen.contrastingContentColor(),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = stringResource(R.string.ui_home_new_contact),
-                                color = colors.textPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .clickable(role = Role.Button) { onOpenQrScanner() },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.QrCode2,
-                                    contentDescription = appString(R.string.home_scan_or_show_qr_code),
-                                    tint = colors.textPrimary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                    }
-                    // Find someone by their WhatsApp @username (#98).
-                    item(key = "find_username_row") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onFindUsername(if (query.trim().startsWith("@")) query.trim() else "")
-                                }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.accentGreen.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AlternateEmail,
-                                    contentDescription = null,
-                                    tint = colors.accentGreen,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = stringResource(R.string.username_find_title),
-                                color = colors.textPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    if (showSelfEntry && selfChatEntry != null) {
-                        item(key = "self_${selfChatEntry.jid}") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onSelectChat(selfChatEntry.jid) }
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ContactAvatar(
-                                    jid = selfChatEntry.jid,
-                                    avatarPath = selfChatEntry.avatarPath,
-                                    isGroup = false,
-                                    size = 36.dp
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = selfChatEntry.name,
-                                        color = colors.accentGreen,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = selfChatEntry.aboutText,
-                                        color = colors.textSecondary,
-                                        fontSize = WuppTextSize.Label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (digitsQuery.length >= 6 &&
-                        !StealthMatrixManager.isSelfChatJid("$digitsQuery@s.whatsapp.net", ownJid) &&
-                        filtered.none { it.jid.substringBefore("@") == digitsQuery }
-                    ) {
-                        val directJid = "$digitsQuery@s.whatsapp.net"
-                        item(key = "direct_$directJid") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onSelectChat(directJid) }
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.accentGreen.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.ChatBubbleOutline,
-                                        contentDescription = null,
-                                        tint = colors.accentGreen,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = appString(R.string.home_start_chat_with, digitsQuery),
-                                    color = colors.accentGreen,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                    items(filtered, key = { it.jid }) { c ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectChat(c.jid) }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ContactAvatar(
-                                jid = c.jid,
-                                avatarPath = c.avatarPath,
-                                isGroup = false,
-                                size = 36.dp
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = c.name.ifBlank { c.jid.substringBefore("@") },
-                                    color = colors.textPrimary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (c.aboutText.isNotBlank()) {
-                                    Text(
-                                        text = c.aboutText,
-                                        color = colors.textSecondary,
-                                        fontSize = WuppTextSize.Label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onOpenLinkedDevices) {
-                Text(stringResource(R.string.ui_home_linked_devices), color = colors.accentGreen)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
-        }
-    )
 }
 
 @Composable
@@ -10185,7 +8200,7 @@ internal fun resolveTopBarConnectionBadge(
 
 /** A small dialog with one radio choice per option, same look as the anti-call mode picker. */
 @Composable
-private fun <T> SettingsChoiceDialog(
+internal fun <T> SettingsChoiceDialog(
     title: String,
     options: List<Pair<T, String>>,
     selected: T,
@@ -10278,14 +8293,14 @@ internal fun chatListTitle(chat: ChatEntity): String {
 }
 
 /** Saved contacts first, then people with a chat, then named before bare numbers, then by name. */
-private val contactPickerOrder: Comparator<DirectoryPerson> =
+internal val contactPickerOrder: Comparator<DirectoryPerson> =
     compareByDescending<DirectoryPerson> { it.isSaved }
         .thenByDescending { it.hasChat }
         .thenBy { ContactDirectory.looksLikeNumber(it.name) }
         .thenBy { it.displayName.lowercase() }
 
 /** [query] is already trimmed and lowercased; [queryDigits] holds its digits. */
-private fun DirectoryPerson.matchesPickerQuery(query: String, queryDigits: String): Boolean =
+internal fun DirectoryPerson.matchesPickerQuery(query: String, queryDigits: String): Boolean =
     displayName.lowercase().contains(query) ||
         jid.lowercase().contains(query) ||
         (queryDigits.length >= 3 && (

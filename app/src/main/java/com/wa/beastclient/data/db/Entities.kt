@@ -431,6 +431,16 @@ data class OutboxEntity(
     val lastError: String = ""
 )
 
+/** A starred message. Kept apart from the message, since a star can arrive before it. */
+@Entity(tableName = "starred_messages")
+data class StarredMessageEntity(
+    @PrimaryKey
+    @ColumnInfo(name = "message_id")
+    val messageId: String,
+    @ColumnInfo(name = "starred_at")
+    val starredAt: Long
+)
+
 /** A contact's WhatsApp @username (#98), learned from the normal contact sync. */
 @Entity(tableName = "contact_usernames")
 data class ContactUsernameEntity(

@@ -511,6 +511,14 @@ object Whatsbridge {
     @JvmStatic
     fun getBlocklistJson(): String = nativeGetBlocklistJson() ?: "[]"
 
+    /**
+     * One change to a group ("create", "add", "remove", "promote", "demote", "subject", "description",
+     * "picture", "leave") or to your own photo ("own_picture"). Throws when WhatsApp says no.
+     */
+    @JvmStatic
+    fun groupActionJson(action: String, jid: String, value: String, peopleCsv: String): String =
+        nativeGroupActionJson(action, jid, value, peopleCsv) ?: "{}"
+
     @JvmStatic
     fun setContactBlocked(jidStr: String, blocked: Boolean) =
         nativeSetContactBlocked(jidStr, blocked)
@@ -752,6 +760,7 @@ object Whatsbridge {
     private external fun nativeSetAccountPrivacySetting(category: String, value: String): String?
     private external fun nativeSetDefaultDisappearingTimerSec(seconds: Long)
     private external fun nativeGetBlocklistJson(): String?
+    private external fun nativeGroupActionJson(action: String, jid: String, value: String, peopleCsv: String): String?
     private external fun nativeSetContactBlocked(jidStr: String, blocked: Boolean)
     private external fun nativeRejectCall(fromJid: String, callId: String)
     private external fun nativeStartOutgoingCall(

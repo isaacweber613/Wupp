@@ -635,6 +635,18 @@ pub async fn handle_sdk_event(runtime: Arc<BridgeRuntime>, event: Arc<Event>, cl
                 }),
             );
         }
+        Event::StarUpdate(star) => {
+            runtime.emit_json(
+                "CHAT_META_UPDATE",
+                json!({
+                    "kind": "STAR",
+                    "jid": canonical_jid_str(&star.chat_jid.to_string()),
+                    "messageId": star.message_id,
+                    "starred": star.action.starred.unwrap_or(false),
+                    "timestamp": star.timestamp.as_millis(),
+                }),
+            );
+        }
         Event::MuteUpdate(mute) => {
             let alt_jid = resolve_chat_alt_jid(&client, &mute.jid).await;
             let muted = mute.action.muted.unwrap_or(false);
@@ -1615,10 +1627,11 @@ async fn process_history_sync(runtime: Arc<BridgeRuntime>, lazy: LazyHistorySync
 
             // History keeps the tick state WhatsApp saved for our own messages. Without this every
             // synced message from us showed a single grey tick.
-            let synced_own_status = if !from_me {
-                None
-            } else if matches!(web_msg.status, Some(wa::web_message_info::Status::PLAYED)) {
+            // A received voice note keeps its played mark too, or old ones would all look new.
+            let synced_status = if matches!(web_msg.status, Some(wa::web_message_info::Status::PLAYED)) {
                 Some("PLAYED")
+            } else if !from_me {
+                None
             } else if matches!(web_msg.status, Some(wa::web_message_info::Status::READ)) {
                 Some("READ")
             } else if matches!(web_msg.status, Some(wa::web_message_info::Status::DELIVERY_ACK)) {
@@ -1656,7 +1669,7 @@ async fn process_history_sync(runtime: Arc<BridgeRuntime>, lazy: LazyHistorySync
 
             match normalize_message(&runtime, &info, msg_body, true).await {
                 NormalizedItem::Message(mut m) => {
-                    if let Some(st) = synced_own_status {
+                    if let Some(st) = synced_status {
                         m["deliveryStatus"] = json!(st);
                     }
                     msgs_batch.push(m)

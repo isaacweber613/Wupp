@@ -229,7 +229,6 @@ class ReadmeShowcaseScreenshotTest(private val dark: Boolean) {
                                     isGroup = false,
                                     showTail = next == null || next.isFromMe != m.isFromMe,
                                     isFirstInCluster = prev == null || prev.isFromMe != m.isFromMe,
-                                    ghostPlayedActive = false,
                                     reactionBadgeText = if (m.id == "2") "❤️ 1" else "",
                                     onClickEditBadge = {},
                                     onManualSendPlayedReceipt = {},
