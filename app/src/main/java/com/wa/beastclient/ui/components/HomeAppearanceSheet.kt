@@ -350,7 +350,7 @@ private fun HomeAppearanceLivePreview(cfg: HomeAppearanceConfig) {
                         }
                     }
                 }
-                HomeLayoutPreset.CLASSIC -> {
+                HomeLayoutPreset.STANDARD, HomeLayoutPreset.CLASSIC -> {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

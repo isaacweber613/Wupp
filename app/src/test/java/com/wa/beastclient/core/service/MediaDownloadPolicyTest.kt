@@ -43,10 +43,7 @@ class MediaDownloadPolicyTest {
     }
 
     @Test
-    fun standardModeNeverDownloadsViewOnceMedia() {
-        // Standard (Web) companion: view-once media is opened in the official app, never here.
-        assertFalse(WaRealtimeService.isViewOnceDownloadAllowed(isAndroidCompanion = false))
-        assertTrue(WaRealtimeService.isViewOnceDownloadAllowed(isAndroidCompanion = true))
+    fun viewOnceOpensHereOnlyWhenWhatsAppSentTheKeys() {
         val unopened = MessageEntity(
             id = "vo-3",
             chatJid = "123@g.us",
@@ -56,6 +53,11 @@ class MediaDownloadPolicyTest {
             isViewOnce = true,
             viewOnceState = "AVAILABLE"
         )
+        // A notice without keys (what linked devices often get) can't be opened here in standard mode.
+        val stub = unopened.copy(msgType = "VIEW_ONCE_STUB")
+        assertTrue(WaRealtimeService.isViewOnceDownloadAllowed(unopened, isAndroidCompanion = false))
+        assertFalse(WaRealtimeService.isViewOnceDownloadAllowed(stub, isAndroidCompanion = false))
+        assertTrue(WaRealtimeService.isViewOnceDownloadAllowed(stub, isAndroidCompanion = true))
         assertTrue(WaRealtimeService.isViewOnceBlockedDownload(unopened, userInitiated = true, viewOnceDownloadAllowed = false))
         assertTrue(WaRealtimeService.isViewOnceBlockedDownload(unopened, userInitiated = false, viewOnceDownloadAllowed = false))
         // Normal media is unaffected.

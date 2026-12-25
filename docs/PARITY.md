@@ -1,0 +1,85 @@
+# Parity list: this fork, the stock app and classic YoWhatsApp
+
+First written 2026-12-25. References: the stock Android app 2.26.49.97 (colors read from its
+resources) and YoWhatsApp 7.96 to 9.62 (inspected, never run). No code, artwork or files from
+either app are in this repo.
+
+**Status:** `done` = built and checked on screen with made-up chats. `built` = in the code, not yet
+checked in use here. `missing` = can be built. `impossible` = a linked device can't do it.
+
+## Base version and license
+
+This fork starts at upstream commit `731dc64` (2026-12-07), the last one under the MIT License.
+Later upstream versions use PolyForm Strict, which doesn't allow changes or republishing, so
+**never merge or copy from upstream after that commit**. The `main` branch is only GitHub's mirror
+of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and can be updated.
+
+## Look, screen by screen
+
+| Screen | Stock app | Here | Status |
+|---|---|---|---|
+| Theme | Light or dark with the phone | Standard theme: same palette, follows the phone | built |
+| Chat list header | App name, camera, three dots | Same places, own name and Material icons | built |
+| Search and filters | Rounded search field, chips, archived row | Same | built |
+| Chat rows | Round photo, name, preview, time and badge | Same sizes and weights | built |
+| Bottom bar | Chats, Updates, Communities, Calls | Same four; You tab hidden, Settings in the menu | built |
+| Selecting chats | Action bar on the first long-press | One chat opens a floating menu, two or more the bar | missing |
+| Chat header | Back arrow, photo, name, video, call, menu | Same | built |
+| Bubbles | Tail on top corner, own green, grey or white | Same | built |
+| Message bar | Emoji, text, attach, camera, green mic circle | Same order and sizes | built |
+| Attach sheet | Grid of round icons | Upstream's tile tray | missing |
+| Updates | Status cards, then channels | Same order; details to compare | built |
+| Calls | Actions on top, then recent calls | New call, filters, then the list | built |
+| Settings | Profile, then a plain list | Plain list; sub-pages still use cards | built |
+| Contact and group info | Large photo, action buttons | Upstream's layout | missing |
+
+## Features
+
+| Feature | Status | Notes |
+|---|---|---|
+| Text, photos, videos, voice notes, files, contacts, location | built | |
+| Replies, reactions, edits, delete for everyone, forwards, polls, pins | built | |
+| Voice and video calls | built | |
+| Post, view and reply to statuses | built | |
+| Disappearing messages, archive, mute, block, privacy settings | built | |
+| Chat lists, drafts, chat lock, app lock | built | |
+| Open and save view-once media | built | Works only when WhatsApp sends this device the keys. It often sends a notice without them, and then the photo opens only in the official app. Needs a real test. |
+| Create a group, add or remove people, admin rights, name, photo, leave | missing | Supported for linked devices |
+| Starred messages that sync | missing | The menu item opens Favorites for now |
+| Change your profile photo | missing | |
+| Follow, leave and find channels | missing | Reading and muting work |
+| Community management | missing | |
+| Events, live location | missing | |
+| Register a number, be the main phone, change number, two-step PIN | impossible | Stays in the official app |
+| Google Drive chat backup | impossible | History comes from the main phone |
+| Payments | impossible | |
+| Unlimited old history | impossible | The main phone decides how much it shares |
+
+## Classic YoWhatsApp options
+
+| Option | Status |
+|---|---|
+| Hide blue ticks, played ticks, typing and recording, also per chat | built |
+| Freeze last seen | built |
+| Keep deleted messages and statuses, edit history | built |
+| Airplane mode for this app only | built, icon not in the header yet |
+| Show blue ticks after reply | built |
+| Hide the Forwarded label | built |
+| Bubble, tick, icon and font styles, custom colors | built, fewer styles |
+| Message scheduler, app lock, chat lock, call blocking | built |
+| Hide status views | built |
+| Hide the second tick | missing |
+| Classic teal theme (`#075E54`) with top tabs | missing |
+| One options hub: grey page, white cards, live preview | missing |
+| Contact online toast | missing |
+| Message a number | missing |
+| Your own name in the header | missing |
+| Hidden chats opened from the title | missing (long-press New chat opens locked chats) |
+| Photo corners slider | missing |
+| Status splitter | missing |
+| Message box styles | missing |
+| Always online, mass sending above WhatsApp's limits | left out on purpose: raises the ban risk |
+
+## Kept as is
+
+Every upstream rate limit, cooldown and unknown-number warning stays on. See `ARCHITECTURE.md`.

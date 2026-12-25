@@ -2218,4 +2218,11 @@
         <item quantity="one">%1$d día</item>
         <item quantity="other">%1$d días</item>
     </plurals>
+    <string name="theme_standard_label">Estándar</string>
+    <string name="theme_standard_tagline">Como la app original. Sigue el modo claro u oscuro del teléfono</string>
+    <string name="theme_standard_light_label">Estándar claro</string>
+    <string name="theme_standard_light_tagline">Siempre claro</string>
+    <string name="theme_standard_dark_label">Estándar oscuro</string>
+    <string name="theme_standard_dark_tagline">Siempre oscuro</string>
+    <string name="home_layout_standard_subtitle">Se ve como la app original</string>
 </resources>

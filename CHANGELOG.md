@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.0] - 2026-12-25
+
+First version of this fork, based on Wupp 1.1.3-pre.1.
+
+### ✨ New
+- Standard theme: looks like the stock app and follows your phone's light or dark mode.
+- Standard home layout: name, camera and menu on top, four tabs at the bottom, Settings in the menu.
+- Message bar with emoji, attach and camera inside the field, and a round mic button.
+- View-once photos, videos and voice notes open here when WhatsApp sends them to this device.
+
+### 🐛 Fixes
+- Going back from a chat no longer closes the app after your phone switches between light and dark.
+
 ## [1.1.3-pre.1] - 2026-12-05
 
 ### ✨ New

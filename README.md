@@ -1,3 +1,7 @@
+> [!NOTE]
+> **This is an unofficial personal fork of [Wupp](https://github.com/hanzalaramz/Wupp), not the official app.**
+> It starts from the last MIT-licensed version (`731dc64`) and moves the look closer to the stock Android app, with options in the spirit of classic YoWhatsApp. [docs/PARITY.md](docs/PARITY.md) lists what works, what's missing and what a linked device can't do. It isn't affiliated with Wupp, WhatsApp or YoWhatsApp. For the official app, use the link above. The text below is upstream's.
+
 <div align="center">
 
 <br/>

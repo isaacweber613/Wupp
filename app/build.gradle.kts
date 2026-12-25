@@ -59,7 +59,10 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.wupp.app"
+        // This fork has its own id (and signing key), so it installs beside the official Wupp.
+        applicationId = (project.findProperty("WUPP_APPLICATION_ID") as? String) ?: "com.wupp.app.fork"
+        // The launcher shortcuts need the real id, and shortcuts.xml can't use a placeholder.
+        resValue("string", "app_package", applicationId!!)
         minSdk = 26
         // Play Protect warns about apps whose target is more than two Android versions behind
         // the phone ("built for an older version of Android"). Keep this within two of the latest.
@@ -123,6 +126,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        resValues = true
     }
 
     testOptions {

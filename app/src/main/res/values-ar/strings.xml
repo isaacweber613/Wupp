@@ -2220,4 +2220,11 @@
         <item quantity="many">%1$d يومًا</item>
         <item quantity="other">%1$d يوم</item>
     </plurals>
+    <string name="theme_standard_label">قياسي</string>
+    <string name="theme_standard_tagline">مثل التطبيق الأصلي، ويتبع الوضع الفاتح أو الداكن في هاتفك</string>
+    <string name="theme_standard_light_label">قياسي فاتح</string>
+    <string name="theme_standard_light_tagline">فاتح دائمًا</string>
+    <string name="theme_standard_dark_label">قياسي داكن</string>
+    <string name="theme_standard_dark_tagline">داكن دائمًا</string>
+    <string name="home_layout_standard_subtitle">يشبه التطبيق الأصلي</string>
 </resources>

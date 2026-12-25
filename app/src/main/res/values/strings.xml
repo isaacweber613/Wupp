@@ -2317,4 +2317,11 @@
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>
     </plurals>
+    <string name="theme_standard_label">Standard</string>
+    <string name="theme_standard_tagline">Like the stock app. Follows your phone\'s light or dark mode</string>
+    <string name="theme_standard_light_label">Standard light</string>
+    <string name="theme_standard_light_tagline">Always light</string>
+    <string name="theme_standard_dark_label">Standard dark</string>
+    <string name="theme_standard_dark_tagline">Always dark</string>
+    <string name="home_layout_standard_subtitle">Looks like the stock app</string>
 </resources>

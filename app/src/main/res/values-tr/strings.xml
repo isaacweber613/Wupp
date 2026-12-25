@@ -2213,4 +2213,11 @@
         <item quantity="one">%1$d gün</item>
         <item quantity="other">%1$d gün</item>
     </plurals>
+    <string name="theme_standard_label">Standart</string>
+    <string name="theme_standard_tagline">Orijinal uygulama gibi. Telefonunun açık veya koyu modunu izler</string>
+    <string name="theme_standard_light_label">Standart açık</string>
+    <string name="theme_standard_light_tagline">Her zaman açık</string>
+    <string name="theme_standard_dark_label">Standart koyu</string>
+    <string name="theme_standard_dark_tagline">Her zaman koyu</string>
+    <string name="home_layout_standard_subtitle">Orijinal uygulamaya benzer</string>
 </resources>

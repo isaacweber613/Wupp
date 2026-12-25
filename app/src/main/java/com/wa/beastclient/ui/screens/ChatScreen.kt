@@ -106,6 +106,10 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddReaction
 import androidx.compose.material.icons.rounded.AlternateEmail
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallMade
@@ -418,6 +422,7 @@ fun ChatScreen(
     onNavigateToChat: (String) -> Unit = {}
 ) {
     val colors = LocalWaColors.current
+    val standardLook = com.wa.beastclient.ui.theme.LocalStandardLook.current
     val mono = LocalWaMonoFamily.current
     val showSeconds = LocalWuppShowSeconds.current
     val use24Hour = LocalWuppUse24Hour.current
@@ -1958,12 +1963,12 @@ fun ChatScreen(
                                 horizontalArrangement = Arrangement.spacedBy(1.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                    imageVector = if (standardLook) Icons.AutoMirrored.Rounded.ArrowBack else Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                                     contentDescription = appString(R.string.full_screen_status_viewer_back),
                                     tint = colors.textPrimary,
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(if (standardLook) 24.dp else 28.dp)
                                 )
-                                if (unreadChatsCount > 0) {
+                                if (unreadChatsCount > 0 && !standardLook) {
                                     Text(
                                         text = if (unreadChatsCount > 99) "99+" else unreadChatsCount.toString(),
                                         color = colors.textPrimary,
@@ -1976,7 +1981,7 @@ fun ChatScreen(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(
-                                    start = 6.dp,
+                                    start = if (standardLook) 0.dp else 6.dp,
                                     end = if (isChannel) 82.dp else 118.dp
                                 )
                             ) {
@@ -2036,8 +2041,8 @@ fun ChatScreen(
                                         Text(
                                             text = displayChatTitle,
                                             color = colors.textPrimary,
-                                            fontSize = WuppTextSize.Title,
-                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = if (standardLook) WuppTextSize.TitleLarge else WuppTextSize.Title,
+                                            fontWeight = if (standardLook) FontWeight.Medium else FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
@@ -2196,7 +2201,7 @@ fun ChatScreen(
                                                 Text(
                                                     text = sub,
                                                     fontSize = WuppTextSize.BodySmall,
-                                                    color = if (chat?.isOnline == true && !isChannel && chat?.isGroup != true) colors.brightGreen else colors.textSecondary,
+                                                    color = if (chat?.isOnline == true && !isChannel && chat?.isGroup != true && !standardLook) colors.brightGreen else colors.textSecondary,
                                                     maxLines = 1,
                                                     onTextLayout = { subTextWidthPx = it.size.width },
                                                     modifier = Modifier
@@ -2269,7 +2274,7 @@ fun ChatScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Videocam,
+                                        imageVector = if (standardLook) Icons.Outlined.Videocam else Icons.Rounded.Videocam,
                                         contentDescription = appString(R.string.chat_video_call),
                                         tint = colors.textPrimary,
                                         modifier = Modifier.size(24.dp)
@@ -2289,7 +2294,7 @@ fun ChatScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Call,
+                                        imageVector = if (standardLook) Icons.Outlined.Call else Icons.Rounded.Call,
                                         contentDescription = appString(R.string.chat_voice_call),
                                         tint = colors.textPrimary,
                                         modifier = Modifier.size(22.dp)
@@ -4242,6 +4247,8 @@ fun ChatScreen(
                         }
                         WuppGlassBottomBar(
                             backdropState = wallpaperBackdropState,
+                            // The stock message bar floats on the wallpaper, with no bar behind it.
+                            transparent = standardLook,
                             classicMode = stealthConfig.classicFlatLook,
                             fadeBottom = !showAttachTray && !showEmojiPicker
                         ) {
@@ -4255,7 +4262,7 @@ fun ChatScreen(
                                 // #483: the attach (+) and camera buttons can trade places, and the
                                 // attach button can move inside the message field.
                                 val swapCameraAndAttach = stealthConfig.composerSwapCameraAndAttach
-                                val attachInsideField = stealthConfig.composerAttachInsideField
+                                val attachInsideField = stealthConfig.composerAttachInsideField || standardLook
                                 // (+) / keyboard toggle for the attachment tray.
                                 val attachButton: @Composable (Modifier, Dp, Dp) -> Unit = { modifier, boxSize, idleIconSize ->
                                     val attachInteraction = remember { MutableInteractionSource() }
@@ -4282,9 +4289,9 @@ fun ChatScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = if (showAttachTray) Icons.Rounded.Keyboard else Icons.Rounded.Add,
+                                            imageVector = if (showAttachTray) Icons.Rounded.Keyboard else if (standardLook) Icons.Rounded.AttachFile else Icons.Rounded.Add,
                                             contentDescription = if (showAttachTray) appString(R.string.chat_show_keyboard) else appString(R.string.chat_attach),
-                                            tint = colors.textPrimary,
+                                            tint = if (standardLook) colors.textSecondary else colors.textPrimary,
                                             modifier = Modifier.size(if (showAttachTray) idleIconSize - 4.dp else idleIconSize)
                                         )
                                     }
@@ -4306,24 +4313,70 @@ fun ChatScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.PhotoCamera,
+                                            imageVector = if (standardLook) Icons.Outlined.PhotoCamera else Icons.Rounded.PhotoCamera,
                                             contentDescription = appString(R.string.chat_camera_photo_or_video),
-                                            tint = colors.textPrimary,
+                                            tint = if (standardLook) colors.textSecondary else colors.textPrimary,
                                             modifier = Modifier.size(24.dp)
                                         )
                                     }
                                 }
 
+                                val emojiButton: @Composable () -> Unit = {
+                                    IconButton(
+                                        enabled = canSendOutbound,
+                                        onClick = {
+                                            if (showEmojiPicker) {
+                                                holdDockForIme = true
+                                                showEmojiPicker = false
+                                                draftFocusRequester.requestFocus()
+                                                keyboardController?.show()
+                                            } else {
+                                                showAttachTray = false
+                                                holdDockForIme = false
+                                                showEmojiPicker = true
+                                                keyboardController?.hide()
+                                            }
+                                        },
+                                        modifier = Modifier.size(if (standardLook) 40.dp else 34.dp)
+                                    ) {
+                                        if (showEmojiPicker) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Keyboard,
+                                                contentDescription = stringResource(R.string.chat_switch_to_keyboard),
+                                                tint = colors.brightGreen,
+                                                modifier = Modifier.size(21.dp)
+                                            )
+                                        } else {
+                                            if (standardLook) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.EmojiEmotions,
+                                                    contentDescription = stringResource(R.string.chat_sticker_panel_title),
+                                                    tint = colors.textSecondary,
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                            } else {
+                                                ComposerStickerIcon(
+                                                    tint = colors.textPrimary.copy(alpha = 0.86f),
+                                                    modifier = Modifier.size(21.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
                                 // Far left: (+) by default, the camera when swapped, nothing when (+) is inside the field.
                                 when {
+                                    standardLook -> Unit
                                     swapCameraAndAttach -> cameraButton(Modifier.padding(bottom = 1.dp))
                                     !attachInsideField -> attachButton(Modifier.padding(bottom = 1.dp), 38.dp, 28.dp)
                                 }
 
                                 // Middle: Smooth Borderless Pill Input (Embedded Quoted Reply + Message + Folded Sticker Icon)
-                                val pillShape = RoundedCornerShape(if (replyTarget != null) 20.dp else 22.dp)
+                                val pillShape = RoundedCornerShape(if (standardLook) 24.dp else if (replyTarget != null) 20.dp else 22.dp)
                                 // Nearly solid so messages scrolling behind the bar don't show through the text.
-                                val pillBg = if (colors.isDark) {
+                                val pillBg = if (standardLook) {
+                                    colors.incomingBubble
+                                } else if (colors.isDark) {
                                     Color(0xFF262B30).copy(alpha = 0.97f)
                                 } else {
                                     Color(0xFFE9EDF0)
@@ -4455,10 +4508,11 @@ fun ChatScreen(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .heightIn(min = 40.dp)
-                                                .padding(start = 14.dp, end = 5.dp, top = 2.dp, bottom = 2.dp),
+                                                .heightIn(min = if (standardLook) 48.dp else 40.dp)
+                                                .padding(start = if (standardLook) 4.dp else 14.dp, end = 5.dp, top = 2.dp, bottom = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            if (standardLook) emojiButton()
                                             if (ghostMentionEveryone && chat?.isGroup == true) {
                                                 Box(
                                                     modifier = Modifier
@@ -4565,38 +4619,16 @@ fun ChatScreen(
                                                 }
                                             }
                                             if (attachInsideField) {
-                                                attachButton(Modifier, 34.dp, 22.dp)
+                                                attachButton(
+                                                    if (standardLook) Modifier.graphicsLayer { rotationZ = if (showAttachTray) 0f else 45f } else Modifier,
+                                                    if (standardLook) 40.dp else 34.dp,
+                                                    if (standardLook) 24.dp else 22.dp
+                                                )
                                             }
-                                            IconButton(
-                                                enabled = canSendOutbound,
-                                                onClick = {
-                                                    if (showEmojiPicker) {
-                                                        holdDockForIme = true
-                                                        showEmojiPicker = false
-                                                        draftFocusRequester.requestFocus()
-                                                        keyboardController?.show()
-                                                    } else {
-                                                        showAttachTray = false
-                                                        holdDockForIme = false
-                                                        showEmojiPicker = true
-                                                        keyboardController?.hide()
-                                                    }
-                                                },
-                                                modifier = Modifier.size(34.dp)
-                                            ) {
-                                                if (showEmojiPicker) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Keyboard,
-                                                        contentDescription = stringResource(R.string.chat_switch_to_keyboard),
-                                                        tint = colors.brightGreen,
-                                                        modifier = Modifier.size(21.dp)
-                                                    )
-                                                } else {
-                                                    ComposerStickerIcon(
-                                                        tint = colors.textPrimary.copy(alpha = 0.86f),
-                                                        modifier = Modifier.size(21.dp)
-                                                    )
-                                                }
+                                            if (standardLook) {
+                                                if (!hasDraftText) cameraButton(Modifier)
+                                            } else {
+                                                emojiButton()
                                             }
                                         }
                                     }
@@ -4628,9 +4660,9 @@ fun ChatScreen(
                                         Box(
                                             modifier = Modifier
                                                 .padding(bottom = 1.dp)
-                                                .size(38.dp)
+                                                .size(if (standardLook) 48.dp else 38.dp)
                                                 .expressivePressScale(sendInteraction, pressedScale = 0.88f)
-                                                .clip(sendMorphShape)
+                                                .clip(if (standardLook) CircleShape else sendMorphShape)
                                                 .background(if (canSendOutbound) colors.brightGreen else colors.textSecondary)
                                                 .combinedClickable(
                                                     enabled = canSendOutbound,
@@ -4675,7 +4707,7 @@ fun ChatScreen(
                                                 imageVector = Icons.AutoMirrored.Rounded.Send,
                                                 contentDescription = appString(R.string.chat_sticker_send),
                                                 tint = if (canSendOutbound) colors.brightGreen.contrastingContentColor() else Color.White,
-                                                modifier = Modifier.size(18.dp)
+                                                modifier = Modifier.size(if (standardLook) 24.dp else 18.dp)
                                             )
                                         }
                                     } else {
@@ -4686,15 +4718,21 @@ fun ChatScreen(
                                         ) {
                                             // Next to the mic: the camera by default, (+) when swapped.
                                             when {
+                                                standardLook -> Unit
                                                 !swapCameraAndAttach -> cameraButton(Modifier)
                                                 !attachInsideField -> attachButton(Modifier, 38.dp, 28.dp)
                                             }
                                             val micInteraction = remember { MutableInteractionSource() }
                                             Box(
                                                 modifier = Modifier
-                                                    .size(38.dp)
+                                                    .size(if (standardLook) 48.dp else 38.dp)
                                                     .expressivePressScale(micInteraction, pressedScale = 0.88f)
                                                     .clip(CircleShape)
+                                                    .then(
+                                                        if (standardLook) {
+                                                            Modifier.background(if (canSendOutbound) colors.brightGreen else colors.textSecondary)
+                                                        } else Modifier
+                                                    )
                                                     .combinedClickable(
                                                         enabled = canSendOutbound,
                                                         interactionSource = micInteraction,
@@ -4726,7 +4764,7 @@ fun ChatScreen(
                                                 Icon(
                                                     imageVector = Icons.Rounded.Mic,
                                                     contentDescription = appString(R.string.chat_record_voice_note),
-                                                    tint = if (canSendOutbound) colors.textPrimary else colors.textSecondary,
+                                                    tint = if (standardLook) colors.brightGreen.contrastingContentColor() else if (canSendOutbound) colors.textPrimary else colors.textSecondary,
                                                     modifier = Modifier.size(24.dp)
                                                 )
                                             }
@@ -6915,9 +6953,9 @@ internal fun MessageBubbleRow(
     }
     val isViewOnceOpened = msg.viewOnceState == "STRIPPED" ||
         (msg.msgType == "VIEW_ONCE_STRIPPED" && msg.viewOnceState != "AVAILABLE")
-    // Standard mode never downloads view-once media; it's opened in the official app instead.
+    // Without keys from WhatsApp it can only be opened in the official app.
     val viewOnceBridgeStatus by WaRealtimeService.bridgeStatus.collectAsStateWithLifecycle()
-    val viewOnceDownloadAllowed = WaRealtimeService.isViewOnceDownloadAllowed(viewOnceBridgeStatus.isAndroidCompanion)
+    val viewOnceDownloadAllowed = WaRealtimeService.isViewOnceDownloadAllowed(msg, viewOnceBridgeStatus.isAndroidCompanion)
     val handleViewOnceTap: () -> Unit = {
         when {
             !isViewOnceOpened && hasVaultFile -> onOpenMedia()
@@ -7471,7 +7509,7 @@ internal fun MessageBubbleRow(
                         )
                     }
 
-                    // Not opened, standard mode: can't be opened here. Points to the official app.
+                    // Not opened and no keys: can't be opened here. Points to the official app.
                     msg.isViewOnce && !viewOnceDownloadAllowed && !hasVaultFile -> {
                         val voKind = when (msg.msgType.uppercase()) {
                             "VIDEO" -> appString(R.string.chat_video)
@@ -8413,8 +8451,10 @@ private fun formatChatDateHeader(timestamp: Long): String {
 internal fun DateHeaderPill(timestamp: Long) {
     val colors = LocalWaColors.current
     // Solid enough to read over any bubble it floats above, with brighter text.
-    val pillBg = if (colors.isDark) Color(0xFA1B2127) else Color(0xFAECF2F6)
-    val pillBorder = if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+    val standard = com.wa.beastclient.ui.theme.LocalStandardLook.current
+    val pillBg = if (standard) standardChipColor(colors) else if (colors.isDark) Color(0xFA1B2127) else Color(0xFAECF2F6)
+    val pillBorder = if (standard) Color.Transparent else if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+    val pillShape = if (standard) RoundedCornerShape(WuppRadius.Small) else CircleShape
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -8423,14 +8463,14 @@ internal fun DateHeaderPill(timestamp: Long) {
     ) {
         Box(
             modifier = Modifier
-                .clip(CircleShape)
+                .clip(pillShape)
                 .background(pillBg)
-                .border(0.65.dp, pillBorder, CircleShape)
-                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .border(0.65.dp, pillBorder, pillShape)
+                .padding(horizontal = 12.dp, vertical = if (standard) 6.dp else 4.dp)
         ) {
             Text(
                 text = formatChatDateHeader(timestamp),
-                color = colors.textPrimary.copy(alpha = 0.88f),
+                color = if (standard) colors.textSecondary else colors.textPrimary.copy(alpha = 0.88f),
                 fontSize = WuppTextSize.Label,
                 fontWeight = FontWeight.Medium
             )
@@ -8438,12 +8478,17 @@ internal fun DateHeaderPill(timestamp: Long) {
     }
 }
 
+/** Date and unread chips in the Standard look: a plain chip, no outline. */
+private fun standardChipColor(colors: com.wa.beastclient.ui.theme.WaColors): Color =
+    if (colors.isDark) colors.elevatedBar else Color.White
+
 @Composable
 private fun UnreadMessagesDividerPill(unreadCount: Int) {
     val colors = LocalWaColors.current
-    val bandBg = if (colors.isDark) Color(0x4D0C1317) else Color(0x33D9E6EE)
-    val pillBg = if (colors.isDark) Color(0xEB151E24) else Color(0xF5FFFFFF)
-    val pillBorder = if (colors.isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.08f)
+    val standard = com.wa.beastclient.ui.theme.LocalStandardLook.current
+    val bandBg = if (standard) Color.Transparent else if (colors.isDark) Color(0x4D0C1317) else Color(0x33D9E6EE)
+    val pillBg = if (standard) standardChipColor(colors) else if (colors.isDark) Color(0xEB151E24) else Color(0xF5FFFFFF)
+    val pillBorder = if (standard) Color.Transparent else if (colors.isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.08f)
     Box(
         modifier = Modifier
             .fillMaxWidth()

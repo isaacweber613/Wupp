@@ -6131,16 +6131,17 @@ class WaRealtimeService : Service() {
                 msg.mimeType.equals("application/x-view-once-stub", ignoreCase = true)
 
         /**
-         * View-once media is only downloaded in View Once mode (native Android companion, test
-         * builds only). A standard companion is not meant to open it: the bubble asks the user to
-         * open it in the official app on the phone instead.
+         * View-once media can be opened here whenever WhatsApp sent this device the keys for it.
+         * Often a linked device only gets a notice without keys: then the bubble asks the user to
+         * open it in the official app on the phone, unless View Once mode is on.
          */
-        internal fun isViewOnceDownloadAllowed(isAndroidCompanion: Boolean): Boolean = isAndroidCompanion
+        internal fun isViewOnceDownloadAllowed(msg: MessageEntity, isAndroidCompanion: Boolean): Boolean =
+            isAndroidCompanion || !isViewOnceStubWithoutKeys(msg)
 
         internal fun isViewOnceBlockedDownload(
             msg: MessageEntity,
             userInitiated: Boolean = false,
-            viewOnceDownloadAllowed: Boolean = isViewOnceDownloadAllowed(_bridgeStatus.value.isAndroidCompanion)
+            viewOnceDownloadAllowed: Boolean = isViewOnceDownloadAllowed(msg, _bridgeStatus.value.isAndroidCompanion)
         ): Boolean =
             (msg.isViewOnce && !viewOnceDownloadAllowed) ||
             (msg.isViewOnce && msg.viewOnceState == "STRIPPED") ||
@@ -6149,7 +6150,7 @@ class WaRealtimeService : Service() {
 
         fun downloadViewOnceAndMarkOpened(context: Context, msg: MessageEntity) {
             if (msg.id.isBlank() || !msg.isViewOnce) return
-            if (!isViewOnceDownloadAllowed(_bridgeStatus.value.isAndroidCompanion)) return
+            if (!isViewOnceDownloadAllowed(msg, _bridgeStatus.value.isAndroidCompanion)) return
             markOpenedAfterDownloadIds.add(msg.id)
             requestMediaDownload(context, msg, userInitiated = true)
         }
@@ -7874,6 +7875,16 @@ class WaRealtimeService : Service() {
          * benchmarking plus live Anti-Delete, Edit History, View Once Vault & Key=0B Stripped stub,
          * playable Voice Note + offline transcript, Status Vault, Presence Logs, and Avatar History.
          */
+        internal suspend fun startDemoUi(context: Context) {
+            check(BuildConfig.DEBUG)
+            seedBenchmarkAndShowcase(context)
+            _bridgeStatus.value = _bridgeStatus.value.copy(
+                engineReady = true,
+                isLoggedIn = true,
+                connectionState = "CONNECTED"
+            )
+        }
+
         suspend fun seedBenchmarkAndShowcase(context: Context): Result<Unit> = withContext(Dispatchers.IO) {
             runCatching {
                 val dao = WaUiDatabase.getInstance(context).waDao()

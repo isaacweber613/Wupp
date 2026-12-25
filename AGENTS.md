@@ -1,5 +1,14 @@
 # Workspace Rules (Wupp)
 
+## This Fork
+
+- Work on `develop` and open pull requests against `isaacweber613/Wupp`, never upstream. Read "`main`" in the rules below as `develop`.
+- **Never merge, cherry-pick or copy from upstream after `731dc64`.** Later upstream code is PolyForm Strict, which forbids changed copies. The `whatsapp-rust` engine is MIT and can be updated.
+- Never commit code, artwork, fonts, sounds or APKs from WhatsApp or YoWhatsApp, or screenshots with real chats.
+- `docs/PARITY.md` tracks the look and features against both apps. Update it with each change.
+- Check screens without an account: start a debug build with the boolean extra `demo_ui` set to true. It fills in made-up chats and never connects.
+- The app ID is `com.wupp.app.fork`, so it installs beside the official Wupp.
+
 ## Hard Rule: Always Check Issue References & Screenshots
 
 Whenever checking, analyzing, summarizing, or fixing any GitHub issue:
