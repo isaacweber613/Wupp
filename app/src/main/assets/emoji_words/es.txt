@@ -90,6 +90,7 @@
 🥵	cara con calor|calor|cara roja|fiebre|golpe de calor|sudor
 🤢	cara de náuseas|cara|náuseas|vomitar
 🤮	cara vomitando|enfermo|malo|vomitar
+🫩	cara con ojeras|agotado|agotamiento|cansado|cansancio|cara|extenuación|extenuado|ojeras|ojos|sueño
 😴	cara durmiendo|cara|dormido|sueño|zzz
 😪	cara de sueño|cara|dormir|sueño
 🤧	cara estornudando|cara|estornudar|estornudo|pañuelo
@@ -182,6 +183,7 @@
 👤	silueta de busto|busto|silueta
 🗣️	cabeza parlante|cabeza|cara|hablar|silueta
 👣	huellas de pies|huellas|pies
+🫆	huella dactilar|delito|detective|forense|huella|huella digital|identidad|misterio|rastro|seguridad
 🧠	cerebro|inteligente
 🫀	corazón humano|anatomía|cardiología|corazón|latido|órgano|pulso
 🫁	pulmones|exhalar|inhalar|órgano|respiración|respirar
@@ -300,8 +302,8 @@
 🧟	zombi|muerto viviente|no muerto
 🧛	vampiro|drácula|muerto viviente|no muerto
 👼	bebé ángel|ángel|bebé|cara|cuento
-🎅	Papá Noel|celebración|claus|Navidad|santa
-🤶	Mamá Noel|abuela|mamá|Navidad|noel
+🎅	Papá Noel|celebración|claus|cuento|fantasía|feliz|fiestas|Navidad|padre|santa
+🤶	Mamá Noel|celebración|claus|cuento|fantasía|feliz|fiestas|madre|Navidad|santa
 💂	guardia|guardia real británica
 🤴	príncipe|corona
 👸	princesa|cuento|fantasía|hadas
@@ -416,6 +418,7 @@
 🪴	planta de maceta|crecer|maceta|planta|tiesto
 🌵	cactus|planta
 🌴	palmera|árbol|árbol de palma
+🪾	árbol sin hojas|árbol|deshojado|estéril|invierno|madera|muerto|ramas|sequía|sin hojas|tronco
 🌳	árbol de hoja caduca|árbol|caducifolio|hoja caduca
 🌲	árbol de hoja perenne|árbol|hoja perenne|perenne
 🪵	madera|hoguera|leña|madero|palos|tronco
@@ -458,8 +461,8 @@
 🌏	globo terráqueo mostrando Asia y Australia|Asia|Australia|mundo|planeta|Tierra
 🌫️	niebla|nube
 🌠	estrella fugaz|estrella|lluvia
-🌌	Vía Láctea|espacio|galaxia
-☄️	meteorito|cometa|espacio
+🌌	Vía Láctea|espacio|galaxia|láctea|vía
+☄️	cometa espacial|cometa|espacio|meteorito
 🌑	luna nueva|luna|oscuridad
 🌒	luna creciente|creciente|cuarto|espacio|luna
 🌓	luna en cuarto creciente|creciente|cuarto|espacio|luna
@@ -627,6 +630,7 @@
 🍇	uvas|agracejo|fruta|racimo|uva
 🍆	berenjena|fruto|verdura
 🍠	patata asada|asada|papa asada|patata|restaurante
+🫜	túberculo comestible|chirivía|comida|ensalada|huerto|nabo|rábano|raíz|remolacha|vegetariano|verdura
 🥥	coco|palmera|piña colada
 🥔	patata|comida|papa|verdura
 🍄‍🟫	champiñón marrón|comida|hongo|naturaleza|seta|vegetal
@@ -799,16 +803,16 @@
 🎠	caballo de tiovivo|caballo|entretenimiento|tiovivo
 🎪	carpa de circo|carpa|circo|entretenimiento
 🗼	Torre de Tokio|Tokio|torre
-🗽	Estatua de la Libertad|estatua|libertad
+🗽	Estatua de la Libertad|estatua|libertad|nueva|ny|nyc|york
 🗿	estatua moái|estatua|moái|Pascua
-🗻	monte Fuji|montaña
+🗻	monte Fuji|Fuji|montaña|monte|naturaleza
 🏛️	edificio clásico|clásico|edificio
 💈	poste de barbero|barbería|barbero|peluquero|poste
 ⛲	fuente
 ⛩️	santuario sintoísta|japón|religión|santuario|sintoísmo
 🕍	sinagoga|judaísmo|religión
 🕌	mezquita|islam|religión
-🕋	Kaaba|islam|religión
+🕋	Kaaba|hach|islam|musulmán|religión|umrah
 🛕	templo hindú|hindú|templo
 ⛪	iglesia|cristianismo|cruz|edificio|religión
 💒	iglesia celebrando boda|boda|iglesia|romance
@@ -926,6 +930,7 @@
 📸	cámara con flash|cámara|flash
 🖼️	cuadro enmarcado|marco|museo
 🎨	paleta de pintor|arte|artista|paleta|pintura
+🫟	salpicadura|gotear|líquido|mancha|manchar|pintura|salpicar|tinta
 🖌️	pincel|pintar
 🖍️	lápiz de cera|cera|lápiz
 🪡	aguja de coser|aguja|bordado|coser|hilar|punto|tejer
@@ -937,6 +942,7 @@
 🎸	guitarra|instrumento|instrumento musical|música
 🪕	banjo|banyo|cuerda|instrumento|música
 🎻	violín|instrumento|instrumento musical|música
+🪉	arpa|amor|cupido|harpa|instrumento|música|orquesta
 🪘	tamboril|conga|ritmo|tambor
 🥁	tambor|baquetas|música
 🪇	maracas|agitar|brasil|instrumento|movimiento|música|percusión
@@ -1091,6 +1097,7 @@
 🛠️	martillo y llave inglesa|herramienta|llave inglesa|martillo
 ⚒️	martillo y pico|herramienta|martillo|pico
 ⛏️	pico|herramienta|mina
+🪏	pala|agujero|cavar|enterrar|excavar|hoyo|huerto|nieve|planta
 ⚙️	engranaje|herramienta
 ⛓️‍💥	cadena rota|cadena|esposas|libertad|romper|rotura
 🔗	eslabón
@@ -1235,19 +1242,19 @@
 ♦️	palo de diamantes|carta|diamantes|juego|palo
 ♣️	palo de tréboles|carta|juego|palo|tréboles
 ♠️	palo de picas|carta|juego|palo|picas
-♈	Aries|carnero|zodiaco
-♉	Tauro|buey|toro|zodiaco
-♊	Géminis|gemelos|zodiaco
-♋	Cáncer|cangrejo|zodiaco
-♌	Leo|león|zodiaco
-♍	Virgo|zodiaco
-♎	Libra|balanza|escala|justicia|zodiaco
-♏	Escorpio|escorpión|zodiaco
-♐	Sagitario|arquero|zodiaco
-♑	Capricornio|cabra|zodiaco
-♒	Acuario|agua|zodiaco
-♓	Piscis|pescado|pez|zodiaco
-⛎	Ofiuco|serpiente|zodiaco
+♈	Aries|carnero|horóscopo|zodiaco
+♉	Tauro|buey|horóscopo|toro|zodiaco
+♊	Géminis|gemelos|horóscopo|zodiaco
+♋	Cáncer|cangrejo|horóscopo|zodiaco
+♌	Leo|horóscopo|león|zodiaco
+♍	Virgo|horóscopo|zodiaco
+♎	Libra|balanza|escala|horóscopo|justicia|zodiaco
+♏	Escorpio|escorpión|horóscopo|zodiaco
+♐	Sagitario|arquero|horóscopo|zodiaco
+♑	Capricornio|cabra|horóscopo|zodiaco
+♒	Acuario|agua|horóscopo|zodiaco
+♓	Piscis|horóscopo|pescado|pez|zodiaco
+⛎	Ofiuco|horóscopo|portador|serpiente|zodiaco
 ♀️	signo femenino|mujer|signo|símbolo
 ♂️	signo masculino|hombre|signo|símbolo
 ⚧️	símbolo de transgénero|transgénero
@@ -1385,16 +1392,16 @@
 🔢	números|1234|dígitos
 #️⃣	Teclas: #|Teclas
 *️⃣	Teclas: *|Teclas
-0️⃣	Teclas: 0|Teclas
-1️⃣	Teclas: 1|Teclas
-2️⃣	Teclas: 2|Teclas
-3️⃣	Teclas: 3|Teclas
-4️⃣	Teclas: 4|Teclas
-5️⃣	Teclas: 5|Teclas
-6️⃣	Teclas: 6|Teclas
-7️⃣	Teclas: 7|Teclas
-8️⃣	Teclas: 8|Teclas
-9️⃣	Teclas: 9|Teclas
+0️⃣	tecla: 0|0|cero|tecla
+1️⃣	tecla: 1|1|tecla|uno
+2️⃣	tecla: 2|2|dos|tecla
+3️⃣	tecla: 3|3|tecla|tres
+4️⃣	tecla: 4|4|cuatro|tecla
+5️⃣	tecla: 5|5|cinco|tecla
+6️⃣	tecla: 6|6|seis|tecla
+7️⃣	tecla: 7|7|siete|tecla
+8️⃣	tecla: 8|8|ocho|tecla
+9️⃣	tecla: 9|9|nueve|tecla
 🔟	Teclas: 10|Teclas
 💠	rombo con pétalo|flor|geometría|rombo
 🔷	rombo azul grande|azul|geometría|rombo
@@ -1424,15 +1431,15 @@
 🪯	khanda|religión|sij|sijismo|sikh
 ✝️	cruz latina|cristianismo|cruz|religión
 ☦️	cruz ortodoxa|cruz|religión
-✡️	estrella de David|david|estrella|judaísmo|religión
+✡️	estrella de David|David|estrella|judaísmo|judío|religión
 🔯	estrella de seis puntas|adivinación|buena fortuna|estrella|seis puntas
 🕎	menorá|candelabro|religión
 ♾️	infinito|ilimitado|siempre|universal
 🆔	símbolo de identificación|ID|identidad|símbolo identidad
-🧑‍🧑‍🧒	familia: adulto, adulto, niño|adulto|familia: adulto|niño
-🧑‍🧑‍🧒‍🧒	familia: adulto, adulto, niño, niño|adulto|familia: adulto|niño
-🧑‍🧒	familia: adulto, niño|familia: adulto|niño
-🧑‍🧒‍🧒	familia: adulto, niño, niño|familia: adulto|niño
+🧑‍🧑‍🧒	familia: adulto, adulto, niño|adulto|familia|niño
+🧑‍🧑‍🧒‍🧒	familia: adulto, adulto, niño, niño|adulto|familia|niño
+🧑‍🧒	familia: adulto, niño|adulto|familia|niño
+🧑‍🧒‍🧒	familia: adulto, niño, niño|adulto|familia|niño
 ⚕️	símbolo de medicina|asclepio|esculapio|medicina|serpiente
 🎼	pentagrama|música|partitura
 🎵	nota musical|música|nota
@@ -1517,6 +1524,7 @@
 🇨🇳	Bandera: China|Bandera
 🇨🇴	Bandera: Colombia|Bandera
 🇨🇵	Bandera: Isla Clipperton|Bandera
+🇨🇶	Bandera: Sark|Bandera
 🇨🇷	Bandera: Costa Rica|Bandera
 🇨🇺	Bandera: Cuba|Bandera
 🇨🇻	Bandera: Cabo Verde|Bandera

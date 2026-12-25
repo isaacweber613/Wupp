@@ -907,7 +907,7 @@ fun ChatEmojiPickerDock(
                             // Your named packs, each shown by its first sticker
                             val named = packs.withIndex().filter { it.value.first.isNotEmpty() }
                             if (named.isNotEmpty()) {
-                                LazyRow(modifier = Modifier.weight(named.size.coerceAtMost(3).toFloat()).fillMaxHeight()) {
+                                LazyRow(Modifier.weight(named.size.coerceAtMost(3).toFloat()).fillMaxHeight(), horizontalArrangement = Arrangement.Center) {
                                     items(named, key = { it.value.first }) { (at, entry) ->
                                         val (pack, stickers) = entry
                                         Box(
@@ -992,8 +992,11 @@ fun ChatEmojiPickerDock(
             packs = allPacks.filter { item !is CustomStickerItem || it != item.pack },
             colors = colors,
             onPick = { pack ->
-                if (item is CustomStickerItem) onMoveToPack(item, pack)
-                else (item as? MessageEntity)?.localMediaPath?.let { onAddToPack(it, pack) }
+                when (item) {
+                    is CustomStickerItem -> onMoveToPack(item, pack)
+                    is BuiltinSticker -> onAddToPack(item.file.absolutePath, pack)
+                    is MessageEntity -> item.localMediaPath?.let { onAddToPack(it, pack) }
+                }
                 packTarget = null
             },
             onDismiss = { packTarget = null }
@@ -1147,6 +1150,10 @@ fun ChatEmojiPickerDock(
                             )
                         }
                     } else if (item is BuiltinSticker) {
+                        PackMenuRow(stringResource(R.string.sticker_pack_add), colors) {
+                            packTarget = item
+                            contextStickerItem = null
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

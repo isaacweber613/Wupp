@@ -1,7 +1,7 @@
 # Makes app/src/main/assets/emoji_words from Unicode CLDR.
 # Run it in a folder with these unpacked, then pass the output folder:
-#   a/    npm package cldr-annotations-modern
-#   d/    npm package cldr-annotations-derived-modern
+#   a/package/  cldr-json/cldr-annotations-full of github.com/unicode-org/cldr-json (49.1.0 used)
+#   d/package/  cldr-json/cldr-annotations-derived-full of the same
 #   aar/  androidx.emoji2:emoji2-emojipicker
 import json,os,sys
 RAW='aar/res/raw/emoji_category_%s.csv'

@@ -132,7 +132,10 @@ class ChatWidget : AppWidgetProvider() {
                 val height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 200
                 val views = RemoteViews(app.packageName, R.layout.widget_chats)
                 views.setOnClickPendingIntent(android.R.id.background, open(app, null, content.account))
-                val rows = content.rows.take(((height - 52) / 60).coerceIn(1, MAX_ROWS))
+                val room = ((height - 52) / 60).coerceIn(1, MAX_ROWS)
+                val rows = content.rows.take(room)
+                // The rows share the whole height, so no strip stays empty below them.
+                views.setFloat(R.id.widget_rows, "setWeightSum", room.toFloat())
                 views.setViewVisibility(R.id.widget_message, if (rows.isEmpty()) View.VISIBLE else View.GONE)
                 views.setViewVisibility(R.id.widget_rows, if (rows.isEmpty()) View.GONE else View.VISIBLE)
                 views.setTextViewText(R.id.widget_message, appString(if (content.appLocked) R.string.chat_widget_locked else R.string.chat_widget_empty))
