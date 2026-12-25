@@ -419,7 +419,7 @@ object EagerMediaVault {
         displayName: String,
         mimeType: String
     ): Pair<String, String> {
-        val cleanName = displayName.trim().ifBlank { "Wupp_file.bin" }
+        val cleanName = displayName.trim().ifBlank { "Tealo_file.bin" }
         val rawMime = mimeType.trim()
         val ext = cleanName.substringAfterLast('.', "").lowercase()
         val inferredMime = DOWNLOAD_MIME_BY_EXT[ext]
@@ -460,7 +460,7 @@ object EagerMediaVault {
                     } else {
                         MediaStore.Images.Media.EXTERNAL_CONTENT_URI
                     }
-                    relDir = "${Environment.DIRECTORY_PICTURES}/Wupp"
+                    relDir = "${Environment.DIRECTORY_PICTURES}/Tealo"
                 }
                 isVideo -> {
                     collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -468,7 +468,7 @@ object EagerMediaVault {
                     } else {
                         MediaStore.Video.Media.EXTERNAL_CONTENT_URI
                     }
-                    relDir = "${Environment.DIRECTORY_MOVIES}/Wupp"
+                    relDir = "${Environment.DIRECTORY_MOVIES}/Tealo"
                 }
                 else -> {
                     collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -476,7 +476,7 @@ object EagerMediaVault {
                     } else {
                         MediaStore.Files.getContentUri("external")
                     }
-                    relDir = "${Environment.DIRECTORY_DOWNLOADS}/Wupp"
+                    relDir = "${Environment.DIRECTORY_DOWNLOADS}/Tealo"
                 }
             }
 

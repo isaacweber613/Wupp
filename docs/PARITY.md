@@ -1,7 +1,8 @@
 # Parity list: this fork, the stock app and classic YoWhatsApp
 
 First written 2026-12-25. References: the stock Android app 2.26.49.97 (colors read from its
-resources) and YoWhatsApp 7.96 to 9.62 (inspected, never run). No code, artwork or files from
+resources) and YoWhatsApp 7.96 to 9.62 (9.62 was also run
+offline in a throwaway emulator, never with an account). No code, artwork or files from
 either app are in this repo.
 
 **Status:** `done` = built and checked on screen with made-up chats. `built` = in the code, not yet
@@ -24,9 +25,14 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Chat rows | Round photo, name, preview, time and badge | Same sizes and weights | built |
 | Bottom bar | Chats, Updates, Communities, Calls | Same four; You tab hidden, Settings in the menu | built |
 | Selecting chats | Action bar on the first long-press | One chat opens a floating menu, two or more the bar | missing |
-| Chat header | Back arrow, photo, name, video, call, menu | Same | built |
-| Bubbles | Tail on top corner, own green, grey or white | Same | built |
-| Message bar | Emoji, text, attach, camera, green mic circle | Same order and sizes | built |
+| Chat header | Back arrow, photo, name, video, call, menu | Same. Last seen only shows while you are not hiding your own | done |
+| Bubbles | Tail on top corner, own green, grey or white | Same sizes, gaps and tail | done |
+| Replies | Box to the bubble edge, colored bar and name | Same | done |
+| Voice messages | Photo with mic, play, bars, blue or green dot | Same | done |
+| Recording | Panel with timer, bars, pause; hold and slide | Same | built |
+| Vibration | Short buzz on swipe to reply, recording, reactions | Same lengths and strengths | built |
+| Chat background | Line drawings | 40 own drawings | done |
+| Message bar | Emoji, text, attach, camera, green mic circle | Same order and sizes | done |
 | Attach sheet | Grid of round icons | Upstream's tile tray | missing |
 | Updates | Status cards, then channels | Same order; details to compare | built |
 | Calls | Actions on top, then recent calls | New call, filters, then the list | built |

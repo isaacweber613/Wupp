@@ -1648,7 +1648,7 @@ fun HomeScreen(
                         label = "home_tab_title"
                     ) { titleTab ->
                         val titleText = when (titleTab) {
-                            0 -> if (homeAppearance.layoutPreset == HomeLayoutPreset.CLASSIC) "Wupp" else stringResource(R.string.nav_chats)
+                            0 -> if (homeAppearance.layoutPreset == HomeLayoutPreset.CLASSIC) "Tealo" else stringResource(R.string.nav_chats)
                             4 -> stringResource(R.string.nav_groups)
                             1 -> stringResource(R.string.nav_updates)
                             6 -> stringResource(R.string.nav_channels)
@@ -8958,7 +8958,7 @@ private fun ToolsVaultTab(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Wupp · v${BuildConfig.VERSION_NAME}",
+                        text = "Tealo · v${BuildConfig.VERSION_NAME}",
                         color = colors.textSecondary.copy(alpha = 0.6f),
                         fontSize = WuppTextSize.BodySmall,
                         fontWeight = FontWeight.Medium
@@ -9850,7 +9850,7 @@ private fun LinkCompanionDialog(
             ) {
                 Image(
                     painter = painterResource(R.drawable.wupp_logo),
-                    contentDescription = "Wupp",
+                    contentDescription = "Tealo",
                     modifier = Modifier.size(28.dp)
                 )
                 Text(stringResource(R.string.ui_home_link_companion_device), color = colors.textPrimary, fontWeight = FontWeight.Bold)

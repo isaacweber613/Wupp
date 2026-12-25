@@ -36,7 +36,7 @@ jobs:
       upload: true
 
   release:
-    name: Build & Publish Wupp Release
+    name: Build & Publish Tealo Release
     needs: rust-so
     runs-on: ubuntu-latest
     steps:
@@ -195,7 +195,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: "Wupp ${{ steps.meta.outputs.tag }}"
+          name: "Tealo ${{ steps.meta.outputs.tag }}"
           body_path: release_notes.md
           prerelease: ${{ steps.meta.outputs.is_prerelease == 'true' }}
           files: |
@@ -207,7 +207,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: "Wupp ${{ steps.meta.outputs.tag }}"
+          name: "Tealo ${{ steps.meta.outputs.tag }}"
           generate_release_notes: true
           prerelease: ${{ steps.meta.outputs.is_prerelease == 'true' }}
           files: |

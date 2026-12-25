@@ -91,6 +91,8 @@ fun Modifier.expressivePressScale(
     interactionSource: MutableInteractionSource,
     pressedScale: Float = 0.985f
 ): Modifier {
+    // The Standard look answers a touch with a ripple only, nothing shrinks.
+    if (com.wa.beastclient.ui.theme.LocalStandardLook.current) return this
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,

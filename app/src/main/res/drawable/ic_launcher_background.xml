@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Full-bleed launcher background. Matches the logo's top-to-bottom gradient
-     across the visible 72dp area, so any launcher mask shape fills cleanly. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -12,12 +10,11 @@
             <gradient
                 android:type="linear"
                 android:startX="54"
-                android:startY="18"
+                android:startY="0"
                 android:endX="54"
-                android:endY="90"
-                android:tileMode="clamp"
-                android:startColor="#0C7E6D"
-                android:endColor="#19BD90" />
+                android:endY="108"
+                android:startColor="#0A5E6B"
+                android:endColor="#16A39A" />
         </aapt:attr>
     </path>
 </vector>

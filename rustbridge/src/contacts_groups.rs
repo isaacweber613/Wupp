@@ -389,6 +389,10 @@ pub async fn fetch_and_cache_avatar_if_needed(
     Ok(local_path)
 }
 
+/// How long a batch of missing photos waits for the one before it. A batch of 35 takes about 20
+/// seconds at our pace, and batches that gave up sooner were never asked for again.
+const EXPLICIT_SYNC_WAIT_MS: u64 = 120_000;
+
 pub async fn sync_contacts_and_avatars(runtime: Arc<BridgeRuntime>, filter_csv: &str) {
     if runtime.is_rate_limited() || !runtime.is_authenticated_now() {
         return;
@@ -415,7 +419,7 @@ pub async fn sync_contacts_and_avatars(runtime: Arc<BridgeRuntime>, filter_csv: 
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
         .is_err()
     {
-        if !is_explicit || waited_ms >= 12_000 || !runtime.is_session_authenticated(session_gen) {
+        if !is_explicit || waited_ms >= EXPLICIT_SYNC_WAIT_MS || !runtime.is_session_authenticated(session_gen) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(500)).await;

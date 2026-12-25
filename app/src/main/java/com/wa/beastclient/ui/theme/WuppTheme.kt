@@ -288,11 +288,11 @@ val WaStandardDarkColors = WaColors(
     pillInactiveBg = Color(0xFF20272B),
     antiDeleteRed = Color(0xFFFB5061),
     warningAmber = Color(0xFFFFD279),
-    quotedBg = Color(0x33000000),
+    quotedBg = Color(0x21000000),
     divider = Color(0xFF22292D),
     mediaScrim = Color(0x80000000),
     doodleColor = Color(0xFFEAEDEE),
-    doodleTintAlpha = 0.05f
+    doodleTintAlpha = 0.107f
 )
 
 val WaLightColors = WaColors(
