@@ -2585,4 +2585,18 @@
         <item quantity="one">%1$d more</item>
         <item quantity="other">%1$d more</item>
     </plurals>
+    <string name="storage_by_chat_type">By chat and type</string>
+    <string name="storage_kind_photos">Photos</string>
+    <string name="storage_kind_videos">Videos</string>
+    <string name="storage_kind_voice">Voice notes and audio</string>
+    <string name="storage_kind_documents">Documents</string>
+    <string name="storage_kind_stickers">Stickers</string>
+    <string name="storage_kind_all">Everything</string>
+    <string name="storage_clear_note">The messages stay, and you can download the files again while WhatsApp still has them.</string>
+    <string name="storage_clear_keep_messages">Clear media, keep message</string>
+    <string name="look_save">Save this look</string>
+    <string name="look_save_sub">Theme, colors, bubbles and wallpaper</string>
+    <string name="look_delete">Delete %1$s</string>
+    <string name="mods_glass_blur">Glass blur</string>
+    <string name="storage_tap_to_clear">Tap a type to clear it</string>
 </resources>

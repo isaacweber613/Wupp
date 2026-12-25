@@ -6776,12 +6776,21 @@ fun ChatScreen(
             title = { Text(dialogTitle, fontWeight = FontWeight.SemiBold) },
             text = { Text(dialogBody, fontSize = WuppTextSize.Body) },
             confirmButton = {
-                if (mode == MessageDeleteDialogMode.DELETE_OUTGOING_OPTIONS) {
+                val mediaOnly = hasClearableMedia(target)
+                if (mode == MessageDeleteDialogMode.DELETE_OUTGOING_OPTIONS || mediaOnly) {
                     Column(
                         horizontalAlignment = Alignment.End,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        TextButton(
+                        if (mediaOnly) {
+                            TextButton(onClick = {
+                                viewModel.clearMediaOf(listOf(target))
+                                deleteConfirmTarget = null
+                            }) {
+                                Text(stringResource(R.string.storage_clear_keep_messages), color = colors.accentGreen, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        if (mode == MessageDeleteDialogMode.DELETE_OUTGOING_OPTIONS) TextButton(
                             onClick = {
                                 viewModel.revokeMessageForEveryone(chatJid, target.id)
                                 deleteConfirmTarget = null
@@ -6828,7 +6837,7 @@ fun ChatScreen(
                     }
                 }
             },
-            dismissButton = if (mode == MessageDeleteDialogMode.DELETE_OUTGOING_OPTIONS) {
+            dismissButton = if (mode == MessageDeleteDialogMode.DELETE_OUTGOING_OPTIONS || hasClearableMedia(target)) {
                 null
             } else {
                 {
@@ -6896,6 +6905,14 @@ fun ChatScreen(
             text = { Text(stringResource(R.string.ui_chat_choose_how_to_delete_the), fontSize = WuppTextSize.Body) },
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End, modifier = Modifier.fillMaxWidth()) {
+                    if (deleteConfirmTargets.any(::hasClearableMedia)) {
+                            TextButton(onClick = {
+                                viewModel.clearMediaOf(deleteConfirmTargets)
+                                deleteConfirmTargets = emptyList()
+                            }) {
+                                Text(stringResource(R.string.storage_clear_keep_messages), color = colors.accentGreen, fontWeight = FontWeight.SemiBold)
+                            }
+                    }
                     if (hasOutgoing) {
                         TextButton(onClick = {
                             val outgoing = deleteConfirmTargets.filter { it.isFromMe && !it.isDeletedBySender }
@@ -6922,6 +6939,10 @@ fun ChatScreen(
         )
     }
 }
+
+/** Its file can go while the message stays, because WhatsApp can send it again. */
+private fun hasClearableMedia(m: MessageEntity): Boolean =
+    !m.localMediaPath.isNullOrBlank() && !m.isViewOnce && !m.isDeletedBySender
 
 internal fun findLoadedQuotedItemIndex(
     items: List<MessageEntity?>,

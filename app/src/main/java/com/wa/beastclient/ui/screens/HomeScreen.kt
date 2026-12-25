@@ -5021,7 +5021,7 @@ internal fun ChatListRow(
                 horizontal = if (framed || homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 8.dp else 0.dp,
                 vertical = if (homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 3.dp else 1.dp
             )
-            .clip(RoundedCornerShape(rowRadius))
+            .clip(RoundedCornerShape(rowRadius.coerceAtLeast(0.dp)))
             .height(rowHeight)
             .background(rowBg)
             .then(
@@ -5029,7 +5029,7 @@ internal fun ChatListRow(
                     Modifier.border(
                         1.dp,
                         homeAccent.copy(alpha = 0.35f),
-                        RoundedCornerShape(rowRadius)
+                        RoundedCornerShape(rowRadius.coerceAtLeast(0.dp))
                     )
                 } else {
                     Modifier
@@ -7171,6 +7171,7 @@ private fun ToolsVaultTab(
     var showAccountPrivacyDialog by remember { mutableStateOf(false) }
     var showBlockedContactsDialog by remember { mutableStateOf(false) }
     var showStorageUsageDialog by remember { mutableStateOf(false) }
+    var showMediaByChat by remember { mutableStateOf(false) }
     var showFontSizeDialog by remember { mutableStateOf(false) }
     var editingAutoDlNetwork by remember { mutableStateOf<AutoDownloadNetwork?>(null) }
     var showWallpaperDialog by remember { mutableStateOf(false) }
@@ -7940,7 +7941,23 @@ private fun ToolsVaultTab(
             onClearTempCache = { viewModel.clearTempCache() },
             onDismiss = { showStorageUsageDialog = false },
             onLoadDownloadedMediaBytes = { viewModel.downloadedMediaBytes() },
-            onDeleteDownloadedMedia = { viewModel.deleteDownloadedMedia() }
+            onDeleteDownloadedMedia = { viewModel.deleteDownloadedMedia() },
+            onByChatAndType = {
+                showStorageUsageDialog = false
+                showMediaByChat = true
+            }
+        )
+    }
+
+    if (showMediaByChat) {
+        val lockCfg by AppLockManager.config.collectAsStateWithLifecycle()
+        val lockedShown by AppLockManager.lockedChatsRevealed.collectAsStateWithLifecycle()
+        com.wa.beastclient.ui.components.ManageStorageDialog(
+            chats = allChats.filterNot { AppLockManager.shouldSuppressAlertsForChat(it.isLocked, lockCfg, lockedShown) },
+            hidesAvatar = { stealth.hidesDpsIn(it) },
+            onLoad = { viewModel.mediaUsage() },
+            onClear = { jid, kind -> viewModel.deleteDownloadedMedia(jid, kind) },
+            onDismiss = { showMediaByChat = false }
         )
     }
 

@@ -868,7 +868,8 @@ fun StorageUsageDialog(
     onClearTempCache: suspend () -> Long,
     onDismiss: () -> Unit,
     onLoadDownloadedMediaBytes: (suspend () -> Long)? = null,
-    onDeleteDownloadedMedia: (suspend () -> Long)? = null
+    onDeleteDownloadedMedia: (suspend () -> Long)? = null,
+    onByChatAndType: (() -> Unit)? = null
 ) {
     val colors = LocalWaColors.current
     val context = LocalContext.current
@@ -977,6 +978,11 @@ fun StorageUsageDialog(
                                 color = colors.antiDeleteRed,
                                 fontWeight = FontWeight.SemiBold
                             )
+                        }
+                    }
+                    if (onByChatAndType != null) {
+                        OutlinedButton(onClick = onByChatAndType, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.storage_by_chat_type), color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     HorizontalDivider(color = colors.divider.copy(alpha = 0.5f))

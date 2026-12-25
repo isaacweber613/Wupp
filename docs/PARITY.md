@@ -90,6 +90,10 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Waiting scheduled message above the message box | built |
 | Reconnect before signing out after a rejected login | built, two spaced tries |
 | Report page when the app can't open | built |
+| Media space by chat and by type, clear only that | built |
+| Clear the media of selected messages, keep the messages | built |
+| Save the current look as a named theme | built |
+| Glass blur strength | built |
 | Message box styles | missing |
 | Always online, mass sending above WhatsApp's limits | left out on purpose: raises the ban risk |
 

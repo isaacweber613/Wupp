@@ -11,7 +11,9 @@ internal data class DownloadedMediaCleanupPlan(
 )
 
 /**
- * Picks the downloaded chat media to remove, for one chat ([chatJid]) or every chat (null).
+ * Picks the downloaded chat media to remove, for one chat ([chatJid]) or every chat (null),
+ * and only of one [kind] or from the messages in [only] when those are given. Messages in [only]
+ * always lose their file; the file itself stays while another message uses it.
  *
  * The messages stay, so a file can be downloaded again while WhatsApp still keeps it.
  * Left alone: view-once media (it can't be downloaded twice), media from messages the sender
@@ -19,12 +21,19 @@ internal data class DownloadedMediaCleanupPlan(
  * statuses (their saved copies live in Media Vault). A file that another, untouched message also points to is
  * kept, together with every message that uses it, so nothing outside the choice changes.
  */
-internal fun planDownloadedMediaCleanup(refs: List<MessageMediaRef>, chatJid: String?): DownloadedMediaCleanupPlan {
+internal fun planDownloadedMediaCleanup(
+    refs: List<MessageMediaRef>,
+    chatJid: String?,
+    kind: MediaKind? = null,
+    only: Set<String>? = null
+): DownloadedMediaCleanupPlan {
     val candidates = refs.filter { ref ->
         !ref.isViewOnce &&
             !ref.isDeletedBySender &&
             ref.chatJid != STATUS_BROADCAST_JID &&
-            (chatJid == null || ref.chatJid == chatJid)
+            (chatJid == null || ref.chatJid == chatJid) &&
+            (kind == null || MediaKind.of(ref.msgType) == kind) &&
+            (only == null || ref.id in only)
     }
     val candidateIds = candidates.mapTo(HashSet()) { it.id }
     val pathsStillUsed = refs.asSequence()
@@ -32,7 +41,7 @@ internal fun planDownloadedMediaCleanup(refs: List<MessageMediaRef>, chatJid: St
         .mapTo(HashSet()) { it.localMediaPath }
     val removable = candidates.filter { it.localMediaPath !in pathsStillUsed }
     return DownloadedMediaCleanupPlan(
-        messageIds = removable.map { it.id },
+        messageIds = (if (only != null) candidates else removable).map { it.id },
         files = removable.mapTo(LinkedHashSet()) { it.localMediaPath }
     )
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0] - 2026-12-25
+
+### ✨ New
+- See how much space media takes by chat and by type, and clear only what you pick.
+- Clear the media of selected messages and keep the messages.
+- Save how Tealo looks now under a name, and bring it back with one tap.
+- Glass blur slider.
+
+### 🐛 Fixes
+- Switching from the Teal theme back to Standard could close the app.
+
 ## [0.5.0] - 2026-12-25
 
 ### ✨ New

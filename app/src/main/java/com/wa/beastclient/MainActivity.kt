@@ -494,6 +494,7 @@ open class MainActivity : FragmentActivity() {
                 },
                 classicUi = stealth.classicFlatLook,
                 smoothMode = com.wa.beastclient.core.perf.DevicePerformance.smoothModeActive(this, stealth.smoothMode),
+                glassBlur = stealth.glassBlurPercent / 100f,
                 iconPack = stealth.iconPack,
                 tickStyle = stealth.tickStyle,
                 bubbleStyle = stealth.bubbleStyle,
