@@ -323,7 +323,9 @@ data class GlobalStealthConfig(
     /** How much the Home wallpaper is darkened, 0..0.8. */
     val homeWallpaperDim: Float = 0.35f,
     /** Home wallpaper blur in dp, 0..24 (Android 12+). */
-    val homeWallpaperBlur: Float = 0f
+    val homeWallpaperBlur: Float = 0f,
+    /** How strongly glass bars and menus blur what is under them, in percent of the normal look. */
+    val glassBlurPercent: Int = 100
 ) {
     fun hidesNamesIn(chatJid: String): Boolean = hideChatContactNames || chatJid in perChatHideNames
     fun hidesDpsIn(chatJid: String): Boolean = hideChatProfilePictures || chatJid in perChatHideDps
@@ -403,6 +405,8 @@ data class PrimaryHeartbeatStatus(
  * Error 463 unsaved-number outbound guard, and Meta's 14-day primary phone companion heartbeat reminder.
  */
 object StealthMatrixManager {
+    val GLASS_BLUR_RANGE = 20..200
+
     const val MEDIA_NONE = 0
     const val MEDIA_PHOTO = 1
     const val MEDIA_AUDIO = 2
@@ -553,6 +557,7 @@ object StealthMatrixManager {
     private const val KEY_HOME_WALLPAPER_URI = "home_wallpaper_uri"
     private const val KEY_HOME_WALLPAPER_DIM = "home_wallpaper_dim"
     private const val KEY_HOME_WALLPAPER_BLUR = "home_wallpaper_blur"
+    private const val KEY_GLASS_BLUR = "glass_blur_percent"
     private const val KEY_READ_POPUP_SCOPE = "read_popup_scope"
     private const val KEY_READ_POPUP_POSITION = "read_popup_position"
     private const val KEY_LOCAL_CONTACT_FALLBACK = "local_contact_fallback_enabled"
@@ -760,7 +765,8 @@ object StealthMatrixManager {
             historyExcludedChats = prefs.getStringSet(KEY_HISTORY_EXCLUDED_CHATS, emptySet())?.toSet() ?: emptySet(),
             homeWallpaperUri = prefs.getString(KEY_HOME_WALLPAPER_URI, "").orEmpty(),
             homeWallpaperDim = prefs.getFloat(KEY_HOME_WALLPAPER_DIM, 0.35f).coerceIn(0f, 0.8f),
-            homeWallpaperBlur = prefs.getFloat(KEY_HOME_WALLPAPER_BLUR, 0f).coerceIn(0f, 24f)
+            homeWallpaperBlur = prefs.getFloat(KEY_HOME_WALLPAPER_BLUR, 0f).coerceIn(0f, 24f),
+            glassBlurPercent = prefs.getInt(KEY_GLASS_BLUR, 100).coerceIn(GLASS_BLUR_RANGE)
         )
 
     fun updateConfig(transform: (GlobalStealthConfig) -> GlobalStealthConfig) {
@@ -887,6 +893,7 @@ object StealthMatrixManager {
                 .putString(KEY_HOME_WALLPAPER_URI, updated.homeWallpaperUri)
                 .putFloat(KEY_HOME_WALLPAPER_DIM, updated.homeWallpaperDim.coerceIn(0f, 0.8f))
                 .putFloat(KEY_HOME_WALLPAPER_BLUR, updated.homeWallpaperBlur.coerceIn(0f, 24f))
+                .putInt(KEY_GLASS_BLUR, updated.glassBlurPercent.coerceIn(GLASS_BLUR_RANGE))
 
     /**
      * Keys left out of settings export/import. They point at files or chats on this phone,
@@ -917,12 +924,32 @@ object StealthMatrixManager {
         KEY_HOME_WALLPAPER_URI
     )
 
+    /** The settings that decide how the app looks, and nothing about privacy, calls or notifications. */
+    private val LOOK_KEYS: Set<String> = setOf(
+        KEY_THEME_MODE, KEY_ACCENT_COLOR, KEY_USE_SYSTEM_FONT, KEY_FONT_STYLE, KEY_CUSTOM_FONT_PATH,
+        KEY_CHAT_FONT_SCALE, KEY_STICKER_SIZE_DP, KEY_EMOJI_STYLE, KEY_CLASSIC_LOOK, KEY_GLASS_BLUR,
+        KEY_PURE_BLACK_OLED, KEY_DYNAMIC_MATERIAL_YOU, KEY_COMPACT_CHAT_ROWS, KEY_STATUS_VERTICAL,
+        KEY_HIDE_HOME_CAMERA, KEY_SHOW_HOME_META_AI, KEY_SEPARATE_GROUPS_CHATS,
+        KEY_COMPOSER_SWAP_CAMERA_ATTACH, KEY_COMPOSER_ATTACH_INSIDE,
+        KEY_BUBBLE_CORNER_RADIUS_DP, KEY_BUBBLE_TAILS, KEY_BUBBLE_TAIL_ON_TOP, KEY_BUBBLE_STYLE,
+        KEY_TICK_STYLE, KEY_ICON_PACK, KEY_CUSTOM_OUTGOING_BUBBLE_ARGB, KEY_CUSTOM_INCOMING_BUBBLE_ARGB,
+        KEY_CHAT_WALLPAPER_URI, KEY_CHAT_WALLPAPER_DIM, KEY_CHAT_WALLPAPER_DOODLE,
+        KEY_CHAT_WALLPAPER_SCALE, KEY_CHAT_WALLPAPER_OFFSET_X, KEY_CHAT_WALLPAPER_OFFSET_Y,
+        KEY_HOME_WALLPAPER_URI, KEY_HOME_WALLPAPER_DIM, KEY_HOME_WALLPAPER_BLUR
+    )
+
+    fun exportLook(): Map<String, Any> = exportSettings { it in LOOK_KEYS }
+
+    fun applyLook(values: Map<String, Any?>): Int = importSettings(values) { it in LOOK_KEYS }
+
     /** Current settings as typed key/value pairs that are safe to export. */
-    fun exportPortableSettings(): Map<String, Any> {
+    fun exportPortableSettings(): Map<String, Any> = exportSettings { it !in NON_PORTABLE_KEYS }
+
+    private fun exportSettings(allowed: (String) -> Boolean): Map<String, Any> {
         val all = MapBackedPreferences()
         writeConfig(all.edit(), _config.value).apply()
         return all.snapshot()
-            .filterKeys { it !in NON_PORTABLE_KEYS }
+            .filterKeys(allowed)
             .filterValues { it is Boolean || it is Int || it is Long || it is Float || it is String }
             .mapValues { it.value!! }
             .toSortedMap()
@@ -935,7 +962,9 @@ object StealthMatrixManager {
      *
      * @return how many settings were applied.
      */
-    fun importPortableSettings(values: Map<String, Any?>): Int {
+    fun importPortableSettings(values: Map<String, Any?>): Int = importSettings(values) { it !in NON_PORTABLE_KEYS }
+
+    private fun importSettings(values: Map<String, Any?>, allowed: (String) -> Boolean): Int {
         val current = _config.value
         val merged = MapBackedPreferences()
         writeConfig(merged.edit(), current).apply()
@@ -943,7 +972,7 @@ object StealthMatrixManager {
         val editor = merged.edit()
         var applied = 0
         values.forEach { (key, raw) ->
-            if (key in NON_PORTABLE_KEYS) return@forEach
+            if (!allowed(key)) return@forEach
             val existing = base[key] ?: return@forEach
             val coerced: Any = coercePortableValue(existing, raw) ?: return@forEach
             when (coerced) {
@@ -1276,6 +1305,7 @@ object StealthMatrixManager {
                 paths.add(entry.uri.removePrefix("file:"))
             }
         }
+        paths.addAll(com.wa.beastclient.domain.appearance.SavedLooks.filesInUse())
         return paths
     }
 

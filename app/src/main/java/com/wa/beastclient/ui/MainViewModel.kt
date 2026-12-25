@@ -518,6 +518,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         UnreadMentionManager.init(appContext)
         HomeAppearanceManager.init(appContext)
         com.wa.beastclient.domain.appearance.ModsOptions.init(appContext)
+        com.wa.beastclient.domain.appearance.SavedLooks.init(appContext)
         StealthMatrixManager.init(appContext)
         if (HomeAppearanceManager.adoptStockHome()) {
             // The stock Chats screen has no camera button.
@@ -1345,7 +1346,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.getOrDefault(false)
             if (ok) {
                 fontsDir.listFiles()?.forEach { old ->
-                    if (old.absolutePath != dest.absolutePath) old.delete()
+                    if (old.absolutePath != dest.absolutePath &&
+                        old.absolutePath !in com.wa.beastclient.domain.appearance.SavedLooks.filesInUse()
+                    ) old.delete()
                 }
                 StealthMatrixManager.updateConfig {
                     it.copy(
@@ -3821,8 +3824,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * all of them, keeping the messages so they can be downloaded again (#464). Phone-only:
      * nothing is sent to WhatsApp. Returns the bytes freed.
      */
-    suspend fun deleteDownloadedMedia(chatJid: String? = null): Long = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        val plan = com.wa.beastclient.domain.storage.planDownloadedMediaCleanup(dao.getMessageMediaRefs(), chatJid)
+    suspend fun deleteDownloadedMedia(
+        chatJid: String? = null,
+        kind: com.wa.beastclient.domain.storage.MediaKind? = null,
+        only: Set<String>? = null
+    ): Long = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val plan = com.wa.beastclient.domain.storage.planDownloadedMediaCleanup(dao.getMessageMediaRefs(), chatJid, kind, only)
         var freed = 0L
         plan.files.forEach { path ->
             val file = ownedMediaFile(path) ?: return@forEach
@@ -3831,6 +3838,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         plan.messageIds.chunked(500).forEach { dao.clearLocalMediaPaths(it) }
         freed
+    }
+
+    /** Clears the files of these messages and keeps the messages. */
+    fun clearMediaOf(messages: List<MessageEntity>) {
+        viewModelScope.launch {
+            val freed = deleteDownloadedMedia(only = messages.mapTo(HashSet()) { it.id })
+            if (freed > 0L) {
+                showToast(appString(R.string.storage_downloaded_media_deleted, com.wa.beastclient.ui.components.formatBytesCompact(freed)))
+            }
+        }
+    }
+
+    suspend fun mediaUsage() = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        com.wa.beastclient.domain.storage.mediaUsage(dao.getMessageMediaRefs()) { path ->
+            ownedMediaFile(path)?.takeIf { it.isFile }?.length() ?: 0L
+        }
     }
 
     /** [path] as a file, only when it sits inside Wupp's own storage; never touch anything else. */

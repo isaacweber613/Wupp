@@ -634,6 +634,9 @@ val LocalWuppChatTextDirection = staticCompositionLocalOf { com.wa.beastclient.d
 /** True while a Standard theme is on: screens then use the stock app's layout as well as its colors. */
 val LocalStandardLook = staticCompositionLocalOf { false }
 val LocalWuppClassicUi = staticCompositionLocalOf { false }
+
+/** Multiplies the blur of every glass surface; 1 is the normal look. */
+val LocalGlassBlur = staticCompositionLocalOf { 1f }
 /** Smooth mode: no live glass blur, so scrolling keeps full frame rate on weaker phones. */
 val LocalWuppSmoothMode = staticCompositionLocalOf { false }
 val LocalWuppBubbleRadiusDp = staticCompositionLocalOf { 15 }
@@ -658,6 +661,7 @@ fun WuppTheme(
     emojiFontPath: String? = null,
     classicUi: Boolean = false,
     smoothMode: Boolean = false,
+    glassBlur: Float = 1f,
     iconPack: com.wa.beastclient.ui.icons.WuppIconPack = com.wa.beastclient.ui.icons.WuppIconPack.AUTO,
     tickStyle: WuppTickStyle = WuppTickStyle.AUTO,
     bubbleStyle: WuppBubbleStyle = WuppBubbleStyle.AUTO,
@@ -817,6 +821,7 @@ fun WuppTheme(
         LocalTealLook provides themeMode.isTeal,
         LocalWuppClassicUi provides classicUi,
         LocalWuppSmoothMode provides smoothMode,
+        LocalGlassBlur provides glassBlur,
         LocalWuppBubbleRadiusDp provides bubbleCornerRadiusDp.coerceIn(4, 24),
         com.wa.beastclient.ui.icons.LocalWuppIconPack provides look.iconPack,
         LocalWuppTickStyle provides look.tickStyle,

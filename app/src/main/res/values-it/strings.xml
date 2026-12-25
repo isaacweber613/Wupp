@@ -2496,4 +2496,18 @@
         <item quantity="many">altri %1$d</item>
         <item quantity="other">altri %1$d</item>
     </plurals>
+    <string name="storage_by_chat_type">Per chat e tipo</string>
+    <string name="storage_kind_photos">Foto</string>
+    <string name="storage_kind_videos">Video</string>
+    <string name="storage_kind_voice">Messaggi vocali e audio</string>
+    <string name="storage_kind_documents">Documenti</string>
+    <string name="storage_kind_stickers">Sticker</string>
+    <string name="storage_kind_all">Tutto</string>
+    <string name="storage_clear_note">I messaggi restano e puoi scaricare di nuovo i file finché WhatsApp li ha.</string>
+    <string name="storage_clear_keep_messages">Elimina file, mantieni messaggio</string>
+    <string name="look_save">Salva questo aspetto</string>
+    <string name="look_save_sub">Tema, colori, bolle e sfondo</string>
+    <string name="look_delete">Elimina %1$s</string>
+    <string name="mods_glass_blur">Sfocatura vetro</string>
+    <string name="storage_tap_to_clear">Tocca un tipo per eliminarlo</string>
 </resources>

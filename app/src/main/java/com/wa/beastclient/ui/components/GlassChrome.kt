@@ -385,6 +385,7 @@ fun WuppGlassContainer(
     }
 
     val backdrop: Backdrop = liveBackdropOrEmpty(backdropState)
+    val glassBlur = com.wa.beastclient.ui.theme.LocalGlassBlur.current
     val hasLiveBackdrop = backdropState?.live == true
     val surfaceAlpha = surfaceAlphaOverride ?: resolveLiquidGlassSurfaceAlpha(
         isDark = colors.isDark,
@@ -400,7 +401,7 @@ fun WuppGlassContainer(
                 effects = {
                     if (hasLiveBackdrop) {
                         vibrancy()
-                        blur(blurRadius.toPx())
+                        blur(blurRadius.toPx() * glassBlur)
                         if (refractionHeight > 0.dp && refractionAmount > 0.dp) {
                             lens(
                                 refractionHeight = refractionHeight.toPx(),
@@ -587,6 +588,7 @@ fun WuppGlassTopBar(
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
     val colors = LocalWaColors.current
+    val glassBlur = com.wa.beastclient.ui.theme.LocalGlassBlur.current
     val hasLiveBackdrop = !classicMode && backdropState?.live == true
     val backdrop: Backdrop = liveBackdropOrEmpty(backdropState)
     val barTint = resolveChromeBarTintColor(colors)
@@ -626,7 +628,7 @@ fun WuppGlassTopBar(
                 shape = { RectangleShape },
                 effects = {
                     if (hasLiveBackdrop) {
-                        blur(16.dp.toPx())
+                        blur(16.dp.toPx() * glassBlur)
                     }
                 },
                 highlight = {
@@ -722,6 +724,7 @@ fun WuppGlassBottomBar(
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = LocalWaColors.current
+    val glassBlur = com.wa.beastclient.ui.theme.LocalGlassBlur.current
     val hasLiveBackdrop = !classicMode && backdropState?.live == true
     val backdrop: Backdrop = liveBackdropOrEmpty(backdropState)
     val barTint = resolveChromeBarTintColor(colors)
@@ -1081,6 +1084,7 @@ fun WuppGlassNavBar(
 
     val outerBackdrop: Backdrop = liveBackdropOrEmpty(backdropState)
     val tabsBackdrop = rememberLayerBackdrop()
+    val glassBlur = com.wa.beastclient.ui.theme.LocalGlassBlur.current
     val hasLiveBackdrop = backdropState?.live == true
     val homeWallpaperOn = LocalHomeWallpaperOn.current
     val barSurfaceTint = if (colors.isDark) Color(0xFF141E24) else Color(0xFFF6F9F7)
@@ -1268,7 +1272,7 @@ fun WuppGlassNavBar(
                             vibrancy()
                             // Strong enough that text under the pill turns into soft color, not
                             // readable words fighting with the tab labels.
-                            blur(NAV_PILL_BLUR_DP.dp.toPx())
+                            blur(NAV_PILL_BLUR_DP.dp.toPx() * glassBlur)
                             lens(
                                 refractionHeight = 16.dp.toPx(),
                                 refractionAmount = 28.dp.toPx(),

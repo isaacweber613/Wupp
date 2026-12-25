@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
@@ -114,6 +115,7 @@ import com.wa.beastclient.domain.appearance.HomeAppearanceConfig
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.appearance.ModsConfig
 import com.wa.beastclient.domain.appearance.ModsOptions
+import com.wa.beastclient.domain.appearance.SavedLooks
 import com.wa.beastclient.domain.contacts.DeviceContactFallbackResolver
 import com.wa.beastclient.domain.security.AppLockManager
 import com.wa.beastclient.domain.stealth.AntiCallMode
@@ -179,7 +181,7 @@ private enum class ModsPage(@StringRes val title: Int, val parent: ModsPage? = n
 private enum class ModsDialog {
     APP_LOCK, EMOJI, BACKUP, RESTORE, REACTIONS, HOME_LAYOUT, CALLS, NAME, RESET,
     CALL_SETUP, STATUS_KEEP, READ_SCOPE, READ_POSITION, HIDE_BANNER, HOME_WALLPAPER, HIDE_MEDIA,
-    CHAT_BACKUP, CHAT_RESTORE, ONLINE_PEOPLE, REPLY_TEXT, LOGS, LIMITS, RECORDING, VIEW_ONCE_TRY, VIEW_ONCE_ON, VIEW_ONCE_OFF
+    CHAT_BACKUP, CHAT_RESTORE, SAVE_LOOK, ONLINE_PEOPLE, REPLY_TEXT, LOGS, LIMITS, RECORDING, VIEW_ONCE_TRY, VIEW_ONCE_ON, VIEW_ONCE_OFF
 }
 
 /** Screens the Mods pages open that live on Home. */
@@ -348,6 +350,10 @@ internal fun ModsScreen(
         )
         ModsDialog.NAME -> NameDialog(mods.headerName, ownName, close) { name ->
             ModsOptions.update { it.copy(headerName = name, ownNameInHeader = true) }
+            close()
+        }
+        ModsDialog.SAVE_LOOK -> NameDialog("", "", close, R.string.look_save) { name ->
+            SavedLooks.saveCurrent(name)
             close()
         }
         ModsDialog.RESET -> AlertDialog(
@@ -772,6 +778,22 @@ private fun ThemesPage(s: GlobalStealthConfig, setTheme: (WuppThemeMode) -> Unit
         RowDivider()
         ValueRow(R.string.mods_all_themes, s.themeMode.label, onAllThemes)
     }
+    val looks by SavedLooks.looks.collectAsStateWithLifecycle()
+    Card {
+        ValueRow(R.string.look_save, stringResource(R.string.look_save_sub)) { show(ModsDialog.SAVE_LOOK) }
+        looks.forEach { look ->
+            RowDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { SavedLooks.use(look) }.padding(start = 32.dp, end = 20.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RowTexts(look.name, null, Modifier.weight(1f))
+                IconButton(onClick = { SavedLooks.delete(look) }) {
+                    Icon(Icons.Rounded.Delete, stringResource(R.string.look_delete, look.name), tint = LocalWaColors.current.textSecondary)
+                }
+            }
+        }
+    }
     Card {
         ValueRow(R.string.mods_save_settings, stringResource(R.string.mods_save_settings_sub)) { show(ModsDialog.BACKUP) }
         RowDivider()
@@ -824,6 +846,12 @@ private fun UniversalPage(
             RowDivider()
             SwitchRow(R.string.settings_look_smooth_mode_title, R.string.mods_smooth_sub, DevicePerformance.smoothModeActive(context, s.smoothMode)) { on ->
                 set { it.copy(smoothMode = if (on) DevicePerformance.SMOOTH_ON else DevicePerformance.SMOOTH_OFF) }
+            }
+            if (!DevicePerformance.smoothModeActive(context, s.smoothMode)) {
+                RowDivider()
+                SliderRow(R.string.mods_glass_blur, null, s.glassBlurPercent.toFloat(), 20f..200f, "${s.glassBlurPercent}%") { v ->
+                    set { it.copy(glassBlurPercent = v.roundToInt()) }
+                }
             }
         }
     }
@@ -1449,13 +1477,19 @@ private fun PeoplePickDialog(title: String, chats: List<ChatEntity>, picked: Set
 }
 
 @Composable
-private fun NameDialog(current: String, ownName: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+private fun NameDialog(
+    current: String,
+    ownName: String,
+    onDismiss: () -> Unit,
+    @StringRes title: Int = R.string.mods_header_name,
+    onSave: (String) -> Unit
+) {
     val colors = LocalWaColors.current
     var name by rememberSaveable { mutableStateOf(current.ifBlank { ownName }) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
-        title = { Text(stringResource(R.string.mods_header_name), color = colors.textPrimary) },
+        title = { Text(stringResource(title), color = colors.textPrimary) },
         text = { OutlinedTextField(value = name, onValueChange = { name = it.replace("\n", "") }, singleLine = true) },
         confirmButton = { TextButton(onClick = { onSave(name.trim()) }) { Text(stringResource(R.string.common_save), color = colors.brightGreen) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel), color = colors.textSecondary) } }

@@ -2512,4 +2512,18 @@
         <item quantity="many">%1$d أخرى</item>
         <item quantity="other">%1$d أخرى</item>
     </plurals>
+    <string name="storage_by_chat_type">حسب الدردشة والنوع</string>
+    <string name="storage_kind_photos">الصور</string>
+    <string name="storage_kind_videos">الفيديوهات</string>
+    <string name="storage_kind_voice">الرسائل الصوتية والصوتيات</string>
+    <string name="storage_kind_documents">المستندات</string>
+    <string name="storage_kind_stickers">الملصقات</string>
+    <string name="storage_kind_all">الكل</string>
+    <string name="storage_clear_note">تبقى الرسائل، ويمكنك تنزيل الملفات مرة أخرى ما دامت لدى واتساب.</string>
+    <string name="storage_clear_keep_messages">مسح الوسائط وإبقاء الرسالة</string>
+    <string name="look_save">حفظ هذا المظهر</string>
+    <string name="look_save_sub">السمة والألوان والفقاعات والخلفية</string>
+    <string name="look_delete">حذف %1$s</string>
+    <string name="mods_glass_blur">ضبابية الزجاج</string>
+    <string name="storage_tap_to_clear">اضغط على نوع لمسحه</string>
 </resources>

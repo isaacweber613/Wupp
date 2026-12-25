@@ -2481,4 +2481,18 @@
         <item quantity="one">%1$d tane daha</item>
         <item quantity="other">%1$d tane daha</item>
     </plurals>
+    <string name="storage_by_chat_type">Sohbete ve türe göre</string>
+    <string name="storage_kind_photos">Fotoğraflar</string>
+    <string name="storage_kind_videos">Videolar</string>
+    <string name="storage_kind_voice">Sesli mesajlar ve ses</string>
+    <string name="storage_kind_documents">Belgeler</string>
+    <string name="storage_kind_stickers">Çıkartmalar</string>
+    <string name="storage_kind_all">Hepsi</string>
+    <string name="storage_clear_note">Mesajlar kalır; dosyaları WhatsApp\'ta durduğu sürece yeniden indirebilirsiniz.</string>
+    <string name="storage_clear_keep_messages">Medyayı sil, mesajı tut</string>
+    <string name="look_save">Bu görünümü kaydet</string>
+    <string name="look_save_sub">Tema, renkler, balonlar ve duvar kağıdı</string>
+    <string name="look_delete">%1$s sil</string>
+    <string name="mods_glass_blur">Cam bulanıklığı</string>
+    <string name="storage_tap_to_clear">Silmek için bir türe dokunun</string>
 </resources>
