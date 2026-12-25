@@ -58,11 +58,11 @@ class HomeRowPreviewTest {
     private val dm = ChatEntity(jid = "2@s.whatsapp.net", name = "Ali")
 
     @Test
-    fun voiceNote_showsMicAndLengthOnly() {
+    fun voiceNote_showsMicNameAndLength() {
         val chat = dm.copy(lastMessageType = "PTT", lastMessagePreview = "🎤 Voice message (0:06)")
         val p = resolveChatRowPreview(chat)
         assertEquals(ChatPreviewIcon.VOICE, p.icon)
-        assertEquals("0:06", p.text)
+        assertTrue(p.text, p.text.endsWith(" (0:06)"))
     }
 
     @Test

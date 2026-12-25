@@ -56,8 +56,8 @@ internal fun StandardHomeHeader(
             .fillMaxWidth()
             .background(background)
             .statusBarsPadding()
-            .height(64.dp)
-            .padding(start = 16.dp, end = 4.dp),
+            .height(60.dp)
+            .padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(

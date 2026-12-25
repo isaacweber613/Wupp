@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class HomeLayoutPreset(val key: String, @androidx.annotation.StringRes val labelRes: Int, @androidx.annotation.StringRes val subtitleRes: Int) {
     STANDARD("standard", R.string.theme_standard_label, R.string.home_layout_standard_subtitle),
+    TOP_TABS("top_tabs", R.string.theme_teal_label, R.string.home_layout_top_tabs_subtitle),
     CLASSIC("classic", R.string.home_layout_preset_classic_label, R.string.home_layout_preset_classic_subtitle),
     IOS_INSPIRED("ios_inspired", R.string.home_layout_preset_ios_inspired_label, R.string.home_layout_preset_ios_inspired_subtitle),
     COMPACT("compact", R.string.home_layout_preset_compact_label, R.string.home_layout_preset_compact_subtitle),
@@ -140,7 +141,7 @@ data class HomeAppearanceConfig(
     val subtitleScale: Float = 1.0f,
     val boldUnreadTitles: Boolean = false,
     val rowDensity: HomeRowDensity = HomeRowDensity.STANDARD,
-    val avatarSizeDp: Int = 52,
+    val avatarSizeDp: Int = 48,
     val showRowDividers: Boolean = false,
     val previewMaxLines: Int = 1,
     val sectionOrder: List<HomeSectionKind> = HomeSectionKind.DEFAULT_ORDER,
@@ -150,13 +151,20 @@ data class HomeAppearanceConfig(
     val showNavLabels: Boolean = true,
     val newChatButtonStyle: HomeNewChatStyle = HomeNewChatStyle.FLOATING_CIRCLE,
     val reducedMotion: Boolean = false,
-    /** The stock app keeps Settings in the menu, so the You tab (3) starts hidden. */
-    val hiddenNavTabs: Set<Int> = setOf(3),
+    val hiddenNavTabs: Set<Int> = emptySet(),
     val navTabOrder: List<Int> = DEFAULT_NAV_TAB_ORDER
 )
 
 fun presetDefaultsFor(layout: HomeLayoutPreset): HomeAppearanceConfig = when (layout) {
     HomeLayoutPreset.STANDARD -> HomeAppearanceConfig()
+    HomeLayoutPreset.TOP_TABS -> HomeAppearanceConfig(
+        layoutPreset = HomeLayoutPreset.TOP_TABS,
+        avatarSizeDp = 52,
+        showRowDividers = true,
+        showSearchBar = false,
+        showFilterChips = false,
+        hiddenNavTabs = setOf(2, 3)
+    )
 
     HomeLayoutPreset.CLASSIC -> HomeAppearanceConfig(
         hiddenNavTabs = emptySet(),
@@ -457,6 +465,7 @@ internal fun deserializeHomeAppearance(raw: String?): HomeAppearanceConfig {
 object HomeAppearanceManager {
     private const val PREFS_NAME = "wupp_home_appearance"
     private const val KEY_CONFIG_JSON = "home_appearance_json"
+    private const val KEY_STOCK_HOME = "stock_home_with_you_tab"
 
     @Volatile
     private var prefs: SharedPreferences? = null
@@ -487,6 +496,25 @@ object HomeAppearanceManager {
         }
         _config.value = next
         prefs?.edit()?.putString(KEY_CONFIG_JSON, serializeHomeAppearance(next))?.apply()
+    }
+
+    /**
+     * Once per install: the stock layout now has the You tab and smaller photos. Saved layouts
+     * that still hold the old stock values move along; anything the user changed stays.
+     * @return true the one time it runs on the stock layout.
+     */
+    fun adoptStockHome(): Boolean {
+        val store = prefs ?: return false
+        if (store.getBoolean(KEY_STOCK_HOME, false)) return false
+        store.edit().putBoolean(KEY_STOCK_HOME, true).apply()
+        if (_config.value.layoutPreset != HomeLayoutPreset.STANDARD) return false
+        update { cfg ->
+            cfg.copy(
+                hiddenNavTabs = cfg.hiddenNavTabs - 3,
+                avatarSizeDp = if (cfg.avatarSizeDp == 52) 48 else cfg.avatarSizeDp
+            )
+        }
+        return true
     }
 
     fun exportPortable(): Map<String, String> = homeAppearanceToMap(_config.value)

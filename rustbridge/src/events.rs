@@ -645,7 +645,7 @@ pub async fn handle_sdk_event(runtime: Arc<BridgeRuntime>, event: Arc<Event>, cl
                     "jid": canonical_jid_str(&mute.jid.to_string()),
                     "altJid": alt_jid,
                     "muted": muted,
-                    "muteEnd": mute.action.mute_end_timestamp.unwrap_or(0) * 1000,
+                    "muteEnd": mute.action.mute_end_timestamp.unwrap_or(0),
                     "timestamp": mute.timestamp.as_millis(),
                 }),
             );

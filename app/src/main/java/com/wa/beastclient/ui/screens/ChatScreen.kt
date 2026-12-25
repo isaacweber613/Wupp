@@ -1815,6 +1815,10 @@ fun ChatScreen(
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
         topBar = {
             val topMotion = MaterialTheme.motionScheme
+            val tealLook = com.wa.beastclient.ui.theme.LocalTealLook.current
+            val mods by com.wa.beastclient.domain.appearance.ModsOptions.config.collectAsStateWithLifecycle()
+            val headerColors = if (tealLook) com.wa.beastclient.ui.theme.tealBarColors(colors) else colors
+            com.wa.beastclient.ui.theme.WhiteStatusBarIcons(tealLook && selectedMessages.isEmpty() && actionMenuTarget == null)
             Column {
                 // Determine which top-bar state we're in:
                 // 0 = normal, 1 = single-message action, 2 = multi-select
@@ -1951,10 +1955,12 @@ fun ChatScreen(
                     )
                     }
                     0 -> {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalWaColors provides headerColors) {
+                    val colors = headerColors
                     WuppGlassTopBar(
                         backdropState = wallpaperBackdropState,
-                        classicMode = stealthConfig.classicFlatLook,
-                        showBottomDivider = standardLook,
+                        classicMode = stealthConfig.classicFlatLook || tealLook,
+                        showBottomDivider = standardLook && !tealLook,
                         height = 56.dp,
                         leading = {
                             val backInteraction = remember { MutableInteractionSource() }
@@ -2191,7 +2197,7 @@ fun ChatScreen(
                                                 )
                                                 effectiveAbout.isNotBlank() -> effectiveAbout
                                                 else -> ""
-                                            }
+                                            }.takeUnless { mods.hideStatusLine }.orEmpty()
                                             if (sub.isBlank() && reserveSubtitleLine) {
                                                 Text(
                                                     text = " ",
@@ -2268,7 +2274,7 @@ fun ChatScreen(
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
-                            } else if (!isBotChat) {
+                            } else if (!isBotChat && !mods.hideCallButtons) {
                                 // Bots like Meta AI can't take WhatsApp calls, so no call buttons.
                                 // No calls while a voice message is being recorded, same as the stock app.
                                 val callsPaused = standardLook && isRecordingVoice
@@ -2447,6 +2453,7 @@ fun ChatScreen(
                             }
                         }
                     )
+                    }
                     } // end 0 ->
                 } // end when(barState)
                 } // end AnimatedContent
