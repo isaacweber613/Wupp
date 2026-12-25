@@ -10,6 +10,7 @@ import android.view.WindowManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -76,6 +77,15 @@ object AppLockManager {
 
     private val _lockedChatsRevealed = MutableStateFlow(false)
     val lockedChatsRevealed: StateFlow<Boolean> = _lockedChatsRevealed.asStateFlow()
+
+    /** Locked chats you unlocked and still have open. */
+    private val _openedLockedChats = MutableStateFlow<Set<String>>(emptySet())
+    val openedLockedChats: StateFlow<Set<String>> = _openedLockedChats.asStateFlow()
+
+    fun openLockedChat(jid: String) = _openedLockedChats.update { it + jid }
+
+    /** Chats that were left lock again. */
+    fun keepLockedChatsOpen(stillOpen: Set<String>) = _openedLockedChats.update { it intersect stillOpen }
 
     @Volatile
     private var initialized = false
@@ -182,6 +192,7 @@ object AppLockManager {
         val elapsed = SystemClock.elapsedRealtime() - bgAt
         if (elapsed >= cfg.timeout.timeoutMs) {
             _isLocked.value = true
+            _openedLockedChats.value = emptySet()
             _lockedChatsRevealed.value = false
         }
     }
@@ -190,6 +201,7 @@ object AppLockManager {
         _lockedChatsRevealed.value = false
         if (isLockActive()) {
             _isLocked.value = true
+            _openedLockedChats.value = emptySet()
         }
     }
 

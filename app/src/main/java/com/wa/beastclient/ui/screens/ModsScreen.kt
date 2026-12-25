@@ -910,6 +910,10 @@ private fun HomePage(
         RowDivider()
         SwitchRow(R.string.settings_look_compact_rows_title, null, s.compactChatRows) { on -> set { it.copy(compactChatRows = on) } }
         RowDivider()
+        SwitchRow(R.string.mods_swipe_chats, R.string.mods_swipe_chats_sub, mods.swipeChats) { on -> ModsOptions.update { it.copy(swipeChats = on) } }
+        RowDivider()
+        SwitchRow(R.string.mods_status_strip, R.string.mods_status_strip_sub, mods.statusStrip) { on -> ModsOptions.update { it.copy(statusStrip = on) } }
+        RowDivider()
         SwitchRow(R.string.home_chat_preview_on_long_press, null, s.chatPreviewOnLongPress) { on -> set { it.copy(chatPreviewOnLongPress = on) } }
         RowDivider()
         SwitchRow(R.string.mods_show_camera, null, !s.hideHomeCameraShortcut) { on -> set { it.copy(hideHomeCameraShortcut = !on) } }

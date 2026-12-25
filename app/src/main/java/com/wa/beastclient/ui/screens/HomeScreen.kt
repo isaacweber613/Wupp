@@ -561,6 +561,7 @@ fun HomeScreen(
     val groupsChats by viewModel.filteredGroups.collectAsStateWithLifecycle()
     val allChats by viewModel.allChats.collectAsStateWithLifecycle()
     val allContacts by viewModel.allContacts.collectAsStateWithLifecycle()
+    val lastSenderNicknames by viewModel.lastSenderNicknames.collectAsStateWithLifecycle()
     val unsavedGroupSenders by viewModel.groupsWithUnsavedLastSender.collectAsStateWithLifecycle()
     val participantMeta by viewModel.participantMeta.collectAsStateWithLifecycle()
     val channels by viewModel.channels.collectAsStateWithLifecycle()
@@ -575,6 +576,8 @@ fun HomeScreen(
     var usernameLookupQuery by remember { mutableStateOf<String?>(null) }
     val searchQuery by viewModel.homeSearchQuery.collectAsStateWithLifecycle()
     val ftsHits by viewModel.ftsSearchResults.collectAsStateWithLifecycle()
+    val mediaHits by viewModel.mediaSearchResults.collectAsStateWithLifecycle()
+    var searchScope by rememberSaveable { mutableStateOf(SearchScope.ALL) }
     val stealth by viewModel.stealthConfig.collectAsStateWithLifecycle()
     val appLockConfig by viewModel.appLockConfig.collectAsStateWithLifecycle()
     val archivedScreenOpen by viewModel.archivedScreenOpen.collectAsStateWithLifecycle()
@@ -948,6 +951,7 @@ fun HomeScreen(
     CompositionLocalProvider(
         LocalHomeWallpaperOn provides homeWallpaperOn,
         LocalUnsavedGroupSenders provides unsavedGroupSenders,
+        LocalLastSenderNicknames provides lastSenderNicknames,
         LocalSelfChatIdentity provides selfChatIdentity
     ) {
     Scaffold(
@@ -1933,7 +1937,12 @@ fun HomeScreen(
         val handleLongClick: (ChatEntity) -> Unit = { chat ->
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             when (resolveChatLongPressBehavior(stealth.chatPreviewOnLongPress, chatSelectionState.hasAnySelection)) {
-                ChatLongPressBehavior.PREVIEW -> peekChatTarget = chat
+                // The preview would show a locked chat without asking.
+                ChatLongPressBehavior.PREVIEW -> if (chat.isLocked && AppLockManager.isLockActive()) {
+                    chatSelectionState = ChatSelectionState(singleTarget = chat)
+                } else {
+                    peekChatTarget = chat
+                }
                 ChatLongPressBehavior.SELECT -> {
                     chatSelectionState = applyChatLongPress(
                         state = chatSelectionState,
@@ -2035,6 +2044,13 @@ fun HomeScreen(
 
                 Column(modifier = Modifier.fillMaxSize().padding(top = contentTopPad)) {
                     ActiveCallFloatingBar()
+                    if (mods.statusStrip && (chromeTab == 0 || chromeTab == 4)) {
+                        com.wa.beastclient.ui.components.HomeStatusStrip(
+                            bridge = bridgeStatus,
+                            offline = stealth.offlineMode,
+                            unreadChats = unreadChatsCount + if (stealth.separateGroupsAndChats) unreadGroupsCount else 0
+                        )
+                    }
                     HorizontalPager(
                         state = pagerState,
                         beyondViewportPageCount = 1,
@@ -2060,6 +2076,12 @@ fun HomeScreen(
                                     selectedChip = if (isGroupsTab) selectedGroupsChip else selectedChip,
                                     unreadChipCount = if (isGroupsTab) unreadGroupsCount else unreadChatsCount,
                                     ftsHits = ftsHits,
+                                    mediaHits = mediaHits,
+                                    searchScope = searchScope,
+                                    onSearchScope = { searchScope = it },
+                                    swipeChats = mods.swipeChats && !chatSelectionState.hasAnySelection,
+                                    onSwipePin = { viewModel.togglePinChat(it) },
+                                    onSwipeArchive = { viewModel.archiveChats(listOf(it.jid), true) },
                                     searchQuery = searchQuery,
                                     listState = if (isGroupsTab) groupsListState else chatsListState,
                                     searchContactMatches = if (isGroupsTab || searchQuery.isBlank()) emptyList() else remember(allContacts, allChats, searchQuery) {
@@ -3837,7 +3859,9 @@ private fun loadAvatarBitmap(context: android.content.Context, jid: String, avat
  * while a new picture of the same person loads, the old one stays up (no flash to initials).
  */
 @Composable
-private fun rememberAvatarLoad(jid: String, avatarPath: String?): AvatarLoad {
+private fun rememberAvatarLoad(jid: String, theirPath: String?): AvatarLoad {
+    val own by com.wa.beastclient.domain.chat.PrivateLabels.data.collectAsStateWithLifecycle()
+    val avatarPath = remember(own, jid, theirPath) { com.wa.beastclient.domain.chat.PrivateLabels.photo(jid) ?: theirPath }
     val context = LocalContext.current.applicationContext
     val key = avatarCacheKey(jid, avatarPath)
     val state = androidx.compose.runtime.produceState(
@@ -3877,7 +3901,7 @@ internal fun ContactAvatar(
     initialChar: String? = null,
     hideAvatar: Boolean = false
 ) {
-    val avatarLoad = if (hideAvatar) null else rememberAvatarLoad(jid = jid, avatarPath = avatarPath)
+    val avatarLoad = if (hideAvatar) null else rememberAvatarLoad(jid = jid, theirPath = avatarPath)
     val avatarBmp = avatarLoad?.bitmap
     val avatarLookupDone = avatarLoad?.done == true
     // Ask WhatsApp for a picture only after the phone has looked and found none, never just
@@ -3974,6 +3998,36 @@ private val DEFAULT_AVATAR_FG_DARK = Color(0xFF8696A0)
 private val DEFAULT_AVATAR_BG_LIGHT = Color(0xFFDFE5E7)
 private val DEFAULT_AVATAR_FG_LIGHT = Color(0xFFFFFFFF)
 
+/** What a search on the home screen looks through. */
+internal enum class SearchScope(@androidx.annotation.StringRes val label: Int) {
+    ALL(R.string.home_filter_all), MESSAGES(R.string.wa_realtime_messages), MEDIA(R.string.search_scope_media)
+}
+
+@Composable
+private fun SearchScopeRow(picked: SearchScope, onPick: (SearchScope) -> Unit) {
+    val colors = LocalWaColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        SearchScope.entries.forEach { scope ->
+            val on = scope == picked
+            Text(
+                stringResource(scope.label),
+                color = if (on) colors.pillActiveText else colors.textSecondary,
+                fontSize = WuppTextSize.BodySmall,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (on) colors.pillActiveBg else Color.Transparent)
+                    .border(1.dp, colors.textSecondary.copy(alpha = 0.2f), CircleShape)
+                    .clickable { onPick(scope) }
+                    .padding(horizontal = 14.dp, vertical = 7.dp)
+            )
+        }
+    }
+}
+
 @Composable
 private fun ChatsTabContent(
     chats: List<ChatEntity>,
@@ -3982,6 +4036,12 @@ private fun ChatsTabContent(
     /** Same number as this tab's badge in the bottom bar. */
     unreadChipCount: Int,
     ftsHits: List<MessageEntity>,
+    mediaHits: List<MessageEntity>,
+    searchScope: SearchScope,
+    onSearchScope: (SearchScope) -> Unit,
+    swipeChats: Boolean,
+    onSwipePin: (ChatEntity) -> Unit,
+    onSwipeArchive: (ChatEntity) -> Unit,
     searchQuery: String,
     listState: LazyListState,
     searchContactMatches: List<ContactEntity> = emptyList(),
@@ -4021,7 +4081,7 @@ private fun ChatsTabContent(
 ) {
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
-    val scope = rememberCoroutineScope()
+    val refreshScope = rememberCoroutineScope()
     var showExtraFilters by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullToRefreshState()
@@ -4050,7 +4110,7 @@ private fun ChatsTabContent(
         onRefresh = {
             if (!isRefreshing) {
                 isRefreshing = true
-                scope.launch {
+                refreshScope.launch {
                     delay(700L)
                     isRefreshing = false
                 }
@@ -4069,6 +4129,7 @@ private fun ChatsTabContent(
         },
         modifier = Modifier.fillMaxSize()
     ) {
+    val scope = if (searchQuery.isBlank()) SearchScope.ALL else searchScope
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -4138,7 +4199,7 @@ private fun ChatsTabContent(
                     }
                 }
                 HomeSectionKind.FILTER_CHIPS -> {
-                    if (homeAppearance.showFilterChips) {
+                    if (homeAppearance.showFilterChips && searchQuery.isBlank()) {
                         item(key = "filter_chips") {
                             val standardHome = homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD
                             val hasCommunityChats = standardHome && groupFilterMode == null &&
@@ -4325,7 +4386,7 @@ private fun ChatsTabContent(
                     }
                 }
                 HomeSectionKind.ARCHIVED_BANNER -> {
-                    if (archivedCount > 0) {
+                    if (archivedCount > 0 && searchQuery.isBlank()) {
                         item(key = "archived_banner_row") {
                             val archAccent = homeAppearance.accentStyle.resolve(colors.isDark)
                             if (homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD ||
@@ -4479,6 +4540,10 @@ private fun ChatsTabContent(
             }
         }
 
+        if (searchQuery.isNotBlank()) {
+            item(key = "search_scope") { SearchScopeRow(searchScope, onSearchScope) }
+        }
+
         // Empty state (not while searching: contact and message matches below may still show)
         if (chats.isEmpty() && searchQuery.isBlank()) {
             item(key = "empty_state") {
@@ -4531,10 +4596,16 @@ private fun ChatsTabContent(
                     }
                 }
             }
-        } else {
+        } else if (scope == SearchScope.ALL) {
             items(chats, key = { it.jid }) { chat ->
                 // A chat that gets a new message glides to the top instead of jumping there.
                 Column(modifier = Modifier.then(if (reducedMotion) Modifier else Modifier.animateItem(placementSpec = homeRowPlacementSpec()))) {
+                    com.wa.beastclient.ui.components.ChatSwipeRow(
+                        enabled = swipeChats,
+                        archived = false,
+                        onPin = { onSwipePin(chat) },
+                        onArchive = { onSwipeArchive(chat) }
+                    ) {
                     ChatListRow(
                         chat = chat,
                         selected = chat.jid == singleSelectedChatJid || chat.jid in selectedChatJids,
@@ -4548,6 +4619,7 @@ private fun ChatsTabContent(
                         onRowLongClick = { onChatLongClick(chat) },
                         onBoundsChanged = { rect -> onRowBoundsChanged(chat.jid, rect) }
                     )
+                    }
                     if (homeAppearance.showRowDividers) {
                         HorizontalDivider(
                             color = colors.divider.copy(alpha = 0.65f),
@@ -4560,7 +4632,7 @@ private fun ChatsTabContent(
         }
 
         // Matching contacts without a chat yet, then message matches last (#394)
-        if (searchContactMatches.isNotEmpty()) {
+        if (scope == SearchScope.ALL && searchContactMatches.isNotEmpty()) {
             item(key = "search_contacts_header") {
                 Text(
                     text = appString(R.string.home_search_contacts_header),
@@ -4604,17 +4676,26 @@ private fun ChatsTabContent(
         }
 
         // FTS4 Search Matches when typing search query
-        if (searchQuery.trim().length >= 2 && ftsHits.isNotEmpty()) {
-            item(key = "fts_header") {
+        val hits = if (scope == SearchScope.MEDIA) mediaHits else ftsHits
+        if (scope != SearchScope.ALL && hits.isEmpty()) {
+            item(key = "search_nothing") {
                 Text(
-                    text = appString(R.string.home_message_matches, ftsHits.size),
+                    stringResource(R.string.search_nothing), color = colors.textSecondary, fontSize = WuppTextSize.Body,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
+                )
+            }
+        }
+        if (searchQuery.trim().length >= 2 && hits.isNotEmpty()) {
+            if (scope != SearchScope.MEDIA) item(key = "fts_header") {
+                Text(
+                    text = appString(R.string.home_message_matches, hits.size),
                     fontSize = WuppTextSize.Label,
                     fontWeight = FontWeight.Bold,
                     color = colors.accentGreen,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                 )
             }
-            items(ftsHits.take(6), key = { "fts_${it.id}" }) { hit ->
+            items(if (scope == SearchScope.ALL) hits.take(6) else hits, key = { "fts_${it.id}" }) { hit ->
                 val hitLabel = if (hit.isFromMe) {
                     "You"
                 } else {
@@ -4628,19 +4709,28 @@ private fun ChatsTabContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onChatClick(ChatEntity(jid = hit.chatJid, name = hitLabel)) }
+                        .clickable {
+                            ChatJumpRequest.target = hit.chatJid to hit.id
+                            onChatClick(ChatEntity(jid = hit.chatJid, name = hitLabel))
+                        }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = hitLabel,
+                            text = allChats.firstOrNull { it.jid == hit.chatJid }?.let { chat ->
+                                val title = chatListTitle(chat)
+                                if (chat.isGroup) "$hitLabel · $title" else title
+                            } ?: hitLabel,
                             color = colors.textPrimary,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = WuppTextSize.Body
+                            fontSize = WuppTextSize.Body,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = hit.body.ifBlank { hit.audioTranscript.orEmpty() },
+                            text = if (scope == SearchScope.MEDIA) localizeStoredPreview(com.wa.beastclient.data.db.WaDao.previewTextFor(hit))
+                            else hit.body.ifBlank { hit.audioTranscript.orEmpty() },
                             color = colors.textSecondary,
                             fontSize = WuppTextSize.BodySmall,
                             maxLines = 1,
@@ -4778,6 +4868,9 @@ internal data class ChatRowPreview(
     val icon: ChatPreviewIcon?,
     val text: String
 )
+
+/** Your private nickname for whoever wrote last in a group (see MainViewModel). */
+internal val LocalLastSenderNicknames = androidx.compose.runtime.compositionLocalOf<Map<String, String>> { emptyMap() }
 
 /** Groups whose last message came from someone you haven't saved (see MainViewModel). */
 internal val LocalUnsavedGroupSenders = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
@@ -5200,7 +5293,10 @@ internal fun ChatListRow(
 
                 val showDraft = draftText.isNotBlank() && chat.chatPresence.isBlank()
                 val unsavedGroupSenders = LocalUnsavedGroupSenders.current
-                val rowPreview = resolveChatRowPreview(chat, unsavedSender = chat.jid in unsavedGroupSenders)
+                val nickname = LocalLastSenderNicknames.current[chat.jid]
+                val rowPreview = resolveChatRowPreview(chat, unsavedSender = chat.jid in unsavedGroupSenders).let {
+                    if (nickname != null && it.sender.isNotBlank()) it.copy(sender = nickname, unsavedSender = false) else it
+                }
                 if (chat.chatPresence.isBlank() && !showDraft) {
                     if (rowPreview.icon?.isCall == true) {
                         // Calls show no ticks, like WhatsApp.

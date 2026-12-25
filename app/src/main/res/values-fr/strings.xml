@@ -552,7 +552,7 @@
     <string name="ui_chat_place_call_anyway">Appeler quand même</string>
     <string name="ui_chat_choose_how_to_delete_the">Choisissez comment supprimer les messages sélectionnés.</string>
     <string name="ui_chat_contact_info">Infos du contact</string>
-    <string name="ui_contact_info_wallpaper_sound">Fond d’écran et son</string>
+    <string name="ui_contact_info_wallpaper_sound">Fond d’écran</string>
     <string name="ui_contact_info_privacy_overrides">Confidentialité personnalisée</string>
     <string name="ui_contact_info_clear_chat">Effacer la discussion</string>
     <string name="ui_contact_info_search_members">Rechercher des membres…</string>
@@ -2510,4 +2510,24 @@
     <string name="look_delete">Supprimer %1$s</string>
     <string name="mods_glass_blur">Flou du verre</string>
     <string name="storage_tap_to_clear">Appuyez sur un type pour l\'effacer</string>
+    <string name="mods_swipe_chats">Glisser les discussions</string>
+    <string name="mods_swipe_chats_sub">À droite pour épingler, à gauche pour archiver. Les onglets se changent depuis la barre.</string>
+    <string name="mods_status_strip">Bandeau d\'état</string>
+    <string name="mods_status_strip_sub">Connexion et non lus au-dessus des discussions</string>
+    <string name="strip_connected">Connecté</string>
+    <string name="strip_connecting">Connexion…</string>
+    <string name="strip_offline">Mode avion</string>
+    <string name="strip_unread">Non lus : %1$d</string>
+    <string name="search_scope_media">Médias</string>
+    <string name="search_nothing">Aucun résultat</string>
+    <string name="locked_chat_title">Cette discussion est verrouillée</string>
+    <string name="locked_chat_unlock">Déverrouiller la discussion</string>
+    <string name="own_sound_title">Son de notification</string>
+    <string name="own_sound_default">Par défaut</string>
+    <string name="own_sound_none">Silencieux</string>
+    <string name="own_photo_title">Photo personnalisée de la discussion</string>
+    <string name="own_photo_sub">Vous seul le voyez</string>
+    <string name="own_photo_change">Changer</string>
+    <string name="own_photo_remove">Retirer</string>
+    <string name="own_nickname_title">Surnom privé</string>
 </resources>

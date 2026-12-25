@@ -667,6 +667,7 @@ class WaRealtimeService : Service() {
         SoundPoolManager.init(applicationContext)
         AutoReply.init(applicationContext)
         OnlineAlerts.init(applicationContext)
+        com.wa.beastclient.domain.chat.PrivateLabels.init(applicationContext)
 
         launchStartupMaintenance()
 
@@ -2787,7 +2788,9 @@ class WaRealtimeService : Service() {
         }
 
         val entry = NotificationHistoryEntry(
-            senderName = senderLabel,
+            senderName = com.wa.beastclient.domain.chat.PrivateLabels.nickname(
+                listOf(msg.senderJid, persistedLidToPn[msg.senderJid].orEmpty())
+            ) ?: senderLabel,
             text = bodyPreview,
             timestamp = msg.timestamp,
             isSelf = false
@@ -4527,6 +4530,7 @@ class WaRealtimeService : Service() {
             UnreadMentionManager.reloadForActiveAccount()
             AutoReply.reload(appCtx)
             OnlineAlerts.reload(appCtx)
+            com.wa.beastclient.domain.chat.PrivateLabels.reload(appCtx)
             CustomStickerStore.getInstance(appCtx).reloadForActiveAccount()
             StickerFavoritesStore.getInstance(appCtx).reloadForActiveAccount()
             com.wa.beastclient.domain.scheduling.ScheduledMessageManager.reloadForActiveAccount(appCtx)
@@ -5583,7 +5587,7 @@ class WaRealtimeService : Service() {
                     accountId = activeAccountId,
                     chatJid = chatJid,
                     chatTitle = state.chatTitle,
-                    avatarPath = chatEntity?.avatarPath
+                    avatarPath = com.wa.beastclient.domain.chat.PrivateLabels.photo(chatJid) ?: chatEntity?.avatarPath
                 )
             } else {
                 null
@@ -5609,7 +5613,8 @@ class WaRealtimeService : Service() {
                 else -> latest.text
             }
 
-            val builder = NotificationCompat.Builder(appCtx, MESSAGES_CHANNEL_ID)
+            val channel = ChatSoundChannels.channelFor(mgr, chatJid, if (privateConversation) "Tealo" else state.chatTitle, MESSAGES_CHANNEL_ID)
+            val builder = NotificationCompat.Builder(appCtx, channel)
                 .setSmallIcon(R.drawable.ic_stat_wupp)
                 .setContentTitle(if (privateConversation) "Tealo" else state.chatTitle)
                 .setVisibility(if (privateConversation) NotificationCompat.VISIBILITY_SECRET else NotificationCompat.VISIBILITY_PRIVATE)
@@ -5765,7 +5770,7 @@ class WaRealtimeService : Service() {
             // #351: the chat's photo as the notification icon (only when previews are shown), so
             // bubble/notification apps can show who it's from.
             if (showPreview && !privateConversation) {
-                decodeNotificationAvatar(chatEntity?.avatarPath)?.let { builder.setLargeIcon(it) }
+                decodeNotificationAvatar(com.wa.beastclient.domain.chat.PrivateLabels.photo(chatJid) ?: chatEntity?.avatarPath)?.let { builder.setLargeIcon(it) }
             }
 
             runCatching { mgr.notify(notifId, builder.build()) }

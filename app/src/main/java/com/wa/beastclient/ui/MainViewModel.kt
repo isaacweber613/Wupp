@@ -77,6 +77,7 @@ import com.wa.beastclient.ui.theme.LocaleHelper
 import com.wa.beastclient.ui.theme.WuppThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.flowOn
 import com.wa.beastclient.core.flow.throttleLatest
 import java.util.concurrent.ConcurrentHashMap
@@ -486,6 +487,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val homeSearchQuery: StateFlow<String> = _homeSearchQuery.asStateFlow()
 
     private val _rawFtsSearchResults = MutableStateFlow<List<MessageEntity>>(emptyList())
+    private val _rawMediaSearchResults = MutableStateFlow<List<MessageEntity>>(emptyList())
+    private var homeSearchJob: kotlinx.coroutines.Job? = null
 
     private val _bulkVerifyOutput = MutableStateFlow<String?>(null)
     val bulkVerifyOutput: StateFlow<String?> = _bulkVerifyOutput.asStateFlow()
@@ -519,6 +522,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         HomeAppearanceManager.init(appContext)
         com.wa.beastclient.domain.appearance.ModsOptions.init(appContext)
         com.wa.beastclient.domain.appearance.SavedLooks.init(appContext)
+        com.wa.beastclient.domain.chat.PrivateLabels.init(appContext)
         StealthMatrixManager.init(appContext)
         if (HomeAppearanceManager.adoptStockHome()) {
             // The stock Chats screen has no camera button.
@@ -559,6 +563,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _bulkVerifyOutput.value = null
                 AppLockManager.setLockedChatsRevealed(false)
                 ChatDraftManager.reloadForActiveAccount()
+                com.wa.beastclient.domain.chat.PrivateLabels.reload(appContext)
                 UnreadMentionManager.reloadForActiveAccount()
                 _selectedGroupsFilter.value = HomeFilterChip.ALL
                 _selectedGroupsListId.value = null
@@ -632,10 +637,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .toSet()
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Lazily, emptySet())
 
-    val ftsSearchResults: StateFlow<List<MessageEntity>> = combine(
-        _rawFtsSearchResults,
-        hiddenLockedJids
-    ) { hits, hiddenJids ->
+    val ftsSearchResults: StateFlow<List<MessageEntity>> = withoutHiddenChats(_rawFtsSearchResults)
+    val mediaSearchResults: StateFlow<List<MessageEntity>> = withoutHiddenChats(_rawMediaSearchResults)
+
+    private fun withoutHiddenChats(results: Flow<List<MessageEntity>>) = combine(results, hiddenLockedJids) { hits, hiddenJids ->
         if (hiddenJids.isEmpty()) hits
         else hits.filter { it.chatJid !in hiddenJids && it.chatJid.substringBefore("@").substringBefore(":") !in hiddenJids }
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
@@ -666,6 +671,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .distinctUntilChanged()
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptySet())
+
+    /** Group to your private nickname for whoever wrote last there. */
+    val lastSenderNicknames: StateFlow<Map<String, String>> = activeDaoFlow
+        .flatMapLatest { d -> combine(d.observeGroupLastSenders(), com.wa.beastclient.domain.chat.PrivateLabels.data) { rows, own -> rows to own.nicknames } }
+        .throttleLatest(DB_LIST_THROTTLE_MS)
+        .map { (rows, names) ->
+            if (names.isEmpty()) return@map emptyMap()
+            val senders = rows.map { normalizeSenderJid(it.senderJid) }
+            val aliases = runCatching {
+                WaRealtimeService.findKnownAliasesForBatch(appContext, senders.filter { it !in names })
+            }.getOrDefault(emptyMap())
+            rows.mapNotNull { row ->
+                val id = normalizeSenderJid(row.senderJid)
+                (names[id] ?: aliases[id]?.let { names[it] })?.let { row.chatJid to it }
+            }.toMap()
+        }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
 
     val callLogs: StateFlow<List<MessageEntity>> = activeDaoFlow
         .flatMapLatest { it.observeCallLogs() }
@@ -998,15 +1022,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         _homeSearchQuery.value = query
-        viewModelScope.launch(Dispatchers.IO) {
+        // Only the newest search may answer, or a slow old one would replace it.
+        homeSearchJob?.cancel()
+        homeSearchJob = viewModelScope.launch(Dispatchers.IO) {
             val cleaned = query.trim().replace("\"", "")
             if (cleaned.length < 2) {
                 _rawFtsSearchResults.value = emptyList()
+                _rawMediaSearchResults.value = emptyList()
             } else {
                 val results = runCatching {
                     dao.searchMessagesFts("$cleaned*")
                 }.getOrDefault(emptyList())
+                val named = allChats.value.filter { it.name.contains(cleaned, ignoreCase = true) }.take(200).map { it.jid }
+                val media = runCatching { dao.searchMedia(cleaned, named) }.getOrDefault(emptyList())
+                ensureActive()
                 _rawFtsSearchResults.value = results
+                _rawMediaSearchResults.value = media
             }
         }
     }
@@ -1799,7 +1830,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         chatsByJid = chatsByJid,
                         contactsByJid = contactsByJid,
                         lidToPn = WaRealtimeService.persistedLidToPn,
-                        prefixPushWithTilde = false
+                        prefixPushWithTilde = false,
+                        // The file is made to be shared, and nicknames are for your eyes only.
+                        useNicknames = false
                     ).primary
                 }
                 sb.append("[$time] $sender: ${m.body}\n")

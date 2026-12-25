@@ -557,7 +557,7 @@
     <string name="ui_chat_choose_how_to_delete_the">Choose how to delete the selected messages.</string>
     <string name="ui_chat_hd" translatable="false">HD</string>
     <string name="ui_chat_contact_info">Contact info</string>
-    <string name="ui_contact_info_wallpaper_sound">Wallpaper &amp; sound</string>
+    <string name="ui_contact_info_wallpaper_sound">Wallpaper</string>
     <string name="ui_contact_info_privacy_overrides">Privacy overrides</string>
     <string name="ui_contact_info_clear_chat">Clear chat</string>
     <string name="ui_contact_info_search_members">Search members...</string>
@@ -2599,4 +2599,24 @@
     <string name="look_delete">Delete %1$s</string>
     <string name="mods_glass_blur">Glass blur</string>
     <string name="storage_tap_to_clear">Tap a type to clear it</string>
+    <string name="mods_swipe_chats">Swipe chats</string>
+    <string name="mods_swipe_chats_sub">Right to pin, left to archive. Tabs change from the bar.</string>
+    <string name="mods_status_strip">Status strip</string>
+    <string name="mods_status_strip_sub">Connection and unread count above your chats</string>
+    <string name="strip_connected">Connected</string>
+    <string name="strip_connecting">Connecting…</string>
+    <string name="strip_offline">Airplane mode</string>
+    <string name="strip_unread">Unread: %1$d</string>
+    <string name="search_scope_media">Media</string>
+    <string name="search_nothing">Nothing found</string>
+    <string name="locked_chat_title">This chat is locked</string>
+    <string name="locked_chat_unlock">Unlock chat</string>
+    <string name="own_sound_title">Notification sound</string>
+    <string name="own_sound_default">Default</string>
+    <string name="own_sound_none">Silent</string>
+    <string name="own_photo_title">Custom chat photo</string>
+    <string name="own_photo_sub">Only you see it</string>
+    <string name="own_photo_change">Change</string>
+    <string name="own_photo_remove">Remove</string>
+    <string name="own_nickname_title">Private nickname</string>
 </resources>

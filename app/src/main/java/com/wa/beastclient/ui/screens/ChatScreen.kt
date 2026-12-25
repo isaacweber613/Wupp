@@ -6159,7 +6159,7 @@ fun ChatScreen(
         ProfilePhotoLightbox(
             jid = chatJid,
             title = avatarTitle,
-            avatarPath = chat?.avatarPath,
+            avatarPath = com.wa.beastclient.domain.chat.PrivateLabels.photo(chatJid) ?: chat?.avatarPath,
             onDismiss = { showProfilePhotoLightbox = false },
             onRequestFullAvatar = { viewModel.requestFullProfilePicture(chatJid) },
             onSaveAvatar = {
@@ -9810,7 +9810,8 @@ private fun resolveSenderDisplayInfo(
         ?: chatsByJid[jid]
         ?: altJid.takeIf { it.isNotBlank() }?.let { chatsByJid[it] }
 
-    val savedName = meta?.savedName?.takeIf { isMeaningfulDisplayName(it, canonicalJid) && isMeaningfulDisplayName(it, jid) }.orEmpty()
+    val savedName = com.wa.beastclient.domain.chat.PrivateLabels.nickname(listOf(canonicalJid, jid, altJid))
+        ?: meta?.savedName?.takeIf { isMeaningfulDisplayName(it, canonicalJid) && isMeaningfulDisplayName(it, jid) }.orEmpty()
     val pushName = sequenceOf(
         explicitName.takeIf { isMeaningfulDisplayName(it, canonicalJid) && isMeaningfulDisplayName(it, jid) },
         meta?.pushName?.takeIf { isMeaningfulDisplayName(it, canonicalJid) && isMeaningfulDisplayName(it, jid) },

@@ -551,7 +551,7 @@
     <string name="ui_chat_place_call_anyway">Llamar de todos modos</string>
     <string name="ui_chat_choose_how_to_delete_the">Elige cómo eliminar los mensajes seleccionados.</string>
     <string name="ui_chat_contact_info">Info del contacto</string>
-    <string name="ui_contact_info_wallpaper_sound">Fondo y sonido</string>
+    <string name="ui_contact_info_wallpaper_sound">Fondo</string>
     <string name="ui_contact_info_privacy_overrides">Privacidad personalizada</string>
     <string name="ui_contact_info_clear_chat">Vaciar chat</string>
     <string name="ui_contact_info_search_members">Buscar miembros…</string>
@@ -2506,4 +2506,24 @@
     <string name="look_delete">Eliminar %1$s</string>
     <string name="mods_glass_blur">Desenfoque del cristal</string>
     <string name="storage_tap_to_clear">Toca un tipo para borrarlo</string>
+    <string name="mods_swipe_chats">Deslizar chats</string>
+    <string name="mods_swipe_chats_sub">Derecha para fijar, izquierda para archivar. Las pestañas se cambian desde la barra.</string>
+    <string name="mods_status_strip">Franja de estado</string>
+    <string name="mods_status_strip_sub">Conexión y no leídos sobre tus chats</string>
+    <string name="strip_connected">Conectado</string>
+    <string name="strip_connecting">Conectando…</string>
+    <string name="strip_offline">Modo avión</string>
+    <string name="strip_unread">No leídos: %1$d</string>
+    <string name="search_scope_media">Multimedia</string>
+    <string name="search_nothing">Sin resultados</string>
+    <string name="locked_chat_title">Este chat está bloqueado</string>
+    <string name="locked_chat_unlock">Desbloquear chat</string>
+    <string name="own_sound_title">Sonido de notificación</string>
+    <string name="own_sound_default">Predeterminado</string>
+    <string name="own_sound_none">Silencio</string>
+    <string name="own_photo_title">Foto personalizada del chat</string>
+    <string name="own_photo_sub">Solo tú lo ves</string>
+    <string name="own_photo_change">Cambiar</string>
+    <string name="own_photo_remove">Quitar</string>
+    <string name="own_nickname_title">Apodo privado</string>
 </resources>

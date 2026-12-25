@@ -131,6 +131,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wa.beastclient.data.db.MessageEntity
 import com.wa.beastclient.data.db.WaUiDatabase
+import com.wa.beastclient.domain.chat.PrivateLabels
+import com.wa.beastclient.ui.components.NicknameDialog
+import com.wa.beastclient.ui.components.OwnPhotoDialog
+import com.wa.beastclient.ui.components.rememberChatSoundName
+import com.wa.beastclient.ui.components.rememberChatSoundPicker
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.AccountCircle
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.MainViewModel
 import com.wa.beastclient.ui.ResolvedParticipantUi
@@ -414,6 +421,15 @@ fun ContactInfoScreen(
     var showClearChatDialog by remember { mutableStateOf(false) }
     // #464: size of this chat's downloaded media, measured when the confirm dialog opens.
     var deleteMediaSizeBytes by remember { mutableStateOf<Long?>(null) }
+    val labels by PrivateLabels.data.collectAsStateWithLifecycle()
+    var ownPhotoMenu by remember { mutableStateOf(false) }
+    var nicknameFor by remember { mutableStateOf<Pair<List<String>, String>?>(null) }
+    val pickOwnPhoto = rememberSquarePhotoPicker { file ->
+        PrivateLabels.setPhoto(chatJid, file)
+        file.delete()
+    }
+    val pickSound = rememberChatSoundPicker(chatJid)
+    val ownSoundName = rememberChatSoundName(chatJid)
     val mediaScope = rememberCoroutineScope()
     var showWallpaperDialog by remember { mutableStateOf(false) }
     var showGhostPrivacySheet by remember { mutableStateOf(false) }
@@ -1331,6 +1347,26 @@ fun ContactInfoScreen(
                         }
                     )
                 }
+                if (!isChannel) {
+                    item(key = "settings_sound") {
+                        SettingsCard(
+                            title = appString(R.string.own_sound_title),
+                            subtitle = ownSoundName,
+                            icon = Icons.Rounded.MusicNote,
+                            colors = colors,
+                            onClick = pickSound
+                        )
+                    }
+                    item(key = "settings_own_photo") {
+                        SettingsCard(
+                            title = appString(R.string.own_photo_title),
+                            subtitle = appString(R.string.own_photo_sub),
+                            icon = Icons.Rounded.AccountCircle,
+                            colors = colors,
+                            onClick = { if (labels.photos.containsKey(chatJid)) ownPhotoMenu = true else pickOwnPhoto() }
+                        )
+                    }
+                }
                 item(key = "settings_media_visibility") {
                     SettingsCard(
                         title = appString(R.string.ui_contact_info_media_visibility),
@@ -1537,7 +1573,7 @@ fun ContactInfoScreen(
                         )
                         val resolvedChatJid = resolved.canonicalJid.ifBlank { resolveMemberChatJid(participantJid, meta) }
                         val pPhone = resolved.secondaryPhone.ifBlank { resolveMemberDisplayPhone(participantJid, meta) }
-                        val pName = resolved.primary
+                        val pName = labels.nicknames[participantJid] ?: resolved.primary
                         val isAdmin = isGroupMemberAdmin(participantJid, resolvedChatJid, meta, groupAdmins)
 
                         Row(
@@ -1738,7 +1774,7 @@ fun ContactInfoScreen(
         ProfilePhotoLightbox(
             jid = chatJid,
             title = chatTitle,
-            avatarPath = chat?.avatarPath,
+            avatarPath = PrivateLabels.photo(chatJid) ?: chat?.avatarPath,
             onDismiss = { showProfilePhotoLightbox = false },
             onRequestFullAvatar = { viewModel.requestFullProfilePicture(chatJid) },
             onSaveAvatar = {
@@ -1776,12 +1812,23 @@ fun ContactInfoScreen(
         )
     }
 
+    if (ownPhotoMenu) OwnPhotoDialog(
+        onChange = { ownPhotoMenu = false; pickOwnPhoto() },
+        onRemove = { ownPhotoMenu = false; PrivateLabels.setPhoto(chatJid, null) },
+        onDismiss = { ownPhotoMenu = false }
+    )
+    nicknameFor?.let { (ids, now) ->
+        NicknameDialog(now, onSave = { PrivateLabels.setNickname(ids, it); nicknameFor = null }, onDismiss = { nicknameFor = null })
+    }
+
     // Member action modal sheet
     activeMemberActionTarget?.let { target ->
         val liveMeta = participantMeta[target.participantJid] ?: participantMeta[target.chatJid]
         val pChatJid = resolveMemberChatJid(target.participantJid, liveMeta).ifBlank { target.chatJid }
         val pPhone = resolveMemberDisplayPhone(target.participantJid, liveMeta).ifBlank { target.phone }
-        val pName = liveMeta?.savedName?.ifBlank { liveMeta.pushName }?.takeIf { it.isNotBlank() }
+        val pIds = listOf(target.participantJid, pChatJid).map(com.wa.beastclient.domain.contacts.ParticipantDisplayResolver::stripDevice).distinct()
+        val pNickname = PrivateLabels.nickname(pIds)
+        val pName = pNickname ?: liveMeta?.savedName?.ifBlank { liveMeta.pushName }?.takeIf { it.isNotBlank() }
             ?: target.displayName
         val pAvatar = liveMeta?.avatarPath?.takeIf { it.isNotBlank() } ?: target.avatarPath
 
@@ -1877,6 +1924,10 @@ fun ContactInfoScreen(
                         Icon(Icons.Rounded.Call, null, tint = colors.accentGreen)
                         Text(appString(R.string.contact_info_voice_call, pName), color = colors.textPrimary, fontSize = WuppTextSize.BodyLarge)
                     }
+                }
+                MemberActionRow(Icons.Rounded.Edit, appString(R.string.own_nickname_title)) {
+                    activeMemberActionTarget = null
+                    nicknameFor = pIds to pNickname.orEmpty()
                 }
                 if (isSelfAdmin) {
                     val targetIsAdmin = isGroupMemberAdmin(target.participantJid, pChatJid, liveMeta, groupAdmins)

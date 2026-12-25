@@ -317,6 +317,11 @@ open class MainActivity : FragmentActivity() {
                 LaunchedEffect(Unit) { WaRealtimeService.startDemoUi(this@MainActivity) }
             }
             val backStack = rememberNavBackStack(WuppRoute.Home)
+            LaunchedEffect(backStack.toList()) {
+                AppLockManager.keepLockedChatsOpen(
+                    backStack.mapNotNullTo(HashSet()) { (it as? WuppRoute.Chat)?.chatJid ?: (it as? WuppRoute.ContactInfo)?.chatJid }
+                )
+            }
             // Tell the slow-frame log which screen is showing.
             val perfScreen = com.wa.beastclient.ui.navigation.perfScreenLabel(backStack.lastOrNull())
             LaunchedEffect(perfScreen) {
@@ -632,6 +637,7 @@ open class MainActivity : FragmentActivity() {
                                         onDispose { com.wa.beastclient.core.perf.FrameJankMonitor.opening = false }
                                     }
                                     androidx.compose.runtime.CompositionLocalProvider(LocalScreenSettled provides chatSettled) {
+                                        com.wa.beastclient.ui.components.LockedChatGate(route.chatJid, vm, { WuppBackStackOps.popBack(backStack) }) {
                                         ChatScreen(
                                             chatJid = route.chatJid,
                                             viewModel = vm,
@@ -639,15 +645,18 @@ open class MainActivity : FragmentActivity() {
                                             onOpenContactInfo = { jid -> WuppBackStackOps.openContactInfo(backStack, jid) },
                                             onNavigateToChat = { jid -> WuppBackStackOps.pushChat(backStack, jid) }
                                         )
+                                        }
                                     }
                                 }
                                 entry<WuppRoute.ContactInfo> { route ->
-                                    ContactInfoScreen(
-                                        chatJid = route.chatJid,
-                                        viewModel = vm,
-                                        onBack = { WuppBackStackOps.popBack(backStack) },
-                                        onOpenChat = { jid -> WuppBackStackOps.pushChat(backStack, jid) }
-                                    )
+                                    com.wa.beastclient.ui.components.LockedChatGate(route.chatJid, vm, { WuppBackStackOps.popBack(backStack) }) {
+                                        ContactInfoScreen(
+                                            chatJid = route.chatJid,
+                                            viewModel = vm,
+                                            onBack = { WuppBackStackOps.popBack(backStack) },
+                                            onOpenChat = { jid -> WuppBackStackOps.pushChat(backStack, jid) }
+                                        )
+                                    }
                                 }
                             }
                         )

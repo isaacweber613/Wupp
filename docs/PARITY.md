@@ -94,6 +94,11 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Clear the media of selected messages, keep the messages | built |
 | Save the current look as a named theme | built |
 | Glass blur strength | built |
+| Swipe a chat to pin or archive | built, off by default |
+| Strip with connection and unread count | built, off by default |
+| Search filters: all, messages, media | built |
+| Fingerprint or PIN when opening a locked chat | built, when App Lock is on |
+| Your own photo for a chat, sound per chat, nicknames for group members | built, stay on the phone |
 | Message box styles | missing |
 | Always online, mass sending above WhatsApp's limits | left out on purpose: raises the ban risk |
 
