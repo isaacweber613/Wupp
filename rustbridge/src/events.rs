@@ -1672,6 +1672,14 @@ async fn process_history_sync(runtime: Arc<BridgeRuntime>, lazy: LazyHistorySync
                         .unwrap_or(def);
                     crate::polls::apply_history_votes(&runtime, &poll_chat, &msg_id, &def, &web_msg.poll_updates);
                 }
+                if let Some(ev) = msg_body.get_base_message().event_message.as_option() {
+                    let chat = info.source.chat.to_string();
+                    if let Some(secret) = web_msg.message_secret.as_ref() {
+                        let creator = info.source.sender.to_non_ad().to_string();
+                        crate::chat_events::remember(&runtime, &msg_id, &chat, &creator, secret, ev).await;
+                    }
+                    crate::chat_events::apply_history_answers(&runtime, &chat, &msg_id, &web_msg.event_responses);
+                }
             }
 
             match normalize_message(&runtime, &info, msg_body, true).await {
@@ -1679,6 +1687,7 @@ async fn process_history_sync(runtime: Arc<BridgeRuntime>, lazy: LazyHistorySync
                     if let Some(st) = synced_status {
                         m["deliveryStatus"] = json!(st);
                     }
+                    crate::live_location::add_history(&mut m, &web_msg);
                     msgs_batch.push(m)
                 }
                 NormalizedItem::Reaction(r) => rx_batch.push(r),

@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.0] - 2026-12-25
+
+### ✨ New
+- Communities: create one, add or remove groups, see its members, change its name, description and photo, and leave or close it.
+- Events: create, edit or cancel one in a chat, add a call link, and answer going, maybe or not going.
+- Live locations people share with you show when they were updated and when they ended.
+- Find channels: suggestions, search, a look inside, follow, unfollow and mute. Only when channels are turned on.
+- Put stickers in packs of your own: press and hold a sticker, then name the pack.
+- Search emoji by what they mean, in your phone's language and in English.
+- A home screen widget with your newest chats. Locked and archived chats never show in it.
+
+### 🐛 Fixes
+- Muting a channel now mutes its updates.
+
 ## [0.7.0] - 2026-12-25
 
 ### ✨ New

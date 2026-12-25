@@ -114,6 +114,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
@@ -633,6 +634,9 @@ fun HomeScreen(
     var showPairingDialog by remember { mutableStateOf(false) }
     var showQuickContactPicker by remember { mutableStateOf(false) }
     var newGroupOpen by remember { mutableStateOf(false) }
+    var newCommunityOpen by remember { mutableStateOf(false) }
+    var communityOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var findChannelsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var starredOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showMultiSendComposer by remember { mutableStateOf(false) }
     var showContactQrSheet by remember { mutableStateOf(false) }
@@ -2152,6 +2156,7 @@ fun HomeScreen(
                                 onOpenStatus = { activeStatusViewer = it },
                                 onAddStatus = { mode -> statusComposerInitialMode = mode },
                                 onOpenChannel = handleChatClick,
+                                onFindChannels = { findChannelsOpen = true },
                                 cardVideosAllowed = pagerState.currentPage == pageIndex &&
                                     !pagerState.isScrollInProgress &&
                                     activeStatusViewer == null &&
@@ -2172,7 +2177,8 @@ fun HomeScreen(
                                 onRowBoundsChanged = recordRowBounds,
                                 onChannelLongClick = handleLongClick,
                                 onDismissSelection = { chatSelectionState = ChatSelectionState() },
-                                onOpenChannel = handleChatClick
+                                onOpenChannel = handleChatClick,
+                                onFindChannels = { findChannelsOpen = true }
                             )
 
                             2 -> CommunitiesTab(
@@ -2184,6 +2190,8 @@ fun HomeScreen(
                                 onRowBoundsChanged = recordRowBounds,
                                 onGroupLongClick = handleLongClick,
                                 onDismissSelection = { chatSelectionState = ChatSelectionState() },
+                                onNewCommunity = { newCommunityOpen = true },
+                                onOpenCommunity = { communityOpen = it },
                                 onOpenGroup = handleChatClick
                             )
 
@@ -2521,6 +2529,19 @@ fun HomeScreen(
             }
         )
     }
+
+    SocialPages(
+        viewModel = viewModel,
+        chats = allChats,
+        channels = channels,
+        newCommunity = newCommunityOpen,
+        community = communityOpen,
+        findChannels = findChannelsOpen && !stealth.hideChannels,
+        onNewCommunity = { newCommunityOpen = it },
+        onCommunity = { communityOpen = it },
+        onFindChannels = { findChannelsOpen = it },
+        onOpenChat = onOpenChat
+    )
 
     AnimatedVisibility(
         visible = starredOpen,
@@ -4851,7 +4872,7 @@ private fun chatPreviewSender(chat: ChatEntity, baseSubtitle: String): String {
 
 /** The small icon WhatsApp puts before a chat's last message in the list. */
 internal enum class ChatPreviewIcon {
-    VOICE, AUDIO, PHOTO, VIDEO, GIF, DOCUMENT, STICKER, LOCATION, POLL,
+    VOICE, AUDIO, PHOTO, VIDEO, GIF, DOCUMENT, STICKER, LOCATION, POLL, EVENT,
     CALL_IN, CALL_OUT, CALL_MISSED, VIDEO_CALL_IN, VIDEO_CALL_OUT, VIDEO_CALL_MISSED;
 
     val isCall: Boolean get() = ordinal >= CALL_IN.ordinal
@@ -4876,7 +4897,7 @@ internal val LocalLastSenderNicknames = androidx.compose.runtime.compositionLoca
 internal val LocalUnsavedGroupSenders = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
 
 /** Emoji the saved previews start with ("📷 Photo"). The list draws a real icon in their place. */
-private val STORED_PREVIEW_EMOJI = listOf("📷", "🎥", "📄", "💟", "📊", "📍", "📞", "🎤", "🎵")
+private val STORED_PREVIEW_EMOJI = listOf("📷", "🎥", "📄", "💟", "📊", "📅", "📍", "📞", "🎤", "🎵")
 private val VOICE_DURATION_REGEX = Regex("""\((\d+:\d{2})\)\s*$""")
 
 internal fun stripPreviewEmoji(text: String): String {
@@ -4941,6 +4962,7 @@ internal fun resolveChatRowPreview(chat: ChatEntity, unsavedSender: Boolean = fa
         "STICKER" -> ChatPreviewIcon.STICKER
         "LOCATION" -> ChatPreviewIcon.LOCATION
         "POLL" -> ChatPreviewIcon.POLL
+        "EVENT" -> ChatPreviewIcon.EVENT
         else -> null
     } ?: return ChatRowPreview(sender, tilde, null, base)
 
@@ -5518,6 +5540,7 @@ private fun ChatPreviewIconGlyph(icon: ChatPreviewIcon, tint: Color) {
         ChatPreviewIcon.STICKER -> Icons.Rounded.EmojiEmotions
         ChatPreviewIcon.LOCATION -> Icons.Rounded.LocationOn
         ChatPreviewIcon.POLL -> Icons.Rounded.Poll
+        ChatPreviewIcon.EVENT -> Icons.Rounded.CalendarMonth
         ChatPreviewIcon.CALL_IN -> Icons.AutoMirrored.Rounded.PhoneCallback
         ChatPreviewIcon.CALL_OUT -> Icons.AutoMirrored.Rounded.PhoneForwarded
         ChatPreviewIcon.CALL_MISSED -> Icons.AutoMirrored.Rounded.PhoneMissed
@@ -5539,7 +5562,7 @@ private fun ChatPreviewIconGlyph(icon: ChatPreviewIcon, tint: Color) {
 }
 
 @Composable
-private fun ChannelsTabContent(
+internal fun ChannelsTabContent(
     channels: List<ChatEntity>,
     searchQuery: String,
     listState: LazyListState,
@@ -5549,7 +5572,8 @@ private fun ChannelsTabContent(
     onRowBoundsChanged: (String, Rect) -> Unit = { _, _ -> },
     onChannelLongClick: (ChatEntity) -> Unit = {},
     onDismissSelection: () -> Unit = {},
-    onOpenChannel: (ChatEntity) -> Unit
+    onOpenChannel: (ChatEntity) -> Unit,
+    onFindChannels: () -> Unit
 ) {
     val colors = LocalWaColors.current
     val filteredChannels = remember(channels, searchQuery) {
@@ -5572,8 +5596,8 @@ private fun ChannelsTabContent(
         contentPadding = PaddingValues(top = 8.dp, bottom = bottomPadding + 16.dp)
     ) {
         item(key = "channels_tab_header") {
-            Text(
-                text = stringResource(R.string.nav_channels),
+            ChannelsHeader(
+                onFindChannels = onFindChannels,
                 fontWeight = FontWeight.Bold,
                 fontSize = WuppTextSize.Headline,
                 color = colors.textPrimary,
@@ -5634,6 +5658,7 @@ private fun UpdatesStatusTab(
     onOpenStatus: (StatusEntity) -> Unit,
     onAddStatus: (StatusComposerMode) -> Unit,
     onOpenChannel: (ChatEntity) -> Unit,
+    onFindChannels: () -> Unit,
     /** True while this tab is the one on screen with nothing covering it. */
     cardVideosAllowed: Boolean = false
 ) {
@@ -5894,8 +5919,8 @@ private fun UpdatesStatusTab(
 
         if (!hideChannels) {
             item(key = "updates_channels_header") {
-                Text(
-                    text = stringResource(R.string.nav_channels),
+                ChannelsHeader(
+                    onFindChannels = onFindChannels,
                     fontWeight = FontWeight.Bold,
                     fontSize = WuppTextSize.Headline,
                     color = colors.textPrimary,
@@ -6642,7 +6667,7 @@ private fun ChannelListRow(
 }
 
 @Composable
-private fun CommunitiesTab(
+internal fun CommunitiesTab(
     allChats: List<ChatEntity>,
     listState: LazyListState,
     bottomPadding: Dp = 96.dp,
@@ -6651,12 +6676,12 @@ private fun CommunitiesTab(
     onRowBoundsChanged: (String, Rect) -> Unit = { _, _ -> },
     onGroupLongClick: (ChatEntity) -> Unit = {},
     onDismissSelection: () -> Unit = {},
+    onNewCommunity: () -> Unit,
+    onOpenCommunity: (String) -> Unit,
     onOpenGroup: (ChatEntity) -> Unit
 ) {
     val colors = LocalWaColors.current
-    val context = LocalContext.current
     var expandedCommunities by remember { mutableStateOf(setOf<String>()) }
-    var showNewCommunityDialog by remember { mutableStateOf(false) }
 
     val groups = remember(allChats) { allChats.filter { it.isGroup } }
     val parentByJid = remember(groups) {
@@ -6688,43 +6713,6 @@ private fun CommunitiesTab(
             )
     }
 
-    if (showNewCommunityDialog) {
-        val whatsappLaunchIntent = remember(context) {
-            context.packageManager.getLaunchIntentForPackage("com.whatsapp")
-        }
-        AlertDialog(
-            onDismissRequest = { showNewCommunityDialog = false },
-            containerColor = colors.elevatedBar,
-            title = {
-                Text(appString(R.string.ui_home_new_community), color = colors.textPrimary, fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Text(
-                    text = appString(R.string.home_whatsapp_only_allows_creating_new_communities),
-                    color = colors.textSecondary,
-                    fontSize = 13.5.sp
-                )
-            },
-            dismissButton = {
-                TextButton(onClick = { showNewCommunityDialog = false }) {
-                    Text(appString(R.string.common_close), color = colors.textSecondary)
-                }
-            },
-            confirmButton = {
-                if (whatsappLaunchIntent != null) {
-                    TextButton(
-                        onClick = {
-                            showNewCommunityDialog = false
-                            runCatching { context.startActivity(whatsappLaunchIntent) }
-                        }
-                    ) {
-                        Text(appString(R.string.home_open_whatsapp), color = colors.accentGreen)
-                    }
-                }
-            }
-        )
-    }
-
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -6744,7 +6732,7 @@ private fun CommunitiesTab(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { showNewCommunityDialog = true }
+                    .clickable(onClick = onNewCommunity)
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -6848,14 +6836,7 @@ private fun CommunitiesTab(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            val announcement = children.firstOrNull { it.isDefaultSubgroup } ?: children.firstOrNull()
-                            if (announcement != null) {
-                                onOpenGroup(announcement)
-                            } else if (parentChat != null) {
-                                onOpenGroup(parentChat)
-                            }
-                        }
+                        .clickable { onOpenCommunity(parentJid) }
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

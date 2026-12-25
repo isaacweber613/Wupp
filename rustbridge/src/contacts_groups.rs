@@ -1383,7 +1383,7 @@ pub async fn toggle_newsletter_mute(
     let njid = parse_jid_flexible(nl_jid_str)?;
     client
         .newsletter()
-        .set_follower_mute(&njid, muted)
+        .set_admin_mute(&njid, muted)
         .await
         .map_err(|e| format!("toggle newsletter mute failed: {e}"))
 }

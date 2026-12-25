@@ -54,9 +54,11 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Create a group, add or remove people, admin rights, name, photo, description, leave | built | Tested with made-up chats only; needs a try on a real account |
 | Starred messages that sync | built | Stars set before linking show up only when WhatsApp sends them again |
 | Change your profile photo | built | Same |
-| Follow, leave and find channels | missing | Reading and muting work |
-| Community management | missing | |
-| Events, live location | missing | |
+| Follow, leave and find channels | built | Suggestions, search and preview. Only when channels are turned on |
+| Community management | built | Create, add, remove and join groups, members, edit, leave, close |
+| Events | built | Create, edit, cancel, answer, call link. A guest count is shown but cannot be set |
+| Receiving live location | built | Shows the position, last update and end. Moves after the first position use a group cipher the engine cannot read yet |
+| Sharing your live location | not possible | The engine has no live location cipher, and WhatsApp lists it as unsupported on linked devices of the Business app |
 | Register a number, be the main phone, change number, two-step PIN | impossible | Stays in the official app |
 | Google Drive chat backup | impossible | History comes from the main phone |
 | Payments | impossible | |
@@ -99,6 +101,9 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Search filters: all, messages, media | built |
 | Fingerprint or PIN when opening a locked chat | built, when App Lock is on |
 | Your own photo for a chat, sound per chat, nicknames for group members | built, stay on the phone |
+| Named sticker packs | built |
+| Emoji search by meaning, 7 languages | built |
+| Home screen widget with the newest chats | built, no locked or archived chats |
 | Message box styles | missing |
 | Always online, mass sending above WhatsApp's limits | left out on purpose: raises the ban risk |
 

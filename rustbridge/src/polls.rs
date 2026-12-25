@@ -35,31 +35,31 @@ pub struct PollDefinition {
 }
 
 #[derive(QueryableByName)]
-struct PollMetaRow {
+pub(crate) struct PollMetaRow {
     #[diesel(sql_type = Text)]
-    chat_jid: String,
+    pub chat_jid: String,
     #[diesel(sql_type = Text)]
-    creator_jid: String,
+    pub creator_jid: String,
     #[diesel(sql_type = Binary)]
-    secret: Vec<u8>,
+    pub secret: Vec<u8>,
     #[diesel(sql_type = Text)]
-    options_json: String,
+    pub options_json: String,
 }
 
 #[derive(QueryableByName)]
-struct PendingVoteRow {
+pub(crate) struct PendingVoteRow {
     #[diesel(sql_type = Text)]
-    voter: String,
+    pub voter: String,
     #[diesel(sql_type = Text)]
-    voter_alt: String,
+    pub voter_alt: String,
     #[diesel(sql_type = Integer)]
-    from_me: i32,
+    pub from_me: i32,
     #[diesel(sql_type = Binary)]
-    enc_payload: Vec<u8>,
+    pub enc_payload: Vec<u8>,
     #[diesel(sql_type = Binary)]
-    enc_iv: Vec<u8>,
+    pub enc_iv: Vec<u8>,
     #[diesel(sql_type = BigInt)]
-    ts: i64,
+    pub ts: i64,
 }
 
 pub fn create_tables(conn: &mut SqliteConnection) -> Result<(), StoreError> {
@@ -155,7 +155,7 @@ fn options_from_hashes(options: &[String], hashes: &[Vec<u8>]) -> Vec<String> {
         .collect()
 }
 
-fn emit_vote(runtime: &BridgeRuntime, chat_jid: &str, poll_id: &str, voter: &str, voter_alt: &str, from_me: bool, picked: &[String], ts_ms: i64) {
+pub(crate) fn emit_vote(runtime: &BridgeRuntime, chat_jid: &str, poll_id: &str, voter: &str, voter_alt: &str, from_me: bool, picked: &[String], ts_ms: i64) {
     runtime.emit_json(
         "POLL_VOTE",
         json!({
@@ -171,7 +171,7 @@ fn emit_vote(runtime: &BridgeRuntime, chat_jid: &str, poll_id: &str, voter: &str
     );
 }
 
-async fn load_meta(shared: &SharedSqlite, poll_id: &str) -> Option<PollMetaRow> {
+pub(crate) async fn load_meta(shared: &SharedSqlite, poll_id: &str) -> Option<PollMetaRow> {
     let id = poll_id.to_string();
     shared
         .read(move |conn| {
@@ -221,24 +221,18 @@ async fn decrypt_and_emit(
     }
 }
 
-/// Remembers a poll (sent or received) so its votes can be read, then reads any votes that
-/// arrived before it.
-pub async fn remember_poll(
-    runtime: &Arc<BridgeRuntime>,
+/// Keeps the key of a poll or an event. The first one saved for an id stays.
+pub(crate) async fn save_meta(
+    shared: &SharedSqlite,
     poll_id: &str,
     chat_jid: &str,
     creator_jid: &str,
     secret: &[u8],
-    def: &PollDefinition,
-) {
-    if poll_id.is_empty() || secret.len() != 32 || creator_jid.is_empty() {
-        return;
-    }
-    let Some(shared) = runtime.shared_db_arc() else { return };
+    options_json: String,
+    selectable: i32,
+) -> bool {
     let (id, chat, creator, sec) = (poll_id.to_string(), chat_jid.to_string(), creator_jid.to_string(), secret.to_vec());
-    let options_json = Value::from(def.options.clone()).to_string();
-    let selectable = def.selectable as i32;
-    let saved = shared
+    shared
         .run(move |conn| {
             diesel::sql_query(
                 "INSERT INTO wa_poll_meta (poll_id, chat_jid, creator_jid, secret, options_json, selectable, created_at)
@@ -256,8 +250,26 @@ pub async fn remember_poll(
             .map_err(|e| StoreError::Database(Box::new(e)))?;
             Ok(())
         })
-        .await;
-    if saved.is_err() {
+        .await
+        .is_ok()
+}
+
+/// Remembers a poll (sent or received) so its votes can be read, then reads any votes that
+/// arrived before it.
+pub async fn remember_poll(
+    runtime: &Arc<BridgeRuntime>,
+    poll_id: &str,
+    chat_jid: &str,
+    creator_jid: &str,
+    secret: &[u8],
+    def: &PollDefinition,
+) {
+    if poll_id.is_empty() || secret.len() != 32 || creator_jid.is_empty() {
+        return;
+    }
+    let Some(shared) = runtime.shared_db_arc() else { return };
+    let options_json = Value::from(def.options.clone()).to_string();
+    if !save_meta(&shared, poll_id, chat_jid, creator_jid, secret, options_json, def.selectable as i32).await {
         return;
     }
     drain_pending(runtime, &shared, poll_id).await;
@@ -265,6 +277,13 @@ pub async fn remember_poll(
 
 async fn drain_pending(runtime: &Arc<BridgeRuntime>, shared: &SharedSqlite, poll_id: &str) {
     let Some(meta) = load_meta(shared, poll_id).await else { return };
+    for row in &take_pending(shared, poll_id).await {
+        decrypt_and_emit(runtime, poll_id, &meta, &row.voter, &row.voter_alt, row.from_me != 0, &row.enc_payload, &row.enc_iv, row.ts).await;
+    }
+}
+
+/// Takes the votes or answers that arrived before their poll or event, oldest first.
+pub(crate) async fn take_pending(shared: &SharedSqlite, poll_id: &str) -> Vec<PendingVoteRow> {
     let id = poll_id.to_string();
     let pending = shared
         .read(move |conn| {
@@ -279,10 +298,7 @@ async fn drain_pending(runtime: &Arc<BridgeRuntime>, shared: &SharedSqlite, poll
         .await
         .unwrap_or_default();
     if pending.is_empty() {
-        return;
-    }
-    for row in &pending {
-        decrypt_and_emit(runtime, poll_id, &meta, &row.voter, &row.voter_alt, row.from_me != 0, &row.enc_payload, &row.enc_iv, row.ts).await;
+        return pending;
     }
     let id = poll_id.to_string();
     let _ = shared
@@ -294,6 +310,7 @@ async fn drain_pending(runtime: &Arc<BridgeRuntime>, shared: &SharedSqlite, poll
             Ok(())
         })
         .await;
+    pending
 }
 
 /// Handles one incoming vote (live or from history). Nothing is sent to WhatsApp.
@@ -329,6 +346,16 @@ pub async fn handle_vote(runtime: &Arc<BridgeRuntime>, info: &MessageInfo, updat
         return;
     }
     // The poll isn't here yet; keep the vote until it is.
+    hold_pending(
+        &shared,
+        poll_id,
+        PendingVoteRow { voter, voter_alt, from_me: i32::from(from_me), enc_payload, enc_iv, ts: ts_ms },
+    )
+    .await;
+}
+
+/// Keeps a vote or an answer whose poll or event isn't here yet.
+pub(crate) async fn hold_pending(shared: &SharedSqlite, poll_id: String, row: PendingVoteRow) {
     let cutoff_ms = (crate::runtime::now_secs() - PENDING_TTL_SECS) * 1000;
     let _ = shared
         .run(move |conn| {
@@ -340,12 +367,12 @@ pub async fn handle_vote(runtime: &Arc<BridgeRuntime>, info: &MessageInfo, updat
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             )
             .bind::<Text, _>(poll_id)
-            .bind::<Text, _>(voter)
-            .bind::<Text, _>(voter_alt)
-            .bind::<Integer, _>(i32::from(from_me))
-            .bind::<Binary, _>(enc_payload)
-            .bind::<Binary, _>(enc_iv)
-            .bind::<BigInt, _>(ts_ms)
+            .bind::<Text, _>(row.voter)
+            .bind::<Text, _>(row.voter_alt)
+            .bind::<Integer, _>(row.from_me)
+            .bind::<Binary, _>(row.enc_payload)
+            .bind::<Binary, _>(row.enc_iv)
+            .bind::<BigInt, _>(row.ts)
             .execute(conn)
             .map_err(|e| StoreError::Database(Box::new(e)))?;
             Ok(())
@@ -386,7 +413,7 @@ pub fn apply_history_votes(
 }
 
 /// Who cast a vote kept in history: the participant in a group, the other person in a chat.
-fn history_voter(chat_jid: &str, participant: Option<&str>, remote_jid: Option<&str>) -> String {
+pub(crate) fn history_voter(chat_jid: &str, participant: Option<&str>, remote_jid: Option<&str>) -> String {
     let participant = participant.map(str::trim).filter(|p| !p.is_empty());
     if let Some(p) = participant {
         return canonical_jid_str(p);

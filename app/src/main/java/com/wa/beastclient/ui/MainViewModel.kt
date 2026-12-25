@@ -1814,6 +1814,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return done
     }
 
+    /** One request for communities or channels, asked for by a tap. Null when it failed; the person was told. */
+    suspend fun social(action: String, args: Map<String, Any?>, keepMs: Long = 0L): JSONObject? = try {
+        com.wa.beastclient.core.service.Social.call(action, args, keepMs)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        android.util.Log.w("MainViewModel", "$action failed: ${t.message}")
+        showToast(
+            appString(if (t is com.wa.beastclient.core.service.Social.NotConnected) R.string.group_offline else R.string.social_failed)
+        )
+        null
+    }
+
+    fun toast(messageRes: Int) = showToast(appString(messageRes))
+
     suspend fun renameGroup(groupJid: String, name: String): Boolean {
         if (groupAction("subject", groupJid, name) == null) return false
         withContext(Dispatchers.IO) { dao.getChat(groupJid)?.let { dao.upsertSyncedGroups(listOf(it.copy(name = name))) } }

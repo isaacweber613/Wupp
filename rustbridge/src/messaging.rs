@@ -168,6 +168,30 @@ pub async fn normalize_message(
             .unwrap_or_default();
 
         if let Some(edited) = proto_msg.edited_message.as_option() {
+            let new_base = edited.get_base_message();
+            if let Some(ev) = new_base.event_message.as_option() {
+                if !from_history {
+                    crate::chat_events::handle_edit(runtime, info, &target_id, ev).await;
+                }
+                return NormalizedItem::None;
+            }
+            if let Some(live) = new_base.live_location_message.as_option() {
+                if !from_history {
+                    runtime.emit_json(
+                        "MESSAGE_CARD_UPDATE",
+                        json!({
+                            "chatJid": chat_jid,
+                            "id": target_id,
+                            "senderJid": sender_jid,
+                            "altSenderJid": alt_sender_jid,
+                            "isFromMe": info.source.is_from_me,
+                            "body": crate::live_location::body(live),
+                            "interactive": { "live": crate::live_location::details(live, ts_ms) },
+                        }),
+                    );
+                }
+                return NormalizedItem::None;
+            }
             let new_body = extract_text_or_caption(edited);
             if !from_history {
                 runtime.emit_json(
@@ -318,6 +342,15 @@ pub async fn normalize_message(
     // Someone added an option to a poll that allows it. Never a chat bubble either.
     if let Some(add) = base.poll_add_option_message.as_option() {
         crate::polls::handle_add_option(runtime, add).await;
+        return NormalizedItem::None;
+    }
+
+    // Someone's answer to an event, or a change to one the engine could not open by itself.
+    if let Some(answer) = base.enc_event_response_message.as_option() {
+        crate::chat_events::handle_answer(runtime, info, answer).await;
+        return NormalizedItem::None;
+    }
+    if crate::chat_events::handle_locked_edit(runtime, info, base).await {
         return NormalizedItem::None;
     }
 
@@ -501,6 +534,14 @@ pub async fn normalize_message(
         .await;
     }
 
+    // Events: keep the key here, so answers can be read and sent.
+    if let Some(ev) = base.event_message.as_option()
+        && let Some(secret) = crate::polls::extract_secret(raw_msg, base)
+    {
+        let creator = info.source.sender.to_non_ad().to_string();
+        crate::chat_events::remember(runtime, &msg_id, &info.source.chat.to_string(), &creator, &secret, ev).await;
+    }
+
     let mut payload = json!({
         "id": msg_id,
         "chatJid": chat_jid,
@@ -565,6 +606,12 @@ pub async fn normalize_message(
         && let Some(card) = crate::interactive::extract(base)
     {
         payload["interactive"] = card.to_json();
+    }
+    if let Some(ev) = base.event_message.as_option() {
+        payload["interactive"] = json!({ "event": crate::chat_events::details(ev) });
+    }
+    if let Some(live) = base.live_location_message.as_option() {
+        payload["interactive"] = json!({ "live": crate::live_location::details(live, ts_ms) });
     }
 
     if !from_history {
@@ -1009,7 +1056,7 @@ fn sticker_sound_meta(
     }
 }
 
-fn classify_message(
+pub(crate) fn classify_message(
     base: &wa::Message,
     msg_id: &str,
     chat_jid: &str,
@@ -1247,20 +1294,9 @@ fn classify_message(
         );
     }
     if let Some(live) = base.live_location_message.as_option() {
-        let cap = live.caption.clone().unwrap_or_default().trim().to_string();
-        let label = if cap.is_empty() {
-            "Live location".to_string()
-        } else {
-            format!("Live location — {cap}")
-        };
-        let coords = format!(
-            "{:.5}, {:.5} ({label})",
-            live.degrees_latitude.unwrap_or(0.0),
-            live.degrees_longitude.unwrap_or(0.0),
-        );
         return (
             "LOCATION".into(),
-            coords,
+            crate::live_location::body(live),
             String::new(),
             "application/x-wa-location-live".into(),
             String::new(),
@@ -1296,6 +1332,19 @@ fn classify_message(
         return (
             "POLL".into(),
             poll.name.clone().unwrap_or_else(|| "Poll".into()),
+            String::new(),
+            String::new(),
+            String::new(),
+            0,
+            0,
+            String::new(),
+            None,
+        );
+    }
+    if let Some(ev) = base.event_message.as_option() {
+        return (
+            "EVENT".into(),
+            ev.name.clone().unwrap_or_default(),
             String::new(),
             String::new(),
             String::new(),
@@ -2834,7 +2883,7 @@ pub async fn set_chat_mute_remote(
     if chat.is_newsletter() {
         return client
             .newsletter()
-            .set_follower_mute(&chat, muted)
+            .set_admin_mute(&chat, muted)
             .await
             .map_err(|e| format!("toggle newsletter mute failed: {e}"));
     }
