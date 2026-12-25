@@ -526,7 +526,7 @@
     <string name="ui_chat_place_call_anyway">الاتصال على أي حال</string>
     <string name="ui_chat_choose_how_to_delete_the">اختر طريقة حذف الرسائل المحددة.</string>
     <string name="ui_chat_contact_info">معلومات جهة الاتصال</string>
-    <string name="ui_contact_info_wallpaper_sound">الخلفية والصوت</string>
+    <string name="ui_contact_info_wallpaper_sound">الخلفية</string>
     <string name="ui_contact_info_privacy_overrides">تخصيص الخصوصية</string>
     <string name="ui_contact_info_clear_chat">مسح الدردشة</string>
     <string name="ui_contact_info_search_members">ابحث في الأعضاء...</string>
@@ -2526,4 +2526,24 @@
     <string name="look_delete">حذف %1$s</string>
     <string name="mods_glass_blur">ضبابية الزجاج</string>
     <string name="storage_tap_to_clear">اضغط على نوع لمسحه</string>
+    <string name="mods_swipe_chats">سحب الدردشات</string>
+    <string name="mods_swipe_chats_sub">لليمين للتثبيت ولليسار للأرشفة. بدّل علامات التبويب من الشريط.</string>
+    <string name="mods_status_strip">شريط الحالة</string>
+    <string name="mods_status_strip_sub">الاتصال وعدد غير المقروء فوق الدردشات</string>
+    <string name="strip_connected">متصل</string>
+    <string name="strip_connecting">جارٍ الاتصال…</string>
+    <string name="strip_offline">وضع الطيران</string>
+    <string name="strip_unread">غير مقروء: %1$d</string>
+    <string name="search_scope_media">الوسائط</string>
+    <string name="search_nothing">لا توجد نتائج</string>
+    <string name="locked_chat_title">هذه الدردشة مقفلة</string>
+    <string name="locked_chat_unlock">فتح الدردشة</string>
+    <string name="own_sound_title">صوت الإشعار</string>
+    <string name="own_sound_default">افتراضي</string>
+    <string name="own_sound_none">صامت</string>
+    <string name="own_photo_title">صورة مخصصة للدردشة</string>
+    <string name="own_photo_sub">أنت فقط من يراها</string>
+    <string name="own_photo_change">تغيير</string>
+    <string name="own_photo_remove">إزالة</string>
+    <string name="own_nickname_title">لقب خاص</string>
 </resources>

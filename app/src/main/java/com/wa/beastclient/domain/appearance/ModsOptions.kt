@@ -21,7 +21,11 @@ data class ModsConfig(
     /** 0 = square photos, 100 = round. */
     val photoCorners: Int = 100,
     val hideCallButtons: Boolean = false,
-    val hideStatusLine: Boolean = false
+    val hideStatusLine: Boolean = false,
+    /** Swipe a chat to pin or archive it. */
+    val swipeChats: Boolean = false,
+    /** Connection and unread count above the chats. */
+    val statusStrip: Boolean = false
 ) {
     companion object {
         const val HEADER_TEAL = 0xFF008069L
@@ -42,7 +46,9 @@ internal fun modsToMap(c: ModsConfig): Map<String, String> = linkedMapOf(
     "hidePlusButton" to c.hidePlusButton.toString(),
     "photoCorners" to c.photoCorners.toString(),
     "hideCallButtons" to c.hideCallButtons.toString(),
-    "hideStatusLine" to c.hideStatusLine.toString()
+    "hideStatusLine" to c.hideStatusLine.toString(),
+    "swipeChats" to c.swipeChats.toString(),
+    "statusStrip" to c.statusStrip.toString()
 )
 
 /** Missing or broken values fall back to the defaults. */
@@ -59,7 +65,9 @@ internal fun modsFromMap(m: Map<String, String>): ModsConfig {
         hidePlusButton = flag("hidePlusButton", d.hidePlusButton),
         photoCorners = m["photoCorners"]?.toIntOrNull()?.coerceIn(0, 100) ?: d.photoCorners,
         hideCallButtons = flag("hideCallButtons", d.hideCallButtons),
-        hideStatusLine = flag("hideStatusLine", d.hideStatusLine)
+        hideStatusLine = flag("hideStatusLine", d.hideStatusLine),
+        swipeChats = flag("swipeChats", d.swipeChats),
+        statusStrip = flag("statusStrip", d.statusStrip)
     )
 }
 

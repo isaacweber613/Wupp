@@ -5,6 +5,7 @@ import com.wa.beastclient.data.db.ContactEntity
 import com.wa.beastclient.data.db.GroupReceiptEntity
 import com.wa.beastclient.data.db.MessageReactionEntity
 import com.wa.beastclient.data.db.WaDao
+import com.wa.beastclient.domain.chat.PrivateLabels
 import com.wa.beastclient.ui.ResolvedParticipantUi
 import java.util.concurrent.atomic.AtomicLong
 
@@ -274,7 +275,8 @@ object ParticipantDisplayResolver {
         senderPushByJid: Map<String, String> = emptyMap(),
         lidToPn: Map<String, String> = emptyMap(),
         prefixPushWithTilde: Boolean = true,
-        isGroupAnnounceLocked: Boolean = false
+        isGroupAnnounceLocked: Boolean = false,
+        useNicknames: Boolean = true
     ): ParticipantDisplayResult {
         val cleanJid = stripDevice(rawJidOrText)
         val meta = lookupMeta(cleanJid, participantMeta, lidToPn)
@@ -326,7 +328,8 @@ object ParticipantDisplayResolver {
             ?: chatMatch?.avatarPath?.takeIf { it.isNotBlank() }
             ?: contactMatch?.avatarPath?.takeIf { it.isNotBlank() }
 
-        val savedName = sequenceOf(
+        // Your own nickname for them comes before every other name.
+        val savedName = (if (useNicknames) PrivateLabels.nickname(jidCandidates) else null) ?: sequenceOf(
             meta?.savedName,
             contactMatch?.takeIf { it.isSaved }?.name,
             chatMatch?.takeIf { !it.isGroup }?.name

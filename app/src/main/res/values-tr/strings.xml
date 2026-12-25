@@ -1744,7 +1744,7 @@
     <string name="ui_chat_place_call_anyway">Yine de ara</string>
     <string name="ui_chat_choose_how_to_delete_the">Seçilen mesajların nasıl silineceğini seçin.</string>
     <string name="ui_chat_contact_info">Kişi bilgisi</string>
-    <string name="ui_contact_info_wallpaper_sound">Duvar kağıdı ve ses</string>
+    <string name="ui_contact_info_wallpaper_sound">Duvar kağıdı</string>
     <string name="ui_contact_info_privacy_overrides">Özel gizlilik ayarları</string>
     <string name="ui_contact_info_clear_chat">Sohbeti temizle</string>
     <string name="ui_contact_info_search_members">Üye ara…</string>
@@ -2495,4 +2495,24 @@
     <string name="look_delete">%1$s sil</string>
     <string name="mods_glass_blur">Cam bulanıklığı</string>
     <string name="storage_tap_to_clear">Silmek için bir türe dokunun</string>
+    <string name="mods_swipe_chats">Sohbetleri kaydır</string>
+    <string name="mods_swipe_chats_sub">Sağa sabitle, sola arşivle. Sekmeler çubuktan değişir.</string>
+    <string name="mods_status_strip">Durum şeridi</string>
+    <string name="mods_status_strip_sub">Sohbetlerin üstünde bağlantı ve okunmamış sayısı</string>
+    <string name="strip_connected">Bağlı</string>
+    <string name="strip_connecting">Bağlanıyor…</string>
+    <string name="strip_offline">Uçak modu</string>
+    <string name="strip_unread">Okunmamış: %1$d</string>
+    <string name="search_scope_media">Medya</string>
+    <string name="search_nothing">Sonuç yok</string>
+    <string name="locked_chat_title">Bu sohbet kilitli</string>
+    <string name="locked_chat_unlock">Sohbetin kilidini aç</string>
+    <string name="own_sound_title">Bildirim sesi</string>
+    <string name="own_sound_default">Varsayılan</string>
+    <string name="own_sound_none">Sessiz</string>
+    <string name="own_photo_title">Özel sohbet fotoğrafı</string>
+    <string name="own_photo_sub">Yalnızca sen görürsün</string>
+    <string name="own_photo_change">Değiştir</string>
+    <string name="own_photo_remove">Kaldır</string>
+    <string name="own_nickname_title">Özel takma ad</string>
 </resources>

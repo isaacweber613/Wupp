@@ -1243,6 +1243,19 @@ interface WaDao {
     )
     suspend fun searchMessagesFts(ftsQuery: String): List<MessageEntity>
 
+    /** Photos, videos, voice notes and files that mention [query], or that are in one of [chatJids]. */
+    @Query(
+        """
+        SELECT * FROM messages
+        WHERE msg_type IN ('IMAGE', 'VIDEO', 'GIF', 'PTT', 'AUDIO', 'DOCUMENT')
+        AND is_view_once = 0 AND chat_jid != 'status@broadcast'
+        AND (body LIKE '%' || :query || '%' OR audio_transcript LIKE '%' || :query || '%' OR chat_jid IN (:chatJids))
+        ORDER BY timestamp DESC
+        LIMIT 200
+        """
+    )
+    suspend fun searchMedia(query: String, chatJids: List<String>): List<MessageEntity>
+
     @Query(
         """
         SELECT * FROM messages

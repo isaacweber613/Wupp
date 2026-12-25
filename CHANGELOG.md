@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0] - 2026-12-25
+
+### ✨ New
+- Swipe a chat right to pin it, left to archive it. Turn it on in Tealo settings > Home screen.
+- A strip above the chats with the connection and unread count. Turn it on in the same place.
+- Search shows All, Messages or Media, and a result opens at that message.
+- With App Lock on, a locked chat asks for your fingerprint or PIN.
+- Your own photo for any chat, a notification sound for each chat, and private nicknames for group members. Only you see them.
+
 ## [0.6.0] - 2026-12-25
 
 ### ✨ New

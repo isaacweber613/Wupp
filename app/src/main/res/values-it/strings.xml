@@ -552,7 +552,7 @@
     <string name="ui_chat_place_call_anyway">Chiama comunque</string>
     <string name="ui_chat_choose_how_to_delete_the">Scegli come eliminare i messaggi selezionati.</string>
     <string name="ui_chat_contact_info">Info contatto</string>
-    <string name="ui_contact_info_wallpaper_sound">Sfondo e suono</string>
+    <string name="ui_contact_info_wallpaper_sound">Sfondo</string>
     <string name="ui_contact_info_privacy_overrides">Privacy personalizzata</string>
     <string name="ui_contact_info_clear_chat">Svuota chat</string>
     <string name="ui_contact_info_search_members">Cerca membri…</string>
@@ -2510,4 +2510,24 @@
     <string name="look_delete">Elimina %1$s</string>
     <string name="mods_glass_blur">Sfocatura vetro</string>
     <string name="storage_tap_to_clear">Tocca un tipo per eliminarlo</string>
+    <string name="mods_swipe_chats">Scorri le chat</string>
+    <string name="mods_swipe_chats_sub">A destra per fissare, a sinistra per archiviare. Le schede si cambiano dalla barra.</string>
+    <string name="mods_status_strip">Striscia di stato</string>
+    <string name="mods_status_strip_sub">Connessione e non letti sopra le chat</string>
+    <string name="strip_connected">Connesso</string>
+    <string name="strip_connecting">Connessione…</string>
+    <string name="strip_offline">Modalità aereo</string>
+    <string name="strip_unread">Non letti: %1$d</string>
+    <string name="search_scope_media">Media</string>
+    <string name="search_nothing">Nessun risultato</string>
+    <string name="locked_chat_title">Questa chat è bloccata</string>
+    <string name="locked_chat_unlock">Sblocca chat</string>
+    <string name="own_sound_title">Suono di notifica</string>
+    <string name="own_sound_default">Predefinito</string>
+    <string name="own_sound_none">Silenzioso</string>
+    <string name="own_photo_title">Foto chat personalizzata</string>
+    <string name="own_photo_sub">Lo vedi solo tu</string>
+    <string name="own_photo_change">Cambia</string>
+    <string name="own_photo_remove">Rimuovi</string>
+    <string name="own_nickname_title">Soprannome privato</string>
 </resources>
