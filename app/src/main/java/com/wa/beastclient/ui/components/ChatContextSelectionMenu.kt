@@ -90,6 +90,10 @@ internal data class ChatSelectionState(
 
     fun isSelected(jid: String): Boolean =
         singleTarget?.jid == jid || jid in multiSelectedJids
+
+    /** The same selection without the floating menu: one held chat counts as a selection of one. */
+    fun inBar(): ChatSelectionState =
+        singleTarget?.let { ChatSelectionState(multiSelectedJids = setOf(it.jid)) } ?: this
 }
 
 internal fun applyChatLongPress(

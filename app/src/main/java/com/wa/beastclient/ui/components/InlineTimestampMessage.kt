@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Star
 import com.wa.beastclient.ui.icons.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -441,6 +442,9 @@ fun InlineTimestampMessage(
     }
 }
 
+/** True inside the bubble of a starred message. */
+val LocalMessageStarred = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 fun MessageMetaCluster(
     timeText: String,
@@ -474,6 +478,14 @@ fun MessageMetaCluster(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
+        if (LocalMessageStarred.current) {
+            Icon(
+                imageVector = Icons.Rounded.Star,
+                contentDescription = appString(R.string.star_marked),
+                modifier = Modifier.size(12.dp),
+                tint = secondary
+            )
+        }
         if (isPinned) {
             Icon(
                 imageVector = Icons.Rounded.PushPin,

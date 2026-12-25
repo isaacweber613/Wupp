@@ -94,7 +94,6 @@ class VoiceNoteWaveformScreenshotTest {
                             ) {
                                 VoiceNoteBubble(
                                     msg = msg,
-                                    ghostPlayedActive = false,
                                     onManualSendPlayedReceipt = {}
                                 )
                             }

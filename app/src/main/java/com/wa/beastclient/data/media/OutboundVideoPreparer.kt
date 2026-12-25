@@ -121,13 +121,38 @@ object OutboundVideoPreparer {
         }
     }
 
+    /** Cuts [partMs] out of [source] into its own sendable file, or null when that fails. */
+    suspend fun clip(context: Context, source: File, containerMime: String, partMs: LongRange): File? {
+        val probe = probe(source, containerMime)
+        val dest = File(context.cacheDir, "status_part_${partMs.first}_${System.currentTimeMillis()}.mp4")
+        val error = try {
+            conversionLock.withLock {
+                transcodeToH264Aac(
+                    context.applicationContext,
+                    source,
+                    dest,
+                    downscaleTo = VideoSendPolicy.downscaleTarget(probe),
+                    limitFps = probe.frameRate > VideoSendPolicy.MAX_FRAME_RATE,
+                    partMs = partMs
+                )
+            }
+        } catch (e: CancellationException) {
+            runCatching { dest.delete() }
+            throw e
+        }
+        if (error == null && dest.length() > 0L) return dest
+        runCatching { dest.delete() }
+        return null
+    }
+
     /** Returns null on success, otherwise a short error description. */
     private suspend fun transcodeToH264Aac(
         context: Context,
         src: File,
         dest: File,
         downscaleTo: Pair<Int, Int>?,
-        limitFps: Boolean
+        limitFps: Boolean,
+        partMs: LongRange? = null
     ): String? =
         withContext(Dispatchers.Main) {
             suspendCancellableCoroutine<String?> { cont ->
@@ -161,7 +186,15 @@ object OutboundVideoPreparer {
                     return@suspendCancellableCoroutine
                 }
                 try {
-                    val itemBuilder = EditedMediaItem.Builder(MediaItem.fromUri(android.net.Uri.fromFile(src)))
+                    val itemBuilder = EditedMediaItem.Builder(
+                        MediaItem.Builder().setUri(android.net.Uri.fromFile(src)).apply {
+                            partMs?.let {
+                                setClippingConfiguration(
+                                    MediaItem.ClippingConfiguration.Builder().setStartPositionMs(it.first).setEndPositionMs(it.last).build()
+                                )
+                            }
+                        }.build()
+                    )
                     val videoEffects = mutableListOf<Effect>()
                     // Only set when the short side is above 1080, so this never upscales.
                     downscaleTo?.let { (w, h) ->

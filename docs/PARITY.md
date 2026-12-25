@@ -24,7 +24,7 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Search and filters | Rounded search field, chips, archived row | Same sizes and spacing | done |
 | Chat rows | Round photo, name, preview, time and badge | Same sizes and weights, colored default photos | done |
 | Bottom bar | Chats, Updates, Communities, Calls, You | Same five, own drawings of the icons, your photo on You | done |
-| Selecting chats | Action bar on the first long-press | One chat opens a floating menu, two or more the bar | missing |
+| Selecting chats | Action bar on the first long-press | Same, from the first chat | built |
 | Chat header | Back arrow, photo, name, video, call, menu | Same. Last seen only shows while you are not hiding your own | done |
 | Bubbles | Tail on top corner, own green, grey or white | Same sizes, gaps and tail | done |
 | Replies | Box to the bubble edge, colored bar and name | Same | done |
@@ -33,26 +33,27 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Vibration | Short buzz on swipe to reply, recording, reactions | Same lengths and strengths | built |
 | Chat background | Line drawings | 40 own drawings | done |
 | Message bar | Emoji, text, attach, camera, green mic circle | Same order and sizes | done |
-| Attach sheet | Grid of round icons | Upstream's tile tray | missing |
-| Updates | Status cards, then channels | Same order; details to compare | built |
+| Attach sheet | Grid of round icons | Same order; schedule, quality and silent mention come last | built |
+| Updates | Status list with rings, two buttons, channels | Same list and sizes. Channels only when turned on | built |
 | Calls | Actions on top, then recent calls | New call, filters, then the list | built |
-| Settings | Profile, then a plain list | Plain list; sub-pages still use cards | built |
-| Contact and group info | Large photo, action buttons | Upstream's layout | missing |
+| Settings | Profile, then a plain list | Only the regular options; the extra ones are in Tealo settings. Sub-pages still use cards | built |
+| Contact and group info | Large photo, action buttons, media strip, rows, members | Same order, own icons | built |
 
 ## Features
 
 | Feature | Status | Notes |
 |---|---|---|
 | Text, photos, videos, voice notes, files, contacts, location | built | |
+| Select, save or share many voice notes, photos and files at once | built | In a chat or on the media page of a contact; view-once is left out |
 | Replies, reactions, edits, delete for everyone, forwards, polls, pins | built | |
 | Voice and video calls | built | |
 | Post, view and reply to statuses | built | |
 | Disappearing messages, archive, mute, block, privacy settings | built | |
 | Chat lists, drafts, chat lock, app lock | built | |
 | Open and save view-once media | built | Works only when WhatsApp sends this device the keys. It often sends a notice without them, and then the photo opens only in the official app. Needs a real test. |
-| Create a group, add or remove people, admin rights, name, photo, leave | missing | Supported for linked devices |
-| Starred messages that sync | missing | The menu item opens Favorites for now |
-| Change your profile photo | missing | |
+| Create a group, add or remove people, admin rights, name, photo, description, leave | built | Tested with made-up chats only; needs a try on a real account |
+| Starred messages that sync | built | Stars set before linking show up only when WhatsApp sends them again |
+| Change your profile photo | built | Same |
 | Follow, leave and find channels | missing | Reading and muting work |
 | Community management | missing | |
 | Events, live location | missing | |
@@ -77,12 +78,13 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Hide the second tick | missing |
 | Teal theme with top tabs (`#008069`, with `#075E54` as a choice) | done |
 | One options hub: grey page, white cards, live preview | done |
-| Contact online toast | missing |
+| Contact online toast | built, for people you pick; needs last seen not frozen |
 | Message a number | built |
 | Your own name in the header | built |
 | Hidden chats opened from the title | built |
 | Photo corners slider | built |
-| Status splitter | missing |
+| Status splitter | built, 90 seconds per part |
+| Auto reply | built, once per person while it is on |
 | Message box styles | missing |
 | Always online, mass sending above WhatsApp's limits | left out on purpose: raises the ban risk |
 

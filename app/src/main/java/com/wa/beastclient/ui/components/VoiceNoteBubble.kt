@@ -14,7 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -58,6 +58,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -101,7 +104,6 @@ private val FLAT_WAVEFORM = List(VOICE_WAVEFORM_BARS) { 0f }
 @Composable
 fun VoiceNoteBubble(
     msg: MessageEntity,
-    ghostPlayedActive: Boolean,
     onManualSendPlayedReceipt: () -> Unit,
     onRequestDownload: () -> Unit = {},
     isDownloadingMedia: Boolean = false,
@@ -109,6 +111,8 @@ fun VoiceNoteBubble(
     modifier: Modifier = Modifier,
     avatarPath: String? = null,
     onClickAvatar: (() -> Unit)? = null,
+    /** Holding anywhere on the note, also on its wave and buttons. */
+    onLongPress: (() -> Unit)? = null,
     resolvedSenderLabel: String? = null,
     /** Whose photo goes beside the note in the Standard look. */
     avatarJid: String = msg.senderJid
@@ -118,6 +122,8 @@ fun VoiceNoteBubble(
     val barCount = if (standard) STANDARD_WAVEFORM_BARS else VOICE_WAVEFORM_BARS
     val mono = LocalWaMonoFamily.current
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val holdNote by rememberUpdatedState(onLongPress)
 
     // The sender's own waveform (from the message) when there is one. Otherwise build it once
     // from the downloaded audio, the same way WhatsApp does, and save it.
@@ -197,7 +203,7 @@ fun VoiceNoteBubble(
                     durationHintSec = msg.durationSec,
                     initialSeekFraction = scrubFraction
                 )
-                if (!msg.isFromMe && msg.deliveryStatus != "PLAYED" && !ghostPlayedActive) {
+                if (!msg.isFromMe && msg.deliveryStatus != "PLAYED") {
                     onManualSendPlayedReceipt()
                 }
             }
@@ -266,7 +272,8 @@ fun VoiceNoteBubble(
                 .background(if (colors.isDark) Color.Black.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.08f))
                 .height(22.dp)
                 .width(36.dp)
-                .clickable(
+                .combinedClickable(
+                    onLongClick = onLongPress,
                     interactionSource = speedInteraction,
                     indication = null
                 ) {
@@ -296,7 +303,8 @@ fun VoiceNoteBubble(
                 .size(34.dp)
                 .expressivePressScale(playInteraction, pressedScale = 0.86f)
                 .clip(CircleShape)
-                .clickable(
+                .combinedClickable(
+                    onLongClick = onLongPress,
                     interactionSource = playInteraction,
                     indication = null
                 ) {
@@ -310,7 +318,7 @@ fun VoiceNoteBubble(
                             durationHintSec = msg.durationSec,
                             initialSeekFraction = scrubFraction,
                             onStartedPlaying = {
-                                if (!msg.isFromMe && msg.deliveryStatus != "PLAYED" && !ghostPlayedActive) {
+                                if (!msg.isFromMe && msg.deliveryStatus != "PLAYED") {
                                     onManualSendPlayedReceipt()
                                 }
                             }
@@ -405,7 +413,14 @@ fun VoiceNoteBubble(
                     }
                 }
                 .pointerInput(msg.id, isThisActive, peaks, totalDurationSec) {
-                    detectTapGestures { offset ->
+                    detectTapGestures(
+                        onLongPress = {
+                            holdNote?.let { hold ->
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                hold()
+                            }
+                        }
+                    ) { offset ->
                         val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
                         scrubFraction = frac
                         if (isThisActive) {
@@ -491,7 +506,7 @@ fun VoiceNoteBubble(
                         isGroup = false,
                         size = 48.dp,
                         initialChar = if (msg.isFromMe) null else com.wa.beastclient.ui.screens.extractAvatarInitialChar(senderLabel),
-                        modifier = if (onClickAvatar != null) Modifier.clickable(onClick = onClickAvatar) else Modifier
+                        modifier = if (onClickAvatar != null) Modifier.combinedClickable(onLongClick = onLongPress, onClick = onClickAvatar) else Modifier
                     )
                     val badgeX = if (msg.isFromMe) 21.dp else (-21).dp
                     // A slightly bigger copy in the bubble's color keeps the mic readable on any photo.

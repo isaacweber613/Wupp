@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.wa.beastclient.R
+import com.wa.beastclient.data.media.StatusVideoSplitter
 import com.wa.beastclient.domain.security.AppLockManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -114,6 +115,8 @@ fun StatusComposerSheet(
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isVideoSelected by remember { mutableStateOf(false) }
     var isSharing by remember { mutableStateOf(false) }
+    // More than one entry: the video is too long for one status and goes out in parts.
+    var videoParts by remember { mutableStateOf<List<LongRange>>(emptyList()) }
 
     val mediaPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -138,12 +141,16 @@ fun StatusComposerSheet(
         if (uri == null) {
             previewBitmap = null
             isVideoSelected = false
+            videoParts = emptyList()
             return@LaunchedEffect
         }
         val mime = pickedMimeType.orEmpty()
         isVideoSelected = mime.startsWith("video/", ignoreCase = true)
         previewBitmap = withContext(Dispatchers.IO) {
             loadStatusMediaPreviewBitmap(context, uri, isVideoSelected)
+        }
+        videoParts = if (!isVideoSelected) emptyList() else withContext(Dispatchers.IO) {
+            StatusVideoSplitter.parts(videoLengthMs(context, uri))
         }
     }
 
@@ -359,6 +366,14 @@ fun StatusComposerSheet(
                     )
                 }
 
+                if (videoParts.size > 1) {
+                    Text(
+                        text = stringResource(R.string.status_parts_note, videoParts.size),
+                        color = Color(0xFFD0D6DA),
+                        fontSize = WuppTextSize.Body
+                    )
+                }
+
                 if (pickedMediaUri != null) {
                     OutlinedTextField(
                         value = mediaCaption,
@@ -422,6 +437,12 @@ fun StatusComposerSheet(
                         val mediaUri = if (mode == StatusComposerMode.MEDIA) pickedMediaUri else null
                         val mediaMime = pickedMimeType?.takeIf { it.isNotBlank() } ?: "image/jpeg"
                         val sourceFile = mediaUri?.let { copyStatusMediaToCache(context, it, mediaMime) }
+                        if (sourceFile != null && isVideoSelected && videoParts.size > 1) {
+                            com.wa.beastclient.core.service.WaRealtimeService.postLongStatusVideo(context, sourceFile, mediaMime, mediaCaption, videoParts)
+                            Toast.makeText(context, context.getString(R.string.status_parts_started, videoParts.size), Toast.LENGTH_LONG).show()
+                            onDismiss()
+                            return@launch
+                        }
                         val result = if (mediaUri != null && sourceFile == null) {
                             Result.failure(IllegalStateException(context.getString(R.string.status_post_failed)))
                         } else {
@@ -527,6 +548,18 @@ fun StatusComposerSheet(
 }
 
 /** Copies the picked photo or video to a cache file for posting (#496); null if it can't be read. */
+private fun videoLengthMs(context: Context, uri: Uri): Long {
+    val retriever = android.media.MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, uri)
+        retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+    } catch (_: Exception) {
+        0L
+    } finally {
+        runCatching { retriever.release() }
+    }
+}
+
 private suspend fun copyStatusMediaToCache(context: Context, uri: Uri, mime: String): File? =
     withContext(Dispatchers.IO) {
         val ext = if (mime.startsWith("video/", ignoreCase = true)) "mp4" else "jpg"

@@ -726,6 +726,22 @@ interface WaDao {
     )
     suspend fun getPinnedMessages(chatJid: String, now: Long = System.currentTimeMillis()): List<MessageEntity>
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addStars(stars: List<StarredMessageEntity>)
+
+    @Query("DELETE FROM starred_messages WHERE message_id IN (:ids)")
+    suspend fun removeStars(ids: List<String>)
+
+    @Query("SELECT message_id FROM starred_messages")
+    fun observeStarredIds(): Flow<List<String>>
+
+    /** Newest message first, without chats behind the chat lock. */
+    @Query(
+        "SELECT m.* FROM messages m JOIN starred_messages s ON s.message_id = m.id " +
+            "LEFT JOIN chats c ON c.jid = m.chat_jid WHERE IFNULL(c.is_locked, 0) = 0 ORDER BY m.timestamp DESC"
+    )
+    fun observeStarredMessages(): Flow<List<MessageEntity>>
+
     @Query("UPDATE messages SET is_pinned = :isPinned, pinned_at = :pinnedAt, pinned_until = :pinnedUntil WHERE id = :messageId")
     suspend fun updateMessagePinnedStatus(messageId: String, isPinned: Boolean, pinnedAt: Long, pinnedUntil: Long)
 
@@ -757,6 +773,12 @@ interface WaDao {
         """
     )
     fun observeChatMediaWallItems(chatJid: String): Flow<List<MessageEntity>>
+
+    @Query(
+        "SELECT * FROM messages WHERE chat_jid = :chatJid AND is_view_once = 0 AND is_deleted_by_sender = 0 " +
+            "AND msg_type IN ('PTT', 'AUDIO') ORDER BY timestamp DESC, rowid DESC"
+    )
+    fun observeChatAudio(chatJid: String): Flow<List<MessageEntity>>
 
     @Query(
         """
@@ -797,6 +819,9 @@ interface WaDao {
 
     @Query("SELECT DISTINCT sender_jid FROM messages WHERE chat_jid = :chatJid AND sender_jid != ''")
     suspend fun getDistinctSenders(chatJid: String): List<String>
+
+    @Query("SELECT COUNT(*) FROM messages WHERE chat_jid = :chatJid AND is_from_me = 1 AND timestamp >= :since")
+    suspend fun countOwnMessagesSince(chatJid: String, since: Long): Int
 
     @Query("SELECT COUNT(*) FROM messages WHERE chat_jid = :chatJid")
     suspend fun countMessagesInChat(chatJid: String): Int
@@ -1108,6 +1133,17 @@ interface WaDao {
         updateMessageDeliveryStatusIfHigher(messageId, status, rank, receiptTs)
         updateChatLastMessageStatusIfHigher(messageId, status, rank)
     }
+
+    @Query(
+        "UPDATE messages SET delivery_status = 'PLAYED' WHERE msg_type = 'PTT' AND is_from_me = 0 AND is_view_once = 0 " +
+            "AND delivery_status <> 'PLAYED' AND chat_jid NOT IN (SELECT jid FROM chats WHERE unread_count > 0)"
+    )
+    suspend fun markOldVoiceNotesPlayed()
+
+    @Query(
+        "UPDATE chats SET last_message_status = 'PLAYED' WHERE last_message_type = 'PTT' AND last_message_from_me = 0 AND unread_count = 0"
+    )
+    suspend fun markOldVoiceNotePreviewsPlayed()
 
     @Query("UPDATE messages SET reaction_summary = :summary WHERE id = :messageId")
     suspend fun updateReactionSummary(messageId: String, summary: String)

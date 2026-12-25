@@ -87,7 +87,7 @@ class DeletedMarkScreenshotTest {
                                     .widthIn(max = 300.dp)
                             ) {
                                 if (m.msgType == "PTT") {
-                                    VoiceNoteBubble(msg = m, ghostPlayedActive = false, onManualSendPlayedReceipt = {})
+                                    VoiceNoteBubble(msg = m, onManualSendPlayedReceipt = {})
                                 } else {
                                     InlineTimestampMessage(msg = m)
                                 }

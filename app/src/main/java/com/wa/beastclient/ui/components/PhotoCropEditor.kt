@@ -181,6 +181,7 @@ private suspend fun writeCroppedJpeg(context: Context, src: Bitmap, frame: CropF
 @Composable
 fun PhotoCropDialog(
     sourceFile: File,
+    square: Boolean = false,
     onCancel: () -> Unit,
     onDone: (File) -> Unit
 ) {
@@ -189,7 +190,7 @@ fun PhotoCropDialog(
     val density = LocalDensity.current
     var bitmap by remember(sourceFile.absolutePath) { mutableStateOf<Bitmap?>(null) }
     var imageBitmap by remember(sourceFile.absolutePath) { mutableStateOf<ImageBitmap?>(null) }
-    var aspect by remember { mutableStateOf(CropAspect.FREE) }
+    var aspect by remember { mutableStateOf(if (square) CropAspect.SQUARE else CropAspect.FREE) }
     var frame by remember { mutableStateOf(CropFrame(0f, 0f, 1f, 1f)) }
     var saving by remember { mutableStateOf(false) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }

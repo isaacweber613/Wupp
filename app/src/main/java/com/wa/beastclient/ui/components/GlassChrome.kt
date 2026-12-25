@@ -1020,13 +1020,13 @@ fun WuppGlassNavBar(
                                     )
                                 } else if (tab.imageVector != null) {
                                     Icon(
-                                        imageVector = if (standard) StockIcons.forTab(tab.index) ?: tab.imageVector else tab.imageVector,
+                                        imageVector = if (standard) StockIcons.forTab(tab.index, selected) ?: tab.imageVector else tab.imageVector,
                                         contentDescription = null,
                                         tint = if (selected) colors.pillActiveText else if (standard) colors.textPrimary else colors.textSecondary,
                                         modifier = if (standard && (tab.index == 2 || tab.index == 4)) Modifier.size(24.dp).requiredSize(28.dp) else Modifier.size(if (standard) 24.dp else 21.dp)
                                     )
                                 }
-                                if (standard && tab.index == 1 && hasNewUpdates) {
+                                if (standard && tab.index == 1 && hasNewUpdates && !selected) {
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)

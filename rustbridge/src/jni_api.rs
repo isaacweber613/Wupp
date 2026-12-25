@@ -1277,6 +1277,31 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSetConta
     }
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeGroupActionJson<'a>(
+    mut env: JNIEnv<'a>,
+    _cls: JClass<'a>,
+    action: JString<'a>,
+    jid_str: JString<'a>,
+    value: JString<'a>,
+    people_csv: JString<'a>,
+) -> jstring {
+    let action = jstr(&mut env, &action);
+    let jid = jstr(&mut env, &jid_str);
+    let value = jstr(&mut env, &value);
+    let people = jstr(&mut env, &people_csv);
+    let Some(rt) = get_rt(&mut env) else {
+        return std::ptr::null_mut();
+    };
+    match rt.rt.block_on(crate::group_admin::run(&rt, &action, &jid, &value, &people)) {
+        Ok(s) => new_jstr(&mut env, &s),
+        Err(e) => {
+            throw_rt(&mut env, &e);
+            std::ptr::null_mut()
+        }
+    }
+}
+
 // ── Native VoIP Calls & Media JNI ────────────────────────────────────────
 
 #[unsafe(no_mangle)]

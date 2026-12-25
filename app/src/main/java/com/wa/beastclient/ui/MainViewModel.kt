@@ -1672,6 +1672,92 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         emptyList()
     }
 
+    suspend fun fetchGroupInfo(groupJid: String) = withContext(Dispatchers.IO) {
+        // The made-up group of the demo, managed by "me" so every admin option can be looked at.
+        if (groupJid == "120363044556677889@g.us") return@withContext com.wa.beastclient.core.service.GroupInfoUi(
+            admins = setOf("me", "15550198811@s.whatsapp.net"),
+            description = "Weekly build notes",
+            inviteLink = "https://example.com/invite",
+            onlyAdminsEdit = true
+        )
+        WaRealtimeService.getGroupInfo(groupJid)?.also { if (it.admins.isNotEmpty()) groupAdminCache[groupJid] = it.admins }
+    }
+
+    /**
+     * One change to a group or to your own photo, asked for by a tap. Null when it did not work;
+     * the person has then already been told.
+     */
+    suspend fun groupAction(action: String, jid: String = "", value: String = "", people: List<String> = emptyList()): JSONObject? =
+        withContext(Dispatchers.IO) {
+            if (stealthConfig.value.offlineMode || !WaRealtimeService.bridgeStatus.value.isLoggedIn) {
+                showToast(appString(R.string.group_offline))
+                return@withContext null
+            }
+            try {
+                val result = JSONObject(
+                    com.wa.bridge.whatsbridge.Whatsbridge.groupActionJson(action, jid, value, people.joinToString(","))
+                )
+                if ((result.optJSONArray("refused")?.length() ?: 0) > 0) showToast(appString(R.string.group_people_refused))
+                result
+            } catch (t: Throwable) {
+                android.util.Log.w("MainViewModel", "group action $action failed: ${t.message}")
+                showToast(appString(R.string.group_change_failed))
+                null
+            }
+        }
+
+    val starredIds: StateFlow<Set<String>> = activeDaoFlow.flatMapLatest { it.observeStarredIds() }
+        .map { it.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun observeStarredMessages(): Flow<List<MessageEntity>> = activeDaoFlow.flatMapLatest { it.observeStarredMessages() }
+
+    /** Stars or unstars messages here, then on the phone. One request per message, started by a tap. */
+    fun setStarred(messages: List<MessageEntity>, starred: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (starred) {
+                val now = System.currentTimeMillis()
+                dao.addStars(messages.map { com.wa.beastclient.data.db.StarredMessageEntity(it.id, now) })
+            } else {
+                dao.removeStars(messages.map { it.id })
+            }
+            if (stealthConfig.value.offlineMode || !WaRealtimeService.bridgeStatus.value.isLoggedIn) {
+                showToast(appString(R.string.star_only_here))
+                return@launch
+            }
+            val failed = messages.count { m ->
+                val sender = if (m.isFromMe) "" else m.senderJid.ifBlank { m.chatJid }
+                runCatching {
+                    com.wa.bridge.whatsbridge.Whatsbridge.groupActionJson(if (starred) "star" else "unstar", m.chatJid, m.id, sender)
+                }.onFailure { android.util.Log.w("MainViewModel", "star failed: ${it.message}") }.isFailure
+            }
+            if (failed > 0) showToast(appString(R.string.star_only_here))
+        }
+    }
+
+    /** Makes the group, then sets its photo. Returns the new chat's id. */
+    suspend fun createGroup(name: String, photo: java.io.File?, people: List<String>): String? {
+        val jid = groupAction("create", value = name, people = people)?.optString("jid")?.takeIf { it.isNotBlank() } ?: return null
+        withContext(Dispatchers.IO) {
+            dao.upsertSyncedGroups(listOf(ChatEntity(jid = jid, name = name, isGroup = true, lastMessageTimestamp = System.currentTimeMillis())))
+        }
+        if (photo != null) setPhoto(jid, photo)
+        return jid
+    }
+
+    /** Sets or removes the photo of a group, or your own when [groupJid] is null. */
+    suspend fun setPhoto(groupJid: String?, photo: java.io.File?): Boolean {
+        val done = groupAction(if (groupJid == null) "own_picture" else "picture", groupJid.orEmpty(), photo?.absolutePath.orEmpty()) != null
+        if (done) WaRealtimeService.requestFullProfilePicture(groupJid ?: WaRealtimeService.bridgeStatus.value.ownJid)
+        return done
+    }
+
+    suspend fun renameGroup(groupJid: String, name: String): Boolean {
+        if (groupAction("subject", groupJid, name) == null) return false
+        withContext(Dispatchers.IO) { dao.getChat(groupJid)?.let { dao.upsertSyncedGroups(listOf(it.copy(name = name))) } }
+        return true
+    }
+
     suspend fun fetchGroupAdmins(groupJid: String): Set<String> = withContext(Dispatchers.IO) {
         val admins = WaRealtimeService.getGroupAdminJids(groupJid)
         if (admins.isNotEmpty()) {
@@ -2473,11 +2559,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun markAudioPlayedExplicitly(msg: MessageEntity) {
-        viewModelScope.launch {
-            WaRealtimeService.sendManualPlayedReceipt(appContext, msg)
-                .onSuccess { showToast(appString(R.string.main_view_model_sent_manual_played_receipt)) }
-        }
+    /** Turns a received voice note blue here. The sender only hears about it when [tellSender] is set. */
+    fun markAudioPlayed(msg: MessageEntity, tellSender: Boolean) {
+        viewModelScope.launch { WaRealtimeService.markAudioPlayed(appContext, msg, tellSender) }
     }
 
     fun markViewOnceOpened(msg: MessageEntity) {
@@ -3172,6 +3256,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    /** Saves many files to the phone, or opens the share sheet with all of them. */
+    fun bulkMedia(messages: List<MessageEntity>, share: Boolean) {
+        val wanted = messages.filter(com.wa.beastclient.data.media.BulkMedia::canTake)
+        if (wanted.isEmpty()) return
+        val missing = wanted.count { m -> m.localMediaPath.isNullOrBlank() || !File(m.localMediaPath).exists() }
+        if (missing > 0) showToast(appContext.resources.getQuantityString(R.plurals.bulk_downloading, missing, missing))
+        viewModelScope.launch {
+            val files = com.wa.beastclient.data.media.BulkMedia.ready(appContext, wanted)
+            var done = files.size
+            if (files.isNotEmpty()) {
+                if (share) {
+                    runCatching {
+                        val chooser = com.wa.beastclient.data.media.BulkMedia.shareIntent(appContext, files)
+                        com.wa.beastclient.domain.security.AppLockManager.suspendNextBackgroundLock()
+                        appContext.startActivity(chooser)
+                    }.onFailure { showToast(appString(R.string.main_view_model_export_failed, it.message)) }
+                } else {
+                    done = files.count { EagerMediaVault.exportToGallery(appContext, it.file, it.name, it.mime).isSuccess }
+                    if (done > 0) showToast(appContext.resources.getQuantityString(R.plurals.bulk_saved, done, done))
+                }
+            }
+            val lost = wanted.size - done
+            if (lost > 0) showToast(appContext.resources.getQuantityString(R.plurals.bulk_missing, lost, lost))
+        }
+    }
+
+    fun observeChatAudio(chatJid: String): Flow<List<MessageEntity>> = activeDaoFlow.flatMapLatest { it.observeChatAudio(chatJid) }
 
     fun exportMediaToGallery(localPath: String?, displayName: String, mimeType: String) {
         if (localPath.isNullOrBlank()) {

@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.4.0] - 2026-12-25
+
+### ✨ New
+- Status is a list again, with a ring that shows how many updates each person posted.
+- Tealo settings: everything WhatsApp doesn't have now lives on its own page. The regular settings only hold the regular options.
+- New groups: pick people, a name and a photo. Admins can add or remove people, change admins, the name, photo and description.
+- Change or remove your profile photo.
+- Select many voice notes, photos, videos or files, then save or share them all at once.
+- A list of all voice notes on the contact page.
+- Star messages. Stars sync with your phone and have their own page.
+- Auto reply: answers each person once while it is on. Off by default.
+- A pop-up when people you picked come online. Off by default.
+- Videos too long for one status are posted in parts.
+
+### ⚡ Improvements
+- The contact and group page is one page now, with working call and search buttons.
+- The new chat button opens a full page.
+- Holding a chat or a message shows the actions in the bar on top.
+- The attach menu starts with gallery, camera, location and contact.
+- A shorter menu on the home screen. The extras moved to Tealo settings.
+- Channels are off unless you turn them on in Tealo settings.
+- A search button on the Updates tab.
+
+### 🐛 Fixes
+- Voice notes you already heard are blue again instead of green, also with the blue microphone hidden.
+- Your own photo shows on the You tab even without a chat with yourself.
+- Removed switches on the contact page that did nothing.
+
 ## [0.3.0] - 2026-12-25
 
 ### ✨ New

@@ -1144,7 +1144,7 @@ private fun StatusVideoPlayer(
     )
 }
 
-private fun formatStatusRelativeTime(
+internal fun formatStatusRelativeTime(
     epochMs: Long,
     use24Hour: Boolean = com.wa.beastclient.domain.stealth.StealthMatrixManager.defaultUse24Hour()
 ): String {
