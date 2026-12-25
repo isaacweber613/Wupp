@@ -2515,4 +2515,19 @@
     <string name="own_photo_change">Değiştir</string>
     <string name="own_photo_remove">Kaldır</string>
     <string name="own_nickname_title">Özel takma ad</string>
+    <string name="sticker_pack_add">Pakete ekle</string>
+    <string name="sticker_pack_move">Başka pakete taşı</string>
+    <string name="sticker_pack_new">Yeni paket</string>
+    <string name="sticker_pack_name">Paket adı</string>
+    <string name="sticker_pack_edit">Paketi düzenle</string>
+    <string name="sticker_pack_delete">Paketi sil</string>
+    <string name="sticker_pack_delete_ask">\\"%1$s\\" silinsin mi?</string>
+    <string name="sticker_pack_delete_body">İçindeki çıkartmalar da silinir.</string>
+    <string name="sticker_pack_added">%1$s paketine eklendi</string>
+    <string name="sticker_pack_already">Zaten %1$s paketinde</string>
+    <string name="sticker_pack_failed">Çıkartma eklenemedi</string>
+    <string name="chat_widget_name">Sohbetler</string>
+    <string name="chat_widget_about">En yeni sohbetlerin</string>
+    <string name="chat_widget_empty">Henüz sohbet yok</string>
+    <string name="chat_widget_locked">Tealo kilitli. Açmak için dokun.</string>
 </resources>

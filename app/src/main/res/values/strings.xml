@@ -2619,4 +2619,19 @@
     <string name="own_photo_change">Change</string>
     <string name="own_photo_remove">Remove</string>
     <string name="own_nickname_title">Private nickname</string>
+    <string name="sticker_pack_add">Add to a pack</string>
+    <string name="sticker_pack_move">Move to another pack</string>
+    <string name="sticker_pack_new">New pack</string>
+    <string name="sticker_pack_name">Pack name</string>
+    <string name="sticker_pack_edit">Edit pack</string>
+    <string name="sticker_pack_delete">Delete pack</string>
+    <string name="sticker_pack_delete_ask">Delete \\"%1$s\\"?</string>
+    <string name="sticker_pack_delete_body">Its stickers are deleted too.</string>
+    <string name="sticker_pack_added">Added to %1$s</string>
+    <string name="sticker_pack_already">Already in %1$s</string>
+    <string name="sticker_pack_failed">Couldn\'t add the sticker</string>
+    <string name="chat_widget_name">Chats</string>
+    <string name="chat_widget_about">Your newest chats</string>
+    <string name="chat_widget_empty">No chats yet</string>
+    <string name="chat_widget_locked">Tealo is locked. Tap to open.</string>
 </resources>

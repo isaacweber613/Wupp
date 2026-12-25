@@ -1450,6 +1450,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         sendSticker(chatJid, File(saved.filePath), allowUnsavedColdStart = allowUnsavedColdStart)
     }
 
+    fun addStickerToPack(source: File, pack: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val done = runCatching { customStickerStore.addToPack(source, pack) }
+            showToast(
+                appString(
+                    when (done.getOrNull()) {
+                        true -> R.string.sticker_pack_added
+                        false -> R.string.sticker_pack_already
+                        null -> R.string.sticker_pack_failed
+                    },
+                    pack.ifEmpty { CustomStickerStore.PACK_NAME }
+                )
+            )
+        }
+    }
+
+    fun moveStickerToPack(id: String, pack: String) {
+        viewModelScope.launch(Dispatchers.IO) { customStickerStore.moveToPack(id, pack) }
+    }
+
+    fun renameStickerPack(old: String, new: String) {
+        viewModelScope.launch(Dispatchers.IO) { customStickerStore.renamePack(old, new) }
+    }
+
+    fun deleteStickerPack(pack: String) {
+        viewModelScope.launch(Dispatchers.IO) { customStickerStore.deletePack(pack) }
+    }
+
     fun deleteCustomSticker(id: String) {
         if (customStickerStore.deleteSticker(id)) {
             showToast(appString(R.string.main_view_model_sticker_deleted_from_my_stickers))

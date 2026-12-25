@@ -2526,4 +2526,19 @@
     <string name="own_photo_change">Cambiar</string>
     <string name="own_photo_remove">Quitar</string>
     <string name="own_nickname_title">Apodo privado</string>
+    <string name="sticker_pack_add">Añadir a un paquete</string>
+    <string name="sticker_pack_move">Mover a otro paquete</string>
+    <string name="sticker_pack_new">Paquete nuevo</string>
+    <string name="sticker_pack_name">Nombre del paquete</string>
+    <string name="sticker_pack_edit">Editar paquete</string>
+    <string name="sticker_pack_delete">Eliminar paquete</string>
+    <string name="sticker_pack_delete_ask">¿Eliminar \\"%1$s\\"?</string>
+    <string name="sticker_pack_delete_body">También se eliminan sus stickers.</string>
+    <string name="sticker_pack_added">Añadido a %1$s</string>
+    <string name="sticker_pack_already">Ya está en %1$s</string>
+    <string name="sticker_pack_failed">No se pudo añadir el sticker</string>
+    <string name="chat_widget_name">Chats</string>
+    <string name="chat_widget_about">Tus chats más recientes</string>
+    <string name="chat_widget_empty">Todavía no hay chats</string>
+    <string name="chat_widget_locked">Tealo está bloqueado. Toca para abrir.</string>
 </resources>

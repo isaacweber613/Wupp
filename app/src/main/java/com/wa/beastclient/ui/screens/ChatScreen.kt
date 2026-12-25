@@ -5241,6 +5241,10 @@ fun ChatScreen(
                                 onToggleFavorite = { stickerMsg ->
                                     viewModel.toggleFavoriteSticker(stickerMsg)
                                 },
+                                onAddToPack = { path, pack -> viewModel.addStickerToPack(File(path), pack) },
+                                onMoveToPack = { sticker, pack -> viewModel.moveStickerToPack(sticker.id, pack) },
+                                onRenamePack = viewModel::renameStickerPack,
+                                onDeletePack = viewModel::deleteStickerPack,
                                 onCreateSticker = {
                                     showStickerStudioDialog = true
                                 }

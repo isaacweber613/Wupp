@@ -59,6 +59,7 @@ class WaBeastApp : Application(), SingletonImageLoader.Factory {
         Thread({ SoundPoolManager.init(appCtx) }, "wupp-sound-init").apply { priority = Thread.MIN_PRIORITY }.start()
         com.wa.beastclient.domain.scheduling.ScheduledMessageManager.init(this)
         WaUiDatabase.getInstance(this)
+        com.wa.beastclient.widget.ChatWidget.watch(this)
     }
 
     /**

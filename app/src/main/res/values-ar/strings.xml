@@ -2546,4 +2546,19 @@
     <string name="own_photo_change">تغيير</string>
     <string name="own_photo_remove">إزالة</string>
     <string name="own_nickname_title">لقب خاص</string>
+    <string name="sticker_pack_add">إضافة إلى حزمة</string>
+    <string name="sticker_pack_move">نقل إلى حزمة أخرى</string>
+    <string name="sticker_pack_new">حزمة جديدة</string>
+    <string name="sticker_pack_name">اسم الحزمة</string>
+    <string name="sticker_pack_edit">تعديل الحزمة</string>
+    <string name="sticker_pack_delete">حذف الحزمة</string>
+    <string name="sticker_pack_delete_ask">حذف \\"%1$s\\"؟</string>
+    <string name="sticker_pack_delete_body">سيتم حذف ملصقاتها أيضًا.</string>
+    <string name="sticker_pack_added">تمت الإضافة إلى %1$s</string>
+    <string name="sticker_pack_already">موجود بالفعل في %1$s</string>
+    <string name="sticker_pack_failed">تعذرت إضافة الملصق</string>
+    <string name="chat_widget_name">الدردشات</string>
+    <string name="chat_widget_about">أحدث دردشاتك</string>
+    <string name="chat_widget_empty">لا توجد دردشات بعد</string>
+    <string name="chat_widget_locked">Tealo مقفل. انقر للفتح.</string>
 </resources>

@@ -397,6 +397,12 @@ object AppShortcutManager {
         return IconCompat.createWithBitmap(bitmap)
     }
 
+    /** A round photo, or the initial, small enough to send many to the launcher. */
+    internal fun widgetPhoto(name: String, jid: String, avatarPath: String?): Bitmap {
+        val full = decodeCircularAvatarBitmap(avatarPath) ?: createMonogramBitmap(name, jid)
+        return Bitmap.createScaledBitmap(full, 128, 128, true)
+    }
+
     private fun decodeCircularAvatarBitmap(avatarPath: String?): Bitmap? {
         if (avatarPath.isNullOrBlank()) return null
         val file = File(avatarPath)

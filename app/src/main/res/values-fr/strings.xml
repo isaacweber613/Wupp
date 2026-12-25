@@ -2530,4 +2530,19 @@
     <string name="own_photo_change">Changer</string>
     <string name="own_photo_remove">Retirer</string>
     <string name="own_nickname_title">Surnom privé</string>
+    <string name="sticker_pack_add">Ajouter à un pack</string>
+    <string name="sticker_pack_move">Déplacer vers un autre pack</string>
+    <string name="sticker_pack_new">Nouveau pack</string>
+    <string name="sticker_pack_name">Nom du pack</string>
+    <string name="sticker_pack_edit">Modifier le pack</string>
+    <string name="sticker_pack_delete">Supprimer le pack</string>
+    <string name="sticker_pack_delete_ask">Supprimer \\"%1$s\\" ?</string>
+    <string name="sticker_pack_delete_body">Ses stickers sont aussi supprimés.</string>
+    <string name="sticker_pack_added">Ajouté à %1$s</string>
+    <string name="sticker_pack_already">Déjà dans %1$s</string>
+    <string name="sticker_pack_failed">Impossible d\'ajouter le sticker</string>
+    <string name="chat_widget_name">Discussions</string>
+    <string name="chat_widget_about">Vos discussions les plus récentes</string>
+    <string name="chat_widget_empty">Aucune discussion</string>
+    <string name="chat_widget_locked">Tealo est verrouillé. Touchez pour ouvrir.</string>
 </resources>

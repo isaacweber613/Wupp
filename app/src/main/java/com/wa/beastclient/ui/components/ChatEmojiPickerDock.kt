@@ -202,6 +202,10 @@ fun ChatEmojiPickerDock(
     onSendCustomSticker: (CustomStickerItem) -> Unit = {},
     onDeleteCustomSticker: (CustomStickerItem) -> Unit = {},
     onToggleFavorite: (MessageEntity) -> Unit = {},
+    onAddToPack: (String, String) -> Unit = { _, _ -> },
+    onMoveToPack: (CustomStickerItem, String) -> Unit = { _, _ -> },
+    onRenamePack: (String, String) -> Unit = { _, _ -> },
+    onDeletePack: (String) -> Unit = {},
     onCreateSticker: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -209,6 +213,10 @@ fun ChatEmojiPickerDock(
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var contextStickerItem by remember { mutableStateOf<Any?>(null) } // MessageEntity or BuiltinSticker
+
+    var packTarget by remember { mutableStateOf<Any?>(null) } // the sticker being put in a pack
+    var editedPack by remember { mutableStateOf<String?>(null) }
+    val allPacks = remember(customStickers) { customStickers.map { it.pack }.distinct().sortedBy { it.lowercase() } }
 
     val latestOnEmojiSelected by rememberUpdatedState(onEmojiSelected)
     val latestOnBackspace by rememberUpdatedState(onBackspace)
@@ -511,7 +519,9 @@ fun ChatEmojiPickerDock(
                 .weight(1f)
         ) {
             when (selectedTab) {
-                DockTab.EMOJI -> {
+                DockTab.EMOJI -> if (isSearchActive && searchQuery.isNotBlank()) {
+                    EmojiSearchResults(searchQuery, colors, latestOnEmojiSelected)
+                } else {
                     key(colors.isDark) {
                         val themeRes = if (colors.isDark) {
                             R.style.ThemeOverlay_Wupp_EmojiPicker_Dark
@@ -657,13 +667,18 @@ fun ChatEmojiPickerDock(
 
                     val filteredCustom = remember(customStickers, searchQuery) {
                         if (searchQuery.isBlank()) customStickers else {
-                            customStickers.filter { it.label.contains(searchQuery, ignoreCase = true) }
+                            customStickers.filter {
+                                it.label.contains(searchQuery, ignoreCase = true) || it.pack.contains(searchQuery, ignoreCase = true)
+                            }
                         }
                     }
 
                     // Section index anchors for jumping and bottom bar highlights
                     // Item 0 is always Create Sticker action
-                    val customSectionCount = if (filteredCustom.isNotEmpty()) 1 + filteredCustom.size else 0
+                    val packs = remember(filteredCustom) { filteredCustom.groupBy { it.pack }.toSortedMap(compareBy { it.lowercase() }).toList() }
+                    val customSectionCount = packs.sumOf { 1 + it.second.size }
+                    // Where each pack's title sits in the grid.
+                    val packIndexes = remember(packs) { packs.runningFold(1) { at, p -> at + 1 + p.second.size } }
                     val favHeaderIndex = remember(customSectionCount, filteredRecent.size, filteredFavorites.size) {
                         if (filteredFavorites.isNotEmpty()) 1 + customSectionCount + filteredRecent.size else -1
                     }
@@ -674,7 +689,7 @@ fun ChatEmojiPickerDock(
                     }
 
                     // Derived active section based on scroll offset
-                    val activeStickerSection by remember {
+                    val activeStickerSection by remember(favHeaderIndex, cuppyHeaderIndex) {
                         derivedStateOf {
                             val firstVisible = stickerGridState.firstVisibleItemIndex
                             when {
@@ -704,17 +719,29 @@ fun ChatEmojiPickerDock(
                                 }
 
                                 // 1b. "My Stickers" from Sticker Studio
-                                if (filteredCustom.isNotEmpty()) {
-                                    item(span = { GridItemSpan(5) }) {
-                                        Text(
-                                            text = CustomStickerStore.PACK_NAME,
-                                            color = colors.accentGreen,
-                                            fontSize = WuppTextSize.BodySmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp)
-                                        )
+                                packs.forEach { (pack, stickers) ->
+                                    item(key = "pack_title_$pack", span = { GridItemSpan(5) }) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = pack.ifEmpty { CustomStickerStore.PACK_NAME },
+                                                color = colors.accentGreen,
+                                                fontSize = WuppTextSize.BodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f).padding(start = 4.dp, top = 8.dp, bottom = 4.dp)
+                                            )
+                                            if (pack.isNotEmpty()) {
+                                                IconButton(onClick = { editedPack = pack }, modifier = Modifier.size(36.dp)) {
+                                                    Icon(
+                                                        Icons.Rounded.MoreVert, stringResource(R.string.sticker_pack_edit),
+                                                        tint = colors.textSecondary, modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
-                                    items(filteredCustom, key = { it.id }) { custom ->
+                                    items(stickers, key = { it.id }) { custom ->
                                         StickerPickerGridItem(
                                             filePath = custom.filePath,
                                             colors = colors,
@@ -877,6 +904,34 @@ fun ChatEmojiPickerDock(
                                 }
                             }
 
+                            // Your named packs, each shown by its first sticker
+                            val named = packs.withIndex().filter { it.value.first.isNotEmpty() }
+                            if (named.isNotEmpty()) {
+                                LazyRow(modifier = Modifier.weight(named.size.coerceAtMost(3).toFloat()).fillMaxHeight()) {
+                                    items(named, key = { it.value.first }) { (at, entry) ->
+                                        val (pack, stickers) = entry
+                                        Box(
+                                            modifier = Modifier
+                                                .width(56.dp)
+                                                .fillMaxHeight()
+                                                .clickable(onClickLabel = pack, role = Role.Button) {
+                                                    scope.launch { stickerGridState.animateScrollToItem(packIndexes[at]) }
+                                                }
+                                                .semantics { contentDescription = pack },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            AnimatedStickerImage(
+                                                file = File(stickers.first().filePath),
+                                                contentDescription = "",
+                                                maxDecodeDimPx = 96,
+                                                modifier = Modifier.size(28.dp),
+                                                placeholder = {}
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             // Cuppy Pack Tab (Coffee Cup icon)
                             val isCuppyActive = activeStickerSection == StickerSubTab.CUPPY
                             Box(
@@ -930,6 +985,28 @@ fun ChatEmojiPickerDock(
                 }
             }
         }
+    }
+
+    packTarget?.let { item ->
+        PickStickerPackDialog(
+            packs = allPacks.filter { item !is CustomStickerItem || it != item.pack },
+            colors = colors,
+            onPick = { pack ->
+                if (item is CustomStickerItem) onMoveToPack(item, pack)
+                else (item as? MessageEntity)?.localMediaPath?.let { onAddToPack(it, pack) }
+                packTarget = null
+            },
+            onDismiss = { packTarget = null }
+        )
+    }
+    editedPack?.let { pack ->
+        EditStickerPackDialog(
+            pack = pack,
+            colors = colors,
+            onRename = { onRenamePack(pack, it); editedPack = null },
+            onDelete = { onDeletePack(pack); editedPack = null },
+            onDismiss = { editedPack = null }
+        )
     }
 
     // Context Menu Dialog on Sticker Long-Press
@@ -1012,7 +1089,15 @@ fun ChatEmojiPickerDock(
                                 fontSize = WuppTextSize.BodyLarge
                             )
                         }
+                        PackMenuRow(stringResource(R.string.sticker_pack_add), colors) {
+                            packTarget = item
+                            contextStickerItem = null
+                        }
                     } else if (item is CustomStickerItem) {
+                        PackMenuRow(stringResource(R.string.sticker_pack_move), colors) {
+                            packTarget = item
+                            contextStickerItem = null
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1091,6 +1176,51 @@ fun ChatEmojiPickerDock(
             },
             containerColor = colors.elevatedBar
         )
+    }
+}
+
+/** Emoji whose meaning fits the search, best first. */
+@Composable
+private fun EmojiSearchResults(query: String, colors: WaColors, onPick: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val language = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language
+    val found by androidx.compose.runtime.produceState<List<String>?>(null, query, language) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { com.wa.beastclient.data.emoji.EmojiSearch.load(context, language).find(query) }.getOrDefault(emptyList())
+        }
+    }
+    val list = found ?: return
+    if (list.isEmpty()) {
+        Text(
+            stringResource(R.string.search_nothing), color = colors.textSecondary, fontSize = WuppTextSize.Body,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp)
+        )
+        return
+    }
+    val font = com.wa.beastclient.ui.theme.LocalWuppEmojiFontFamily.current
+    LazyVerticalGrid(GridCells.Fixed(8), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp)) {
+        items(list, key = { it }) { emoji ->
+            Box(
+                Modifier.aspectRatio(1f).clip(CircleShape).clickable { onPick(emoji) },
+                contentAlignment = Alignment.Center
+            ) { Text(emoji, fontSize = 27.sp, fontFamily = font) }
+        }
+    }
+}
+
+@Composable
+private fun PackMenuRow(text: String, colors: WaColors, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(WuppRadius.Small))
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp, horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Rounded.Add, null, tint = colors.accentGreen, modifier = Modifier.size(22.dp))
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(text, color = colors.textPrimary, fontSize = WuppTextSize.BodyLarge)
     }
 }
 
