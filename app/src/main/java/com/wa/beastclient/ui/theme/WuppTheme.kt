@@ -44,6 +44,10 @@ enum class WuppThemeMode(
     @androidx.annotation.StringRes val labelRes: Int,
     @androidx.annotation.StringRes val taglineRes: Int
 ) {
+    /** Matches the stock app and follows the phone's light or dark mode. The default. */
+    STANDARD("standard", R.string.theme_standard_label, R.string.theme_standard_tagline),
+    STANDARD_LIGHT("standard_light", R.string.theme_standard_light_label, R.string.theme_standard_light_tagline),
+    STANDARD_DARK("standard_dark", R.string.theme_standard_dark_label, R.string.theme_standard_dark_tagline),
     LIGHT("light", R.string.wupp_theme_mode_light_label, R.string.wupp_theme_mode_light_tagline),
     AMOLED("amoled", R.string.wupp_theme_mode_amoled_label, R.string.wupp_theme_mode_amoled_tagline),
     SYNTHWAVE("synthwave", R.string.wupp_theme_mode_synthwave_label, R.string.wupp_theme_mode_synthwave_tagline),
@@ -56,6 +60,13 @@ enum class WuppThemeMode(
     val label: String get() = appString(labelRes)
 
     val tagline: String get() = appString(taglineRes)
+
+    /** True for the themes that copy the stock app's look, not just its colors. */
+    val isStandard: Boolean get() = this == STANDARD || this == STANDARD_LIGHT || this == STANDARD_DARK
+
+    /** Turns [STANDARD] into its light or dark half; other themes stay as they are. */
+    fun resolve(systemDark: Boolean): WuppThemeMode =
+        if (this == STANDARD) (if (systemDark) STANDARD_DARK else STANDARD_LIGHT) else this
 
     companion object {
         fun fromStorageKey(key: String?, legacyDarkFallback: Boolean): WuppThemeMode {
@@ -158,7 +169,9 @@ internal fun shouldPreferDarkContentOnLuminance(luminance: Float): Boolean {
 
 /** Picks dark or light ink automatically so FAB/badge icons always achieve the highest contrast. */
 fun Color.contrastingContentColor(): Color =
-    if (shouldPreferDarkContentOnLuminance(luminance())) Color(0xFF0C1317) else Color.White
+    // The Standard light green always carries white, as in the stock app.
+    if (this == WaStandardLightColors.accentGreen) Color.White
+    else if (shouldPreferDarkContentOnLuminance(luminance())) Color(0xFF0C1317) else Color.White
 
 /** Returns Android 12+ wallpaper-derived Material You palette when supported by this OS version. */
 fun resolvePlatformDynamicColorScheme(context: Context, isDark: Boolean): ColorScheme? {
@@ -231,6 +244,56 @@ data class WaColors(
     val doodleTintAlpha: Float
 )
 
+
+val WaStandardLightColors = WaColors(
+    themeMode = WuppThemeMode.STANDARD_LIGHT,
+    isDark = false,
+    chatCanvas = Color(0xFFF5F1EB),
+    appSurface = Color(0xFFFFFFFF),
+    elevatedBar = Color(0xFFF7F5F3),
+    outgoingBubble = Color(0xFFD9FDD3),
+    incomingBubble = Color(0xFFFFFFFF),
+    accentGreen = Color(0xFF1DAA61),
+    brightGreen = Color(0xFF1DAA61),
+    blueTick = Color(0xFF007BFC),
+    textPrimary = Color(0xFF12181C),
+    textSecondary = Color(0xFF6C757A),
+    pillActiveBg = Color(0xFFD9FDD3),
+    pillActiveText = Color(0xFF15603E),
+    pillInactiveBg = Color(0xFFF1F2F4),
+    antiDeleteRed = Color(0xFFEA0038),
+    warningAmber = Color(0xFF9D6C2C),
+    quotedBg = Color(0x0D111B21),
+    divider = Color(0xFFEAEDEE),
+    mediaScrim = Color(0x66000000),
+    doodleColor = Color(0xFF8C8275),
+    doodleTintAlpha = 0.16f
+)
+
+val WaStandardDarkColors = WaColors(
+    themeMode = WuppThemeMode.STANDARD_DARK,
+    isDark = true,
+    chatCanvas = Color(0xFF0A1014),
+    appSurface = Color(0xFF0A1014),
+    elevatedBar = Color(0xFF12181C),
+    outgoingBubble = Color(0xFF144D37),
+    incomingBubble = Color(0xFF20272B),
+    accentGreen = Color(0xFF21C063),
+    brightGreen = Color(0xFF21C063),
+    blueTick = Color(0xFF53BDEB),
+    textPrimary = Color(0xFFEAEDEE),
+    textSecondary = Color(0xFF8D9599),
+    pillActiveBg = Color(0xFF103529),
+    pillActiveText = Color(0xFFD9FDD3),
+    pillInactiveBg = Color(0xFF20272B),
+    antiDeleteRed = Color(0xFFFB5061),
+    warningAmber = Color(0xFFFFD279),
+    quotedBg = Color(0x33000000),
+    divider = Color(0xFF22292D),
+    mediaScrim = Color(0x80000000),
+    doodleColor = Color(0xFFEAEDEE),
+    doodleTintAlpha = 0.05f
+)
 
 val WaLightColors = WaColors(
     themeMode = WuppThemeMode.LIGHT,
@@ -446,6 +509,8 @@ fun colorsForTheme(
     dynamicScheme: ColorScheme? = null
 ): WaColors {
     val base = when (mode) {
+        WuppThemeMode.STANDARD, WuppThemeMode.STANDARD_DARK -> WaStandardDarkColors
+        WuppThemeMode.STANDARD_LIGHT -> WaStandardLightColors
         WuppThemeMode.LIGHT -> WaLightColors
         WuppThemeMode.AMOLED -> WaAmoledColors
         WuppThemeMode.SYNTHWAVE -> WaSynthwaveColors
@@ -521,6 +586,8 @@ val LocalWuppEmojiFontFamily = staticCompositionLocalOf<FontFamily?> { null }
 val LocalWuppStickerSizeDp = staticCompositionLocalOf { com.wa.beastclient.domain.stealth.STICKER_SIZE_DEFAULT_DP }
 /** Text direction forced for the open chat (Auto follows each message). */
 val LocalWuppChatTextDirection = staticCompositionLocalOf { com.wa.beastclient.domain.stealth.ChatTextDirection.AUTO }
+/** True while a Standard theme is on: screens then use the stock app's layout as well as its colors. */
+val LocalStandardLook = staticCompositionLocalOf { false }
 val LocalWuppClassicUi = staticCompositionLocalOf { false }
 /** Smooth mode: no live glass blur, so scrolling keeps full frame rate on weaker phones. */
 val LocalWuppSmoothMode = staticCompositionLocalOf { false }
@@ -553,6 +620,8 @@ fun WuppTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
+    @Suppress("NAME_SHADOWING")
+    val themeMode = themeMode.resolve(androidx.compose.foundation.isSystemInDarkTheme())
     val baseIsDark = pureBlackOled || colorsForTheme(themeMode).isDark
     val dynamicScheme = remember(dynamicColors, baseIsDark, context) {
         if (dynamicColors) resolvePlatformDynamicColorScheme(context, baseIsDark) else null
@@ -699,6 +768,7 @@ fun WuppTheme(
             com.wa.beastclient.domain.stealth.STICKER_SIZE_MIN_DP,
             com.wa.beastclient.domain.stealth.STICKER_SIZE_MAX_DP
         ),
+        LocalStandardLook provides themeMode.isStandard,
         LocalWuppClassicUi provides classicUi,
         LocalWuppSmoothMode provides smoothMode,
         LocalWuppBubbleRadiusDp provides bubbleCornerRadiusDp.coerceIn(4, 24),

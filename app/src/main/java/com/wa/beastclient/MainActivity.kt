@@ -311,7 +311,12 @@ open class MainActivity : FragmentActivity() {
             val callUiState by CallStateManager.uiState.collectAsStateWithLifecycle()
             val updateState by vm.updateState.collectAsStateWithLifecycle()
             val showUpdatePrompt by vm.showUpdatePrompt.collectAsStateWithLifecycle()
-            var setupDone by remember { mutableStateOf(initialSetupDone) }
+            // Debug builds only: made-up chats and no connection, to check screens without an account.
+            val demoUi = BuildConfig.DEBUG && remember { intent?.getBooleanExtra("demo_ui", false) == true }
+            var setupDone by remember { mutableStateOf(initialSetupDone || demoUi) }
+            if (demoUi) {
+                LaunchedEffect(Unit) { WaRealtimeService.startDemoUi(this@MainActivity) }
+            }
             val backStack = rememberNavBackStack(WuppRoute.Home)
             // Tell the slow-frame log which screen is showing.
             val perfScreen = com.wa.beastclient.ui.navigation.perfScreenLabel(backStack.lastOrNull())
@@ -687,7 +692,8 @@ open class MainActivity : FragmentActivity() {
                     )
                 }
 
-                if (canShowTelegramCommunity && telegramPromptReady) {
+                // Upstream's group isn't for this fork, so never invite people to it.
+                if (SHOW_UPSTREAM_COMMUNITY && canShowTelegramCommunity && telegramPromptReady) {
                     TelegramCommunityDialog(
                         onJoin = {
                             setupPrefs.edit().putBoolean(PREF_TELEGRAM_COMMUNITY_PROMPTED, true).apply()
@@ -874,3 +880,5 @@ private fun FullScreenCallsPrompt(onClose: () -> Unit) {
 
 /** Seen-flag for the "WhatsApp is on this phone too" prompt. v2 added message notifications. */
 private const val PREF_OFFICIAL_COEXISTENCE_PROMPTED = "official_call_coexistence_prompted_v2"
+
+private const val SHOW_UPSTREAM_COMMUNITY = false

@@ -30,7 +30,7 @@ class WuppStylesTest {
         assertEquals(WuppThemeMode.GLACIER, WuppThemeMode.fromStorageKey("aurora", legacyDarkFallback = false))
         assertEquals(WuppThemeMode.SAKURA, WuppThemeMode.fromStorageKey("lavender", legacyDarkFallback = false))
         assertEquals(WuppThemeMode.LIGHT, WuppThemeMode.fromStorageKey("ios", legacyDarkFallback = true))
-        assertEquals(8, WuppThemeMode.entries.size)
+        assertEquals(8, WuppThemeMode.entries.count { !it.isStandard })
     }
 
     @Test
@@ -96,7 +96,10 @@ class WuppStylesTest {
     fun everyThemeBringsItsOwnLook() {
         val looks = WuppThemeMode.entries.map { it.look() }
         assertTrue(looks.none { it.iconPack == WuppIconPack.AUTO || it.tickStyle == WuppTickStyle.AUTO || it.bubbleStyle == WuppBubbleStyle.AUTO })
-        assertEquals(WuppThemeMode.entries.size, looks.toSet().size)
+        // The three Standard themes are one look in light, dark and automatic; every other theme differs.
+        val (standard, others) = WuppThemeMode.entries.partition { it.isStandard }
+        assertEquals(1, standard.map { it.look() }.toSet().size)
+        assertEquals(others.size, others.map { it.look() }.toSet().size)
         val picked = resolveThemeLook(WuppThemeMode.SYNTHWAVE, WuppIconPack.OUTLINE, WuppTickStyle.AUTO, WuppBubbleStyle.AUTO)
         assertEquals(WuppIconPack.OUTLINE, picked.iconPack)
         assertEquals(WuppTickStyle.BARS, picked.tickStyle)

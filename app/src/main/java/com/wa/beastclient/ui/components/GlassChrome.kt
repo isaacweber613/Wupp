@@ -715,6 +715,7 @@ fun WuppGlassBottomBar(
     modifier: Modifier = Modifier,
     backdropState: WuppBackdropState? = null,
     classicMode: Boolean = LocalWuppClassicUi.current,
+    transparent: Boolean = false,
     fadeBottom: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -729,7 +730,9 @@ fun WuppGlassBottomBar(
     )
     // A plain full-width gradient scrim. No blur here: a blurred rectangle behind the floating pill
     // showed up as a hard-edged dark band, so the fade goes smoothly to transparent instead.
-    val glassBgModifier = if (classicMode) {
+    val glassBgModifier = if (transparent) {
+        Modifier
+    } else if (classicMode) {
         Modifier.background(colors.appSurface)
     } else {
         val scrimAlpha = if (hasLiveBackdrop) barAlpha * 0.78f else barAlpha
@@ -945,8 +948,10 @@ fun WuppGlassNavBar(
     }
 
     if (classicMode) {
+        // The Standard theme uses the stock app's taller bar with a wide pill behind a bigger icon.
+        val standard = com.wa.beastclient.ui.theme.LocalStandardLook.current && !compactIcons
         androidx.compose.material3.Surface(
-            color = colors.elevatedBar,
+            color = if (standard) colors.appSurface else colors.elevatedBar,
             tonalElevation = 0.dp,
             modifier = modifier.fillMaxWidth()
         ) {
@@ -955,7 +960,7 @@ fun WuppGlassNavBar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (compactIcons) 54.dp else 64.dp)
+                        .height(if (compactIcons) 54.dp else if (standard) 76.dp else 64.dp)
                         .padding(horizontal = if (sevenTabs) 0.dp else if (sixTabs) 1.dp else if (fiveTabs) 2.dp else 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -992,7 +997,10 @@ fun WuppGlassNavBar(
                                 modifier = Modifier
                                     // Shaped background, not clip(): a clip cut off the unread badge.
                                     .background(if (selected) colors.pillActiveBg else Color.Transparent, CircleShape)
-                                    .padding(horizontal = if (sixTabs) 10.dp else if (fiveTabs) 12.dp else 16.dp, vertical = 5.dp),
+                                    .padding(
+                                        horizontal = if (sixTabs) 10.dp else if (fiveTabs) 12.dp else if (standard) 20.dp else 16.dp,
+                                        vertical = if (standard) 4.dp else 5.dp
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (tab.drawableRes != null) {
@@ -1000,21 +1008,21 @@ fun WuppGlassNavBar(
                                         painter = painterResource(tab.drawableRes),
                                         contentDescription = null,
                                         tint = if (selected) colors.pillActiveText else colors.textSecondary,
-                                        modifier = Modifier.size(21.dp)
+                                        modifier = Modifier.size(if (standard) 24.dp else 21.dp)
                                     )
                                 } else if (tab.imageVector != null) {
                                     Icon(
                                         imageVector = tab.imageVector,
                                         contentDescription = null,
                                         tint = if (selected) colors.pillActiveText else colors.textSecondary,
-                                        modifier = Modifier.size(21.dp)
+                                        modifier = Modifier.size(if (standard) 24.dp else 21.dp)
                                     )
                                 }
                                 if (tab.badgeCount > 0) {
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
-                                            .offset(x = 8.dp, y = (-3).dp)
+                                            .offset(x = if (standard) 14.dp else 8.dp, y = (-3).dp)
                                             .clip(CircleShape)
                                             .background(colors.brightGreen)
                                             .padding(horizontal = 5.dp, vertical = 1.dp)
@@ -1032,9 +1040,9 @@ fun WuppGlassNavBar(
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
                                     text = tab.label,
-                                    color = if (selected) colors.textPrimary else colors.textSecondary,
-                                    fontSize = classicLabelFontSize,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected || standard) colors.textPrimary else colors.textSecondary,
+                                    fontSize = if (standard && !fiveTabs) 13.sp else classicLabelFontSize,
+                                    fontWeight = if (selected) FontWeight.SemiBold else if (standard) FontWeight.Medium else FontWeight.Normal,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis

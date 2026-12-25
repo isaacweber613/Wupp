@@ -35,6 +35,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material.icons.rounded.NightlightRound
@@ -639,6 +641,9 @@ private fun ThemePreviewCard(
     )
 
     val modeIcon = when (mode) {
+        WuppThemeMode.STANDARD -> Icons.Rounded.BrightnessAuto
+        WuppThemeMode.STANDARD_LIGHT -> Icons.Rounded.LightMode
+        WuppThemeMode.STANDARD_DARK -> Icons.Rounded.DarkMode
         WuppThemeMode.LIGHT -> Icons.Rounded.LightMode
         WuppThemeMode.AMOLED -> Icons.Rounded.NightlightRound
         WuppThemeMode.SYNTHWAVE -> Icons.Rounded.Bolt

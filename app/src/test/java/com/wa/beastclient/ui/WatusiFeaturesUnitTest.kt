@@ -44,8 +44,11 @@ class WatusiFeaturesUnitTest {
     }
 
     @Test
-    fun amoledIsDefaultThemeMode() {
-        assertEquals(WuppThemeMode.AMOLED, com.wa.beastclient.domain.stealth.GlobalStealthConfig().themeMode)
+    fun standardIsDefaultThemeModeAndFollowsThePhone() {
+        assertEquals(WuppThemeMode.STANDARD, com.wa.beastclient.domain.stealth.GlobalStealthConfig().themeMode)
+        assertEquals(WuppThemeMode.STANDARD_DARK, WuppThemeMode.STANDARD.resolve(systemDark = true))
+        assertEquals(WuppThemeMode.STANDARD_LIGHT, WuppThemeMode.STANDARD.resolve(systemDark = false))
+        assertEquals(WuppThemeMode.EMBER, WuppThemeMode.EMBER.resolve(systemDark = false))
         assertEquals(WuppThemeMode.AMOLED, WuppThemeMode.fromStorageKey(null, legacyDarkFallback = true))
         assertEquals(WuppThemeMode.LIGHT, WuppThemeMode.fromStorageKey(null, legacyDarkFallback = false))
         assertEquals(WuppThemeMode.AMOLED, WuppThemeMode.fromStorageKey("dark", legacyDarkFallback = true))

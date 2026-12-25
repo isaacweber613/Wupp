@@ -104,6 +104,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Archive
@@ -397,6 +398,7 @@ import com.wa.beastclient.ui.components.formatMessageClock
 import com.wa.beastclient.ui.components.launchDeviceAuthPrompt
 import com.wa.beastclient.ui.components.rememberWuppBackdropState
 import com.wa.beastclient.ui.components.wuppBackdropSource
+import com.wa.beastclient.ui.theme.LocalStandardLook
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.LocalWaMonoFamily
 import com.wa.beastclient.ui.theme.LocalWuppShowSeconds
@@ -1295,7 +1297,49 @@ fun HomeScreen(
                 val iosCircleBg = if (colors.isDark) Color(0xFF1F2024) else Color(0xFFEBEBF0)
                 val showTopBarNewChat = homeAppearance.newChatButtonStyle == HomeNewChatStyle.TOP_BAR_ONLY ||
                     homeAppearance.newChatButtonStyle == HomeNewChatStyle.BOTH
-                Column(
+                if (homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD) StandardHomeHeader(
+                    tab = chromeTab,
+                    accent = homeAccent,
+                    background = if (homeWallpaperOn) Color.Transparent else effectiveAppSurface,
+                    offline = stealth.offlineMode ||
+                        (bridgeStatus.isLoggedIn && bridgeStatus.connectionState != "CONNECTED"),
+                    showCamera = !stealth.hideHomeCameraShortcut && bridgeStatus.isLoggedIn,
+                    onCamera = { openCameraToChat() },
+                    menu = buildList {
+                        add(R.string.ui_home_linked_devices to { showPairingDialog = true })
+                        add(R.string.ui_home_starred_messages to {
+                            viewModel.selectFilter(HomeFilterChip.FAVORITES)
+                            onSelectTab(0)
+                        })
+                        add(R.string.home_archived_chats to {
+                            viewModel.openArchivedScreen(
+                                groupFilter = when (chromeTab) {
+                                    0 -> if (stealth.separateGroupsAndChats) false else null
+                                    4 -> true
+                                    else -> null
+                                }
+                            )
+                        })
+                        add(R.string.multi_send_title to { showMultiSendComposer = true })
+                        add(R.string.ui_chat_scheduled_messages to { showScheduledSheet = true })
+                        add(R.string.ui_home_message_history to {
+                            messageHistoryChatFilter = null
+                            showMessageHistorySheet = true
+                        })
+                        add(R.string.ui_home_media_vault to { showMediaVaultSheet = true })
+                        add(R.string.ui_home_switch_account to { showAccountSwitcherSheet = true })
+                        add(R.string.theme_picker_theme to { showThemePickerDialog = true })
+                        add(R.string.ui_home_check_for_updates to { viewModel.checkForUpdates(silent = false) })
+                        add(R.string.nav_settings to {
+                            if (3 in activeTabOrder) {
+                                onSelectTab(3)
+                            } else {
+                                chatSelectionState = ChatSelectionState()
+                                settingsScreenOpen = true
+                            }
+                        })
+                    }
+                ) else Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(if (homeWallpaperOn) Color.Transparent else effectiveAppSurface)
@@ -1625,7 +1669,7 @@ fun HomeScreen(
                                 color = colors.textPrimary,
                                 fontSize = when (homeAppearance.layoutPreset) {
                                     HomeLayoutPreset.IOS_INSPIRED -> 32.sp
-                                    HomeLayoutPreset.CLASSIC -> 24.sp
+                                    HomeLayoutPreset.STANDARD, HomeLayoutPreset.CLASSIC -> 24.sp
                                     HomeLayoutPreset.COMPACT -> 21.sp
                                     HomeLayoutPreset.AIRY -> 28.sp
                                     HomeLayoutPreset.CARDS -> 26.sp
@@ -1790,7 +1834,9 @@ fun HomeScreen(
                             }
                         }
                         // #384: a separate camera button above New chat (hidden with the camera shortcut setting).
-                        if (!stealth.hideHomeCameraShortcut && bridgeStatus.isLoggedIn) {
+                        if (!stealth.hideHomeCameraShortcut && bridgeStatus.isLoggedIn &&
+                            homeAppearance.layoutPreset != HomeLayoutPreset.STANDARD
+                        ) {
                             androidx.compose.material3.SmallFloatingActionButton(
                                 onClick = { openCameraToChat() },
                                 containerColor = colors.elevatedBar,
@@ -1809,9 +1855,13 @@ fun HomeScreen(
                             interactionSource = newChatFabInteraction,
                             containerColor = homeAccent,
                             contentColor = homeAccent.contrastingContentColor(),
-                            shape = RoundedCornerShape(WuppRadius.XLarge)
+                            shape = RoundedCornerShape(
+                                if (homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD) WuppRadius.Large else WuppRadius.XLarge
+                            )
                         ) {
-                            Icon(Icons.Rounded.Edit, contentDescription = appString(R.string.ui_home_appearance_new_chat))
+                            Icon(
+                                if (homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD) Icons.Rounded.AddComment else Icons.Rounded.Edit,
+                                contentDescription = appString(R.string.ui_home_appearance_new_chat))
                         }
                     }
                 }
@@ -3107,26 +3157,31 @@ internal fun IosInlineSearchBar(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalWaColors.current
-    val solidFill = if (colors.isDark) Color(0xFF1C1C1E) else Color(0xFFEBEBF0)
+    val standard = LocalStandardLook.current
+    val solidFill = when {
+        standard -> colors.pillInactiveBg
+        colors.isDark -> Color(0xFF1C1C1E)
+        else -> Color(0xFFEBEBF0)
+    }
     // Let the Home wallpaper show through instead of a solid block (#461).
     val fill = if (LocalHomeWallpaperOn.current) solidFill.copy(alpha = HOME_WALLPAPER_SURFACE_ALPHA) else solidFill
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .height(40.dp)
-            .clip(RoundedCornerShape(WuppRadius.Medium))
+            .height(if (standard) 48.dp else 40.dp)
+            .clip(if (standard) CircleShape else RoundedCornerShape(WuppRadius.Medium))
             .background(fill)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = if (standard) 16.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_search),
             contentDescription = appString(R.string.ui_home_appearance_search),
             tint = colors.textSecondary,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(if (standard) 22.dp else 18.dp)
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(if (standard) 12.dp else 8.dp))
         BasicTextField(
             value = query,
             onValueChange = onQueryChange,
@@ -3941,7 +3996,9 @@ private fun ChatsTabContent(
                             IosInlineSearchBar(
                                 query = searchQuery,
                                 onQueryChange = onSearchChange,
-                                placeholder = stringResource(R.string.home_search_placeholder)
+                                placeholder = stringResource(
+                                    if (homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD) R.string.ui_home_appearance_search else R.string.home_search_placeholder
+                                )
                             )
                         }
                     }
@@ -3965,9 +4022,11 @@ private fun ChatsTabContent(
                                     }
                                 }
                             }
+                            val standardHome = homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD
                             val chipAccent = homeAppearance.accentStyle.resolve(colors.isDark)
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = if (standardHome) 16.dp else 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(visibleChips) { chip ->
@@ -3983,17 +4042,19 @@ private fun ChatsTabContent(
                                     val active = chip == selectedChip && selectedListId == null
                                     val isClassicUi = com.wa.beastclient.ui.theme.LocalWuppClassicUi.current
                                     val chipRadius by animateDpAsState(
-                                        targetValue = if (isClassicUi) 20.dp else if (active) 12.dp else 20.dp,
+                                        targetValue = if (isClassicUi || standardHome) 20.dp else if (active) 12.dp else 20.dp,
                                         animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastSpatialSpec(),
                                         label = "filter_chip_radius_${chip.name}"
                                     )
                                     val chipBg by animateColorAsState(
-                                        targetValue = if (active) chipAccent.copy(alpha = 0.18f) else Color.Transparent,
+                                        targetValue = if (active && standardHome) colors.pillActiveBg else if (active) chipAccent.copy(alpha = 0.18f) else Color.Transparent,
                                         animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
                                         label = "filter_chip_bg_${chip.name}"
                                     )
                                     val borderColor by animateColorAsState(
-                                        targetValue = if (active) {
+                                        targetValue = if (standardHome) {
+                                            if (active) colors.pillActiveBg else colors.textSecondary.copy(alpha = 0.35f)
+                                        } else if (active) {
                                             chipAccent.copy(alpha = 0.55f)
                                         } else {
                                             colors.textSecondary.copy(alpha = 0.28f)
@@ -4034,7 +4095,7 @@ private fun ChatsTabContent(
                                             text = chipLabel,
                                             fontSize = WuppTextSize.BodySmall,
                                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (active) chipAccent else colors.textSecondary
+                                            color = if (active && standardHome) colors.pillActiveText else if (active) chipAccent else colors.textSecondary
                                         )
                                     }
                                 }
@@ -4101,7 +4162,7 @@ private fun ChatsTabContent(
                                                 RoundedCornerShape(WuppRadius.XLarge)
                                             )
                                             .clickable { showExtraFilters = !showExtraFilters }
-                                            .padding(horizontal = 13.dp, vertical = 6.dp),
+                                            .padding(horizontal = 13.dp, vertical = 8.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
@@ -4760,6 +4821,7 @@ internal fun ChatListRow(
     val rowVerticalPad = if (compactRows) minOf(6f, homeAppearance.rowDensity.verticalPadDp).dp else homeAppearance.rowDensity.verticalPadDp.dp
     val rowHeight = (avatarSize.value + rowVerticalPad.value * 2f + if (homeAppearance.previewMaxLines > 1) 14f else 4f).dp
     val editorialRows = homeAppearance.layoutPreset == HomeLayoutPreset.EDITORIAL
+    val standardRows = homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD
     val airyRows = homeAppearance.layoutPreset == HomeLayoutPreset.AIRY
 
     Row(
@@ -4791,7 +4853,7 @@ internal fun ChatListRow(
                 onClick = onRowClick,
                 onLongClick = onRowLongClick
             )
-            .padding(horizontal = if (selected) 10.dp else 14.dp, vertical = rowVerticalPad),
+            .padding(horizontal = if (selected) 10.dp else if (standardRows) 16.dp else 14.dp, vertical = rowVerticalPad),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (editorialRows) {
@@ -4804,7 +4866,11 @@ internal fun ChatListRow(
                     .background(if (chat.unreadCount > 0 || selected) homeAccent else Color.Transparent)
             )
         }
-        val avatarMorphShape = com.wa.beastclient.ui.components.rememberAvatarSelectionMorphShape(selected = selected)
+        val avatarMorphShape = if (LocalStandardLook.current) {
+            CircleShape
+        } else {
+            com.wa.beastclient.ui.components.rememberAvatarSelectionMorphShape(selected = selected)
+        }
         if (!editorialRows) Box(
             modifier = Modifier
                 .size(avatarSize)
@@ -4873,12 +4939,13 @@ internal fun ChatListRow(
                         text = if (isSelfChat) selfChatTitle(chat, selfChat) else chatListTitle(chat),
                         color = colors.textPrimary,
                         fontWeight = when {
+                            standardRows -> FontWeight.Medium
                             airyRows -> if (chat.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal
                             chat.unreadCount > 0 && homeAppearance.boldUnreadTitles -> FontWeight.Bold
                             else -> FontWeight.SemiBold
                         },
                         fontFamily = if (editorialRows) androidx.compose.ui.text.font.FontFamily.Serif else null,
-                        fontSize = ((if (compactRows) 15f else 16f) * homeAppearance.titleScale).sp,
+                        fontSize = ((if (compactRows) 15f else if (standardRows) 17f else 16f) * homeAppearance.titleScale).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -4979,7 +5046,7 @@ internal fun ChatListRow(
                             append(draftText.replace('\n', ' ').trim())
                         },
                         color = colors.textSecondary,
-                        fontSize = (13.5f * homeAppearance.subtitleScale).sp,
+                        fontSize = ((if (standardRows) 15f else 13.5f) * homeAppearance.subtitleScale).sp,
                         maxLines = homeAppearance.previewMaxLines,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -4997,7 +5064,7 @@ internal fun ChatListRow(
                         }.withEmojiFont(emojiFamily)
                     }
                     val previewIcon = rowPreview.icon
-                    val previewFontSize = (13.5f * homeAppearance.subtitleScale).sp
+                    val previewFontSize = ((if (standardRows) 15f else 13.5f) * homeAppearance.subtitleScale).sp
                     val inlineIcons = if (previewIcon == null) emptyMap() else mapOf(
                         CHAT_PREVIEW_ICON_ID to androidx.compose.foundation.text.InlineTextContent(
                             androidx.compose.ui.text.Placeholder(
@@ -5020,7 +5087,7 @@ internal fun ChatListRow(
                             chat.lastMessageIsDeleted -> colors.antiDeleteRed
                             else -> colors.textSecondary
                         },
-                        fontSize = (13.5f * homeAppearance.subtitleScale).sp,
+                        fontSize = ((if (standardRows) 15f else 13.5f) * homeAppearance.subtitleScale).sp,
                         maxLines = homeAppearance.previewMaxLines,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -7299,7 +7366,9 @@ private fun ToolsVaultTab(
                 }
 
                 item(key = "patch_ios_quick_group_card") {
-                    val cardBg = if (colors.isDark) Color(0xFF1A1B1E) else colors.elevatedBar
+                    // The Standard look lists settings straight on the page, without cards or arrows.
+                    val flatList = LocalStandardLook.current
+                    val cardBg = if (flatList) Color.Transparent else if (colors.isDark) Color(0xFF1A1B1E) else colors.elevatedBar
                     val dividerColor = if (colors.isDark) Color.White.copy(alpha = 0.08f) else colors.divider
                     Surface(
                         shape = RoundedCornerShape(WuppRadius.XLarge),
@@ -7319,7 +7388,7 @@ private fun ToolsVaultTab(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable(onClick = action)
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        .padding(horizontal = if (flatList) 8.dp else 16.dp, vertical = if (flatList) 16.dp else 12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
@@ -7328,22 +7397,22 @@ private fun ToolsVaultTab(
                                         tint = colors.textPrimary.copy(alpha = 0.82f),
                                         modifier = Modifier.size(22.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(16.dp))
+                                    Spacer(modifier = Modifier.width(if (flatList) 24.dp else 16.dp))
                                     Text(
                                         text = label,
                                         color = colors.textPrimary,
-                                        fontSize = WuppTextSize.BodyLarge,
+                                        fontSize = if (flatList) WuppTextSize.Title else WuppTextSize.BodyLarge,
                                         fontWeight = FontWeight.Normal,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    Icon(
+                                    if (!flatList) Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                         contentDescription = null,
                                         tint = colors.textSecondary.copy(alpha = 0.7f),
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
-                                if (idx < quickRows.lastIndex) {
+                                if (idx < quickRows.lastIndex && !flatList) {
                                     HorizontalDivider(
                                         color = dividerColor,
                                         thickness = 0.5.dp,
@@ -7358,7 +7427,9 @@ private fun ToolsVaultTab(
 
             if (!isSearching && selectedCategory == SettingsCategory.ALL) {
                 item(key = "settings_landing_categories") {
-                    val cardBg = if (colors.isDark) Color(0xFF1A1B1E) else colors.elevatedBar
+                    // The Standard look lists settings straight on the page, without cards or arrows.
+                    val flatList = LocalStandardLook.current
+                    val cardBg = if (flatList) Color.Transparent else if (colors.isDark) Color(0xFF1A1B1E) else colors.elevatedBar
                     val dividerColor = if (colors.isDark) Color.White.copy(alpha = 0.08f) else colors.divider
                     val landingCategories = SettingsCategory.entries.filter { it != SettingsCategory.ALL }
                     Surface(
@@ -7379,7 +7450,7 @@ private fun ToolsVaultTab(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { openCategory(category) }
-                                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                                        .padding(horizontal = if (flatList) 8.dp else 16.dp, vertical = if (flatList) 14.dp else 11.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
@@ -7388,12 +7459,12 @@ private fun ToolsVaultTab(
                                         tint = colors.textPrimary.copy(alpha = 0.82f),
                                         modifier = Modifier.size(22.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(16.dp))
+                                    Spacer(modifier = Modifier.width(if (flatList) 24.dp else 16.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = category.label,
                                             color = colors.textPrimary,
-                                            fontSize = WuppTextSize.BodyLarge,
+                                            fontSize = if (flatList) WuppTextSize.Title else WuppTextSize.BodyLarge,
                                             fontWeight = FontWeight.Normal
                                         )
                                         if (category.subtitle.isNotBlank()) {
@@ -7415,14 +7486,14 @@ private fun ToolsVaultTab(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                     }
-                                    Icon(
+                                    if (!flatList) Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                         contentDescription = null,
                                         tint = colors.textSecondary.copy(alpha = 0.7f),
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
-                                if (idx < landingCategories.lastIndex) {
+                                if (idx < landingCategories.lastIndex && !flatList) {
                                     HorizontalDivider(
                                         color = dividerColor,
                                         thickness = 0.5.dp,
@@ -8860,14 +8931,6 @@ private fun ToolsVaultTab(
                             },
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onClick = { showDiagnosticsLogsDialog = true }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = WuppGlyphs.CommunityRing,
-                            title = appString(R.string.home_join_telegram_community),
-                            subtitle = appString(R.string.home_chat_with_users_share_ideas_and),
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            flashHighlightAlpha = telegramFlashAlpha.value,
-                            onClick = { com.wa.beastclient.ui.components.openTelegramCommunity(context) }
                         )
                         ExpressiveSegmentedActionRow(
                             icon = WuppGlyphs.CodeBranch,

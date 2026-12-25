@@ -2222,4 +2222,11 @@
         <item quantity="many">%1$d jours</item>
         <item quantity="other">%1$d jours</item>
     </plurals>
+    <string name="theme_standard_label">Standard</string>
+    <string name="theme_standard_tagline">Comme l\'appli d\'origine. Suit le mode clair ou sombre du téléphone</string>
+    <string name="theme_standard_light_label">Standard clair</string>
+    <string name="theme_standard_light_tagline">Toujours clair</string>
+    <string name="theme_standard_dark_label">Standard sombre</string>
+    <string name="theme_standard_dark_tagline">Toujours sombre</string>
+    <string name="home_layout_standard_subtitle">Ressemble à l\'appli d\'origine</string>
 </resources>

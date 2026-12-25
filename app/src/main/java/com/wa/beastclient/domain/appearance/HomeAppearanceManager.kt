@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 enum class HomeLayoutPreset(val key: String, @androidx.annotation.StringRes val labelRes: Int, @androidx.annotation.StringRes val subtitleRes: Int) {
+    STANDARD("standard", R.string.theme_standard_label, R.string.home_layout_standard_subtitle),
     CLASSIC("classic", R.string.home_layout_preset_classic_label, R.string.home_layout_preset_classic_subtitle),
     IOS_INSPIRED("ios_inspired", R.string.home_layout_preset_ios_inspired_label, R.string.home_layout_preset_ios_inspired_subtitle),
     COMPACT("compact", R.string.home_layout_preset_compact_label, R.string.home_layout_preset_compact_subtitle),
@@ -26,11 +27,12 @@ enum class HomeLayoutPreset(val key: String, @androidx.annotation.StringRes val 
 
     companion object {
         fun fromKey(raw: String?): HomeLayoutPreset =
-            entries.firstOrNull { it.key.equals(raw, ignoreCase = true) } ?: IOS_INSPIRED
+            entries.firstOrNull { it.key.equals(raw, ignoreCase = true) } ?: STANDARD
     }
 }
 
 enum class HomeAccentStyle(val key: String, @androidx.annotation.StringRes val labelRes: Int, val darkColor: Color, val lightColor: Color) {
+    STANDARD("standard", R.string.theme_standard_label, Color(0xFF21C063), Color(0xFF1DAA61)),
     EMERALD("emerald", R.string.home_accent_style_emerald_label, Color(0xFF2BC46D), Color(0xFF128C4A)),
     OCEAN("ocean", R.string.home_accent_style_ocean_label, Color(0xFF38BDF8), Color(0xFF0284C7)),
     VIOLET("violet", R.string.home_accent_style_violet_label, Color(0xFFA78BFA), Color(0xFF7C3AED)),
@@ -130,30 +132,34 @@ enum class HomeNewChatStyle(val key: String, @androidx.annotation.StringRes val 
 }
 
 data class HomeAppearanceConfig(
-    val layoutPreset: HomeLayoutPreset = HomeLayoutPreset.IOS_INSPIRED,
-    val accentStyle: HomeAccentStyle = HomeAccentStyle.EMERALD,
+    val layoutPreset: HomeLayoutPreset = HomeLayoutPreset.STANDARD,
+    val accentStyle: HomeAccentStyle = HomeAccentStyle.STANDARD,
     val unreadBadgeStyle: HomeBadgeStyle = HomeBadgeStyle.SOLID_PILL,
     val surfaceTone: HomeSurfaceTone = HomeSurfaceTone.ADAPTIVE,
     val titleScale: Float = 1.0f,
     val subtitleScale: Float = 1.0f,
-    val boldUnreadTitles: Boolean = true,
+    val boldUnreadTitles: Boolean = false,
     val rowDensity: HomeRowDensity = HomeRowDensity.STANDARD,
-    val avatarSizeDp: Int = 48,
+    val avatarSizeDp: Int = 52,
     val showRowDividers: Boolean = false,
     val previewMaxLines: Int = 1,
     val sectionOrder: List<HomeSectionKind> = HomeSectionKind.DEFAULT_ORDER,
     val showSearchBar: Boolean = true,
     val showFilterChips: Boolean = true,
-    val navBarStyle: HomeNavStyle = HomeNavStyle.FLOATING_PILL,
+    val navBarStyle: HomeNavStyle = HomeNavStyle.DOCKED_BAR,
     val showNavLabels: Boolean = true,
-    val newChatButtonStyle: HomeNewChatStyle = HomeNewChatStyle.TOP_BAR_ONLY,
+    val newChatButtonStyle: HomeNewChatStyle = HomeNewChatStyle.FLOATING_CIRCLE,
     val reducedMotion: Boolean = false,
-    val hiddenNavTabs: Set<Int> = emptySet(),
+    /** The stock app keeps Settings in the menu, so the You tab (3) starts hidden. */
+    val hiddenNavTabs: Set<Int> = setOf(3),
     val navTabOrder: List<Int> = DEFAULT_NAV_TAB_ORDER
 )
 
 fun presetDefaultsFor(layout: HomeLayoutPreset): HomeAppearanceConfig = when (layout) {
+    HomeLayoutPreset.STANDARD -> HomeAppearanceConfig()
+
     HomeLayoutPreset.CLASSIC -> HomeAppearanceConfig(
+        hiddenNavTabs = emptySet(),
         layoutPreset = HomeLayoutPreset.CLASSIC,
         accentStyle = HomeAccentStyle.EMERALD,
         unreadBadgeStyle = HomeBadgeStyle.SOLID_PILL,
@@ -179,6 +185,7 @@ fun presetDefaultsFor(layout: HomeLayoutPreset): HomeAppearanceConfig = when (la
     )
 
     HomeLayoutPreset.IOS_INSPIRED -> HomeAppearanceConfig(
+        hiddenNavTabs = emptySet(),
         layoutPreset = HomeLayoutPreset.IOS_INSPIRED,
         accentStyle = HomeAccentStyle.EMERALD,
         unreadBadgeStyle = HomeBadgeStyle.SOLID_PILL,
@@ -204,6 +211,7 @@ fun presetDefaultsFor(layout: HomeLayoutPreset): HomeAppearanceConfig = when (la
     )
 
     HomeLayoutPreset.COMPACT -> HomeAppearanceConfig(
+        hiddenNavTabs = emptySet(),
         layoutPreset = HomeLayoutPreset.COMPACT,
         accentStyle = HomeAccentStyle.EMERALD,
         unreadBadgeStyle = HomeBadgeStyle.SOFT_TINT,
@@ -229,6 +237,8 @@ fun presetDefaultsFor(layout: HomeLayoutPreset): HomeAppearanceConfig = when (la
     )
 
     HomeLayoutPreset.AIRY -> HomeAppearanceConfig(
+        hiddenNavTabs = emptySet(),
+        accentStyle = HomeAccentStyle.EMERALD,
         layoutPreset = HomeLayoutPreset.AIRY,
         unreadBadgeStyle = HomeBadgeStyle.MINIMAL_DOT,
         surfaceTone = HomeSurfaceTone.ADAPTIVE,
@@ -243,6 +253,9 @@ fun presetDefaultsFor(layout: HomeLayoutPreset): HomeAppearanceConfig = when (la
     )
 
     HomeLayoutPreset.CARDS -> HomeAppearanceConfig(
+        hiddenNavTabs = emptySet(),
+        accentStyle = HomeAccentStyle.EMERALD,
+        boldUnreadTitles = true,
         layoutPreset = HomeLayoutPreset.CARDS,
         unreadBadgeStyle = HomeBadgeStyle.SOFT_TINT,
         surfaceTone = HomeSurfaceTone.ELEVATED_CARDS,
@@ -255,6 +268,9 @@ fun presetDefaultsFor(layout: HomeLayoutPreset): HomeAppearanceConfig = when (la
     )
 
     HomeLayoutPreset.EDITORIAL -> HomeAppearanceConfig(
+        hiddenNavTabs = emptySet(),
+        accentStyle = HomeAccentStyle.EMERALD,
+        boldUnreadTitles = true,
         layoutPreset = HomeLayoutPreset.EDITORIAL,
         unreadBadgeStyle = HomeBadgeStyle.SOLID_PILL,
         surfaceTone = HomeSurfaceTone.ADAPTIVE,
