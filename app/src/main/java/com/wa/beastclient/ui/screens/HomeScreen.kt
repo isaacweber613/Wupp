@@ -107,6 +107,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AlternateEmail
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -259,6 +260,9 @@ import com.wa.beastclient.domain.drafts.ChatDraftManager
 import com.wa.beastclient.domain.mentions.UnreadMentionManager
 import com.wa.beastclient.domain.appearance.HomeAppearanceConfig
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
+import com.wa.beastclient.domain.appearance.ModsOptions
+import com.wa.beastclient.ui.icons.StockIcons
+import com.wa.beastclient.ui.theme.LocalTealLook
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
 import com.wa.beastclient.domain.appearance.moveNavTab
@@ -893,16 +897,18 @@ fun HomeScreen(
 
     val backdropState = rememberWuppBackdropState()
     val homeAppearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
+    // Tabs on top have no You tab; Settings opens from the menu there.
+    val hiddenHomeTabs = if (homeAppearance.layoutPreset == HomeLayoutPreset.TOP_TABS) homeAppearance.hiddenNavTabs + 3 else homeAppearance.hiddenNavTabs
     val activeTabOrder = remember(
         stealth.separateGroupsAndChats,
         showChannelsTab,
-        homeAppearance.hiddenNavTabs,
+        hiddenHomeTabs,
         homeAppearance.navTabOrder
     ) {
         resolveHomeTabOrder(
             separateGroupsAndChats = stealth.separateGroupsAndChats,
             separateChannelsTab = showChannelsTab,
-            hiddenNavTabs = homeAppearance.hiddenNavTabs,
+            hiddenNavTabs = hiddenHomeTabs,
             navTabOrder = homeAppearance.navTabOrder
         )
     }
@@ -927,6 +933,10 @@ fun HomeScreen(
             settingsScreenOpen = false
             onSelectTab(3)
         }
+    }
+    // The open tab can disappear when the theme or the bar changes; go to the first one then.
+    LaunchedEffect(activeTabOrder, currentTab) {
+        if (currentTab !in activeTabOrder) activeTabOrder.firstOrNull()?.let(onSelectTab)
     }
     // Photo or video first, then pick the chat (#297, #384). Wupp's own camera unless turned off.
     val homeCamera = com.wa.beastclient.ui.camera.rememberWuppCameraLauncher(onCaptured = onCameraCaptured)
@@ -997,6 +1007,21 @@ fun HomeScreen(
         )
     }
     var showHomeAppearanceSheet by remember { mutableStateOf(false) }
+    val mods by ModsOptions.config.collectAsStateWithLifecycle()
+    val topTabsHome = homeAppearance.layoutPreset == HomeLayoutPreset.TOP_TABS
+    var modsOpen by rememberSaveable { mutableStateOf(false) }
+    var messageNumberOpen by rememberSaveable { mutableStateOf(false) }
+    val ownPhotoPath = remember(bridgeStatus.ownJid, allChats) {
+        val ownUser = bridgeStatus.ownJid.substringBefore("@").substringBefore(":")
+        allChats.firstOrNull { ch ->
+            ownUser.isNotBlank() && !ch.avatarPath.isNullOrBlank() &&
+                ch.jid.substringBefore("@").substringBefore(":") == ownUser
+        }?.avatarPath
+    }
+    val hasNewStatus = remember(statuses, bridgeStatus.ownJid) {
+        statuses.any { !it.isViewed && !isOwnStatusSender(it.senderJid, bridgeStatus.ownJid) }
+    }
+    com.wa.beastclient.ui.theme.WhiteStatusBarIcons(topTabsHome && LocalTealLook.current && !modsOpen)
     // With a Home wallpaper the picture runs under the top bar too, so the bar goes see-through (#461).
     val homeWallpaperOn = stealth.homeWallpaperUri.startsWith("file:")
 
@@ -1297,6 +1322,41 @@ fun HomeScreen(
                 val iosCircleBg = if (colors.isDark) Color(0xFF1F2024) else Color(0xFFEBEBF0)
                 val showTopBarNewChat = homeAppearance.newChatButtonStyle == HomeNewChatStyle.TOP_BAR_ONLY ||
                     homeAppearance.newChatButtonStyle == HomeNewChatStyle.BOTH
+                val homeMenu: List<Pair<Int, () -> Unit>> = buildList {
+                    add(R.string.ui_home_linked_devices to { showPairingDialog = true })
+                    add(R.string.ui_home_starred_messages to {
+                        viewModel.selectFilter(HomeFilterChip.FAVORITES)
+                        onSelectTab(0)
+                    })
+                    add(R.string.home_archived_chats to {
+                        viewModel.openArchivedScreen(
+                            groupFilter = when (chromeTab) {
+                                0 -> if (stealth.separateGroupsAndChats) false else null
+                                4 -> true
+                                else -> null
+                            }
+                        )
+                    })
+                    add(R.string.multi_send_title to { showMultiSendComposer = true })
+                    add(R.string.ui_chat_scheduled_messages to { showScheduledSheet = true })
+                    add(R.string.ui_home_message_history to {
+                        messageHistoryChatFilter = null
+                        showMessageHistorySheet = true
+                    })
+                    add(R.string.ui_home_media_vault to { showMediaVaultSheet = true })
+                    add(R.string.ui_home_switch_account to { showAccountSwitcherSheet = true })
+                    add(R.string.mods_title to { modsOpen = true })
+                    add(R.string.theme_picker_theme to { showThemePickerDialog = true })
+                    add(R.string.ui_home_check_for_updates to { viewModel.checkForUpdates(silent = false) })
+                    add(R.string.nav_settings to {
+                        if (3 in activeTabOrder) {
+                            onSelectTab(3)
+                        } else {
+                            chatSelectionState = ChatSelectionState()
+                            settingsScreenOpen = true
+                        }
+                    })
+                }
                 if (homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD) StandardHomeHeader(
                     tab = chromeTab,
                     accent = homeAccent,
@@ -1305,40 +1365,33 @@ fun HomeScreen(
                         (bridgeStatus.isLoggedIn && bridgeStatus.connectionState != "CONNECTED"),
                     showCamera = !stealth.hideHomeCameraShortcut && bridgeStatus.isLoggedIn,
                     onCamera = { openCameraToChat() },
-                    menu = buildList {
-                        add(R.string.ui_home_linked_devices to { showPairingDialog = true })
-                        add(R.string.ui_home_starred_messages to {
-                            viewModel.selectFilter(HomeFilterChip.FAVORITES)
-                            onSelectTab(0)
-                        })
-                        add(R.string.home_archived_chats to {
-                            viewModel.openArchivedScreen(
-                                groupFilter = when (chromeTab) {
-                                    0 -> if (stealth.separateGroupsAndChats) false else null
-                                    4 -> true
-                                    else -> null
-                                }
+                    menu = homeMenu
+                ) else if (topTabsHome) TopTabsHomeHeader(
+                    title = homeHeaderTitle(mods, ownPushName),
+                    tabs = activeTabOrder,
+                    currentTab = chromeTab,
+                    livePosition = livePagerPosition,
+                    unreadChats = unreadChatsCount,
+                    unreadGroups = unreadGroupsCount,
+                    mods = mods,
+                    airplaneOn = stealth.offlineMode,
+                    showCamera = !stealth.hideHomeCameraShortcut && bridgeStatus.isLoggedIn,
+                    searchQuery = searchQuery,
+                    actions = TopTabsHeaderActions(
+                        onToggleAirplane = { viewModel.toggleOfflineMode() },
+                        onToggleNight = {
+                            viewModel.setThemeMode(
+                                if (colors.isDark) com.wa.beastclient.ui.theme.WuppThemeMode.TEAL_LIGHT
+                                else com.wa.beastclient.ui.theme.WuppThemeMode.TEAL_DARK
                             )
-                        })
-                        add(R.string.multi_send_title to { showMultiSendComposer = true })
-                        add(R.string.ui_chat_scheduled_messages to { showScheduledSheet = true })
-                        add(R.string.ui_home_message_history to {
-                            messageHistoryChatFilter = null
-                            showMessageHistorySheet = true
-                        })
-                        add(R.string.ui_home_media_vault to { showMediaVaultSheet = true })
-                        add(R.string.ui_home_switch_account to { showAccountSwitcherSheet = true })
-                        add(R.string.theme_picker_theme to { showThemePickerDialog = true })
-                        add(R.string.ui_home_check_for_updates to { viewModel.checkForUpdates(silent = false) })
-                        add(R.string.nav_settings to {
-                            if (3 in activeTabOrder) {
-                                onSelectTab(3)
-                            } else {
-                                chatSelectionState = ChatSelectionState()
-                                settingsScreenOpen = true
-                            }
-                        })
-                    }
+                        },
+                        onSearch = { viewModel.updateHomeSearch(it) },
+                        onCamera = { openCameraToChat() },
+                        onTitle = openLockedChatsFromNewChat,
+                        onSelectTab = onSelectTab
+                    ),
+                    menu = homeMenu,
+                    underStatusBar = true
                 ) else Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1477,6 +1530,14 @@ fun HomeScreen(
                                         onClick = {
                                             overflowExpanded = false
                                             showHomeAppearanceSheet = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.mods_title)) },
+                                        leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, null) },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            modsOpen = true
                                         }
                                     )
                                     DropdownMenuItem(
@@ -1669,7 +1730,7 @@ fun HomeScreen(
                                 color = colors.textPrimary,
                                 fontSize = when (homeAppearance.layoutPreset) {
                                     HomeLayoutPreset.IOS_INSPIRED -> 32.sp
-                                    HomeLayoutPreset.STANDARD, HomeLayoutPreset.CLASSIC -> 24.sp
+                                    HomeLayoutPreset.STANDARD, HomeLayoutPreset.TOP_TABS, HomeLayoutPreset.CLASSIC -> 24.sp
                                     HomeLayoutPreset.COMPACT -> 21.sp
                                     HomeLayoutPreset.AIRY -> 28.sp
                                     HomeLayoutPreset.CARDS -> 26.sp
@@ -1835,7 +1896,7 @@ fun HomeScreen(
                         }
                         // #384: a separate camera button above New chat (hidden with the camera shortcut setting).
                         if (!stealth.hideHomeCameraShortcut && bridgeStatus.isLoggedIn &&
-                            homeAppearance.layoutPreset != HomeLayoutPreset.STANDARD
+                            homeAppearance.layoutPreset != HomeLayoutPreset.STANDARD && !topTabsHome
                         ) {
                             androidx.compose.material3.SmallFloatingActionButton(
                                 onClick = { openCameraToChat() },
@@ -1850,7 +1911,15 @@ fun HomeScreen(
                                 )
                             }
                         }
-                        FloatingActionButton(
+                        if (topTabsHome) {
+                            if (!mods.hidePlusButton) PlusShortcutsButton(
+                                lastSeenHidden = stealth.ghostPresence,
+                                onNewChat = onNewChatFabClick,
+                                onMessageNumber = { messageNumberOpen = true },
+                                onToggleLastSeen = { viewModel.updateGlobalStealth { c -> c.copy(ghostPresence = !c.ghostPresence) } },
+                                onMods = { modsOpen = true }
+                            )
+                        } else FloatingActionButton(
                             onClick = onNewChatFabClick,
                             interactionSource = newChatFabInteraction,
                             containerColor = homeAccent,
@@ -1860,7 +1929,7 @@ fun HomeScreen(
                             )
                         ) {
                             Icon(
-                                if (homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD) Icons.Rounded.AddComment else Icons.Rounded.Edit,
+                                if (homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD) StockIcons.NewChat else Icons.Rounded.Edit,
                                 contentDescription = appString(R.string.ui_home_appearance_new_chat))
                         }
                     }
@@ -1868,7 +1937,11 @@ fun HomeScreen(
             }
         },
         bottomBar = {
-            if (!archivedScreenOpen && !settingsScreenOpen) WuppGlassNavBar(
+            if (!archivedScreenOpen && !settingsScreenOpen && !topTabsHome) WuppGlassNavBar(
+                hasNewUpdates = hasNewStatus,
+                ownPhoto = ownPhotoPath?.let { path ->
+                    { size -> ContactAvatar(jid = bridgeStatus.ownJid, avatarPath = path, isGroup = false, size = size) }
+                },
                 currentTab = chromeTab,
                 unreadChatsCount = unreadChatsCount,
                 onSelectTab = onSelectTab,
@@ -2333,6 +2406,29 @@ fun HomeScreen(
 
     if (showHomeAppearanceSheet) {
         HomeAppearanceSheet(onDismiss = { showHomeAppearanceSheet = false })
+    }
+
+    if (messageNumberOpen) {
+        MessageNumberDialog(
+            onDismiss = { messageNumberOpen = false },
+            onOpen = { jid ->
+                messageNumberOpen = false
+                onOpenChat(jid)
+            }
+        )
+    }
+
+    AnimatedVisibility(
+        visible = modsOpen,
+        enter = if (isReducedMotion) fadeIn() else slideInHorizontally { it } + fadeIn(),
+        exit = if (isReducedMotion) fadeOut() else slideOutHorizontally { it } + fadeOut()
+    ) {
+        ModsScreen(
+            viewModel = viewModel,
+            ownName = ownPushName,
+            onOpenAllThemes = { showThemePickerDialog = true },
+            onClose = { modsOpen = false }
+        )
     }
 
     if (showLockedChatsPinPrompt) {
@@ -3154,7 +3250,9 @@ internal fun IosInlineSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String = appString(R.string.ui_home_appearance_search),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Spacing of the stock Chats list, where the filters sit right below. */
+    stockSpacing: Boolean = false
 ) {
     val colors = LocalWaColors.current
     val standard = LocalStandardLook.current
@@ -3168,11 +3266,14 @@ internal fun IosInlineSearchBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .then(
+                if (stockSpacing) Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 17.dp)
+                else Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+            )
             .height(if (standard) 48.dp else 40.dp)
             .clip(if (standard) CircleShape else RoundedCornerShape(WuppRadius.Medium))
             .background(fill)
-            .padding(horizontal = if (standard) 16.dp else 12.dp),
+            .padding(horizontal = if (standard) 13.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -3181,7 +3282,7 @@ internal fun IosInlineSearchBar(
             tint = colors.textSecondary,
             modifier = Modifier.size(if (standard) 22.dp else 18.dp)
         )
-        Spacer(modifier = Modifier.width(if (standard) 12.dp else 8.dp))
+        Spacer(modifier = Modifier.width(if (standard) 10.dp else 8.dp))
         BasicTextField(
             value = query,
             onValueChange = onQueryChange,
@@ -3782,16 +3883,26 @@ internal fun ContactAvatar(
         pairs[abs(jid.substringBefore("@").hashCode()) % pairs.size]
     }
     val isDarkAvatar = LocalWaColors.current.isDark
+    // The Standard look gives each chat without a photo its own colour, for people and groups.
+    val tinted = LocalStandardLook.current
+    val tintBg = if (isDarkAvatar) palette.first else lerp(palette.second, Color.White, 0.6f)
+    val tintFg = if (isDarkAvatar) palette.second else lerp(palette.first, palette.second, 0.35f)
+    val photoShape = if (LocalTealLook.current) {
+        RoundedCornerShape(percent = (ModsOptions.config.collectAsStateWithLifecycle().value.photoCorners / 2).coerceIn(0, 50))
+    } else {
+        CircleShape
+    }
     val showsDefaultPerson = avatarBmp == null && !isGroup && (hideAvatar || initialChar.isNullOrBlank())
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(photoShape)
             .background(
                 when {
                     // A real picture draws its own background. Pictures with see-through parts
                     // (Meta AI's ring) no longer sit on a coloured disc.
                     avatarBmp != null -> Color.Transparent
+                    tinted && (isGroup || showsDefaultPerson) -> tintBg
                     isGroup -> Color(0xFF1F353D)
                     showsDefaultPerson -> if (isDarkAvatar) DEFAULT_AVATAR_BG_DARK else DEFAULT_AVATAR_BG_LIGHT
                     else -> palette.first
@@ -3810,7 +3921,7 @@ internal fun ContactAvatar(
             Icon(
                 painter = painterResource(R.drawable.ic_avatar_community),
                 contentDescription = null,
-                tint = Color(0xFF99B2BD),
+                tint = if (tinted) tintFg else Color(0xFF99B2BD),
                 modifier = Modifier.size(size * 0.54f)
             )
         } else if (!hideAvatar && !initialChar.isNullOrBlank()) {
@@ -3820,6 +3931,13 @@ internal fun ContactAvatar(
                 fontSize = (size.value * 0.44f).sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1
+            )
+        } else if (tinted) {
+            androidx.compose.material3.Icon(
+                imageVector = Icons.Rounded.Person,
+                contentDescription = null,
+                tint = tintFg,
+                modifier = Modifier.size(size * 0.62f)
             )
         } else {
             // No picture: a big filled silhouette whose shoulders run off the bottom of the
@@ -3998,7 +4116,8 @@ private fun ChatsTabContent(
                                 onQueryChange = onSearchChange,
                                 placeholder = stringResource(
                                     if (homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD) R.string.ui_home_appearance_search else R.string.home_search_placeholder
-                                )
+                                ),
+                                stockSpacing = homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD && homeAppearance.showFilterChips
                             )
                         }
                     }
@@ -4006,15 +4125,19 @@ private fun ChatsTabContent(
                 HomeSectionKind.FILTER_CHIPS -> {
                     if (homeAppearance.showFilterChips) {
                         item(key = "filter_chips") {
+                            val standardHome = homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD
+                            val hasCommunityChats = standardHome && groupFilterMode == null &&
+                                remember(allChats) { allChats.any { it.parentGroupJid.isNotBlank() } }
                             val hasLockedChats = remember(nonCommunityChats, hideLockedCurrently) {
                                 !hideLockedCurrently && nonCommunityChats.any { it.isLocked }
                             }
-                            val visibleChips = remember(showExtraFilters, hasLockedChats, groupFilterMode) {
+                            val visibleChips = remember(showExtraFilters, hasLockedChats, groupFilterMode, hasCommunityChats) {
                                 buildList {
                                     add(HomeFilterChip.ALL)
                                     add(HomeFilterChip.UNREAD)
                                     add(HomeFilterChip.FAVORITES)
                                     if (groupFilterMode == null) add(HomeFilterChip.GROUPS)
+                                    if (hasCommunityChats) add(HomeFilterChip.COMMUNITIES)
                                     if (hasLockedChats) add(HomeFilterChip.LOCKED)
                                     if (showExtraFilters) {
                                         add(HomeFilterChip.DELETED)
@@ -4022,12 +4145,12 @@ private fun ChatsTabContent(
                                     }
                                 }
                             }
-                            val standardHome = homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD
                             val chipAccent = homeAppearance.accentStyle.resolve(colors.isDark)
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = if (standardHome) 16.dp else 14.dp, vertical = 8.dp),
+                                contentPadding = if (standardHome) PaddingValues(horizontal = 17.dp) else PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = if (standardHome) Modifier.height(48.dp) else Modifier,
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(if (standardHome) 7.dp else 8.dp)
                             ) {
                                 items(visibleChips) { chip ->
                                     val count = when (chip) {
@@ -4035,6 +4158,7 @@ private fun ChatsTabContent(
                                         HomeFilterChip.UNREAD -> unreadChipCount
                                         HomeFilterChip.FAVORITES -> visibleChatsForCounts.count { it.isFavorite }
                                         HomeFilterChip.GROUPS -> visibleChatsForCounts.count { it.isGroup }
+                                        HomeFilterChip.COMMUNITIES -> 0
                                         HomeFilterChip.LOCKED -> nonCommunityChats.count { it.isLocked }
                                         HomeFilterChip.DELETED -> visibleChatsForCounts.count { it.hasDeletedMessages || it.lastMessageIsDeleted }
                                         HomeFilterChip.EDITED -> visibleChatsForCounts.count { it.hasEditedMessages }
@@ -4053,7 +4177,7 @@ private fun ChatsTabContent(
                                     )
                                     val borderColor by animateColorAsState(
                                         targetValue = if (standardHome) {
-                                            if (active) colors.pillActiveBg else colors.textSecondary.copy(alpha = 0.35f)
+                                            colors.textSecondary.copy(alpha = if (active) 0.25f else 0.2f)
                                         } else if (active) {
                                             chipAccent.copy(alpha = 0.55f)
                                         } else {
@@ -4069,7 +4193,11 @@ private fun ChatsTabContent(
                                             .background(chipBg)
                                             .border(1.dp, borderColor, chipShape)
                                             .clickable { onSelectChip(chip) }
-                                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                                            .then(
+                                                if (standardHome) Modifier.height(31.dp).padding(horizontal = 11.5.dp)
+                                                else Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                            ),
+                                        contentAlignment = Alignment.Center
                                     ) {
                                         val baseLabel = when (chip) {
                                             HomeFilterChip.ALL -> stringResource(R.string.home_filter_all)
@@ -4077,11 +4205,12 @@ private fun ChatsTabContent(
                                             HomeFilterChip.FAVORITES -> stringResource(R.string.home_filter_favorites)
                                             HomeFilterChip.GROUPS -> stringResource(R.string.home_filter_groups)
                                             HomeFilterChip.LOCKED -> stringResource(R.string.home_filter_locked)
+                                            HomeFilterChip.COMMUNITIES -> stringResource(R.string.nav_communities)
                                             HomeFilterChip.DELETED -> chip.label
                                             HomeFilterChip.EDITED -> chip.label
                                         }
                                         // Word/number order comes from the translation (Arabic puts the number first).
-                                        val showCount = count > 0 && (
+                                        val showCount = !standardHome && count > 0 && (
                                             chip == HomeFilterChip.UNREAD ||
                                                 chip == HomeFilterChip.GROUPS ||
                                                 chip == HomeFilterChip.LOCKED
@@ -4158,11 +4287,14 @@ private fun ChatsTabContent(
                                             .background(if (showExtraFilters) chipAccent.copy(alpha = 0.18f) else Color.Transparent)
                                             .border(
                                                 1.dp,
-                                                if (showExtraFilters) chipAccent.copy(alpha = 0.45f) else colors.textSecondary.copy(alpha = 0.28f),
+                                                if (showExtraFilters) chipAccent.copy(alpha = 0.45f) else colors.textSecondary.copy(alpha = if (standardHome) 0.2f else 0.28f),
                                                 RoundedCornerShape(WuppRadius.XLarge)
                                             )
                                             .clickable { showExtraFilters = !showExtraFilters }
-                                            .padding(horizontal = 13.dp, vertical = 8.dp),
+                                            .then(
+                                                if (standardHome) Modifier.height(31.dp).padding(horizontal = 11.5.dp)
+                                                else Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                                            ),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
@@ -4181,7 +4313,38 @@ private fun ChatsTabContent(
                     if (archivedCount > 0) {
                         item(key = "archived_banner_row") {
                             val archAccent = homeAppearance.accentStyle.resolve(colors.isDark)
-                            Row(
+                            if (homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD ||
+                                homeAppearance.layoutPreset == HomeLayoutPreset.TOP_TABS
+                            ) Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenArchived() }
+                                    .height(49.dp)
+                                    .padding(start = 25.dp, end = 19.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Archive,
+                                    contentDescription = null,
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(23.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.home_archived_chats),
+                                    color = colors.textSecondary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f).padding(start = 25.dp)
+                                )
+                                if (archivedUnreadCount > 0) {
+                                    Text(
+                                        text = archivedUnreadCount.toString(),
+                                        color = colors.textSecondary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            } else Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onOpenArchived() }
@@ -4674,10 +4837,14 @@ internal fun resolveChatRowPreview(chat: ChatEntity, unsavedSender: Boolean = fa
     } ?: return ChatRowPreview(sender, tilde, null, base)
 
     val text = when (icon) {
-        // WhatsApp shows just the length: "[mic] 0:06".
-        ChatPreviewIcon.VOICE -> VOICE_DURATION_REGEX.find(chat.lastMessagePreview)?.groupValues?.get(1)
-            ?.takeIf { it != "0:00" }
-            ?: stripPreviewEmoji(appString(R.string.home_voice_message))
+        // WhatsApp shows "[mic] Voice message (0:06)".
+        ChatPreviewIcon.VOICE -> {
+            val label = stripPreviewEmoji(appString(R.string.home_voice_message))
+            VOICE_DURATION_REGEX.find(chat.lastMessagePreview)?.groupValues?.get(1)
+                ?.takeIf { it != "0:00" }
+                ?.let { "$label ($it)" }
+                ?: label
+        }
         ChatPreviewIcon.GIF -> stripPreviewEmoji(base).ifBlank { "GIF" }
         else -> stripPreviewEmoji(base)
     }
@@ -4818,10 +4985,12 @@ internal fun ChatListRow(
         label = "chat_row_radius"
     )
     val avatarSize = if (compactRows) minOf(46, homeAppearance.avatarSizeDp).dp else homeAppearance.avatarSizeDp.dp
-    val rowVerticalPad = if (compactRows) minOf(6f, homeAppearance.rowDensity.verticalPadDp).dp else homeAppearance.rowDensity.verticalPadDp.dp
+    val standardRows = homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD ||
+        homeAppearance.layoutPreset == HomeLayoutPreset.TOP_TABS
+    val densityPad = homeAppearance.rowDensity.verticalPadDp + if (standardRows) 2f else 0f
+    val rowVerticalPad = if (compactRows) minOf(6f, densityPad).dp else densityPad.dp
     val rowHeight = (avatarSize.value + rowVerticalPad.value * 2f + if (homeAppearance.previewMaxLines > 1) 14f else 4f).dp
     val editorialRows = homeAppearance.layoutPreset == HomeLayoutPreset.EDITORIAL
-    val standardRows = homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD
     val airyRows = homeAppearance.layoutPreset == HomeLayoutPreset.AIRY
 
     Row(
@@ -4853,7 +5022,12 @@ internal fun ChatListRow(
                 onClick = onRowClick,
                 onLongClick = onRowLongClick
             )
-            .padding(horizontal = if (selected) 10.dp else if (standardRows) 16.dp else 14.dp, vertical = rowVerticalPad),
+            .padding(
+                start = if (selected) 10.dp else if (standardRows) 12.5.dp else 14.dp,
+                end = if (selected) 10.dp else if (standardRows) 16.dp else 14.dp,
+                top = rowVerticalPad,
+                bottom = rowVerticalPad
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (editorialRows) {
@@ -4866,7 +5040,9 @@ internal fun ChatListRow(
                     .background(if (chat.unreadCount > 0 || selected) homeAccent else Color.Transparent)
             )
         }
-        val avatarMorphShape = if (LocalStandardLook.current) {
+        val avatarMorphShape = if (LocalTealLook.current) {
+            androidx.compose.ui.graphics.RectangleShape
+        } else if (LocalStandardLook.current) {
             CircleShape
         } else {
             com.wa.beastclient.ui.components.rememberAvatarSelectionMorphShape(selected = selected)
@@ -4916,7 +5092,7 @@ internal fun ChatListRow(
             }
         }
 
-        Spacer(modifier = Modifier.width(if (editorialRows) 10.dp else 12.dp))
+        Spacer(modifier = Modifier.width(if (editorialRows) 10.dp else if (standardRows) 12.5.dp else 12.dp))
 
         Column(
             modifier = Modifier.weight(1f),

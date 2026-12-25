@@ -210,6 +210,9 @@ interface WaDao {
     @Query("SELECT * FROM chats WHERE last_message_preview LIKE '% reacted %'")
     suspend fun getChatsWithReactionPreview(): List<ChatEntity>
 
+    @Query("SELECT * FROM chats WHERE is_muted = 1 AND mute_end_time > 0")
+    suspend fun getTimedMutes(): List<ChatEntity>
+
     @Query("UPDATE chats SET is_muted = :muted, mute_end_time = :muteEnd WHERE jid = :chatJid")
     suspend fun updateMuted(chatJid: String, muted: Boolean, muteEnd: Long)
 
@@ -389,6 +392,10 @@ interface WaDao {
         """
     )
     suspend fun updateChatName(jid: String, name: String, overwrite: Boolean = false)
+
+    /** Older versions named a chat "You" after a call you made; go back to the number until a name is known. */
+    @Query("UPDATE chats SET name = substr(jid, 1, instr(jid, '@') - 1) WHERE name = 'You' AND is_group = 0 AND instr(jid, '@') > 1")
+    suspend fun clearChatsNamedYou()
 
     @Query(
         """

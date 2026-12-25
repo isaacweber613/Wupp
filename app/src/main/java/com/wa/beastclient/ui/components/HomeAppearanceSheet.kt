@@ -350,7 +350,7 @@ private fun HomeAppearanceLivePreview(cfg: HomeAppearanceConfig) {
                         }
                     }
                 }
-                HomeLayoutPreset.STANDARD, HomeLayoutPreset.CLASSIC -> {
+                HomeLayoutPreset.STANDARD, HomeLayoutPreset.TOP_TABS, HomeLayoutPreset.CLASSIC -> {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

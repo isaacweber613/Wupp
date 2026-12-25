@@ -1,5 +1,6 @@
 package com.wa.beastclient.ui.components
 
+import com.wa.beastclient.ui.icons.StockIcons
 import com.wa.beastclient.core.i18n.appString
 
 import androidx.compose.animation.animateColorAsState
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -882,6 +884,10 @@ fun WuppGlassNavBar(
      */
     livePagerPosition: (() -> Float?)? = null,
     pagerTabOrder: List<Int> = emptyList(),
+    /** Someone has a status you haven't seen: a green dot on Updates in the Standard bar. */
+    hasNewUpdates: Boolean = false,
+    /** Your own photo, drawn at the given size as the You tab's icon in the Standard bar. */
+    ownPhoto: (@Composable (androidx.compose.ui.unit.Dp) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalWaColors.current
@@ -956,12 +962,12 @@ fun WuppGlassNavBar(
             modifier = modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
-                androidx.compose.material3.HorizontalDivider(color = colors.divider, thickness = 0.6.dp)
+                if (!standard) androidx.compose.material3.HorizontalDivider(color = colors.divider, thickness = 0.6.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(if (compactIcons) 54.dp else if (standard) 76.dp else 64.dp)
-                        .padding(horizontal = if (sevenTabs) 0.dp else if (sixTabs) 1.dp else if (fiveTabs) 2.dp else 6.dp),
+                        .padding(horizontal = if (sevenTabs || standard) 0.dp else if (sixTabs) 1.dp else if (fiveTabs) 2.dp else 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     tabs.forEach { tab ->
@@ -998,12 +1004,14 @@ fun WuppGlassNavBar(
                                     // Shaped background, not clip(): a clip cut off the unread badge.
                                     .background(if (selected) colors.pillActiveBg else Color.Transparent, CircleShape)
                                     .padding(
-                                        horizontal = if (sixTabs) 10.dp else if (fiveTabs) 12.dp else if (standard) 20.dp else 16.dp,
+                                        horizontal = if (sixTabs) 10.dp else if (standard) 20.dp else if (fiveTabs) 12.dp else 16.dp,
                                         vertical = if (standard) 4.dp else 5.dp
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (tab.drawableRes != null) {
+                                if (standard && tab.index == 3 && ownPhoto != null) {
+                                    ownPhoto(24.dp)
+                                } else if (tab.drawableRes != null) {
                                     Icon(
                                         painter = painterResource(tab.drawableRes),
                                         contentDescription = null,
@@ -1012,10 +1020,20 @@ fun WuppGlassNavBar(
                                     )
                                 } else if (tab.imageVector != null) {
                                     Icon(
-                                        imageVector = tab.imageVector,
+                                        imageVector = if (standard) StockIcons.forTab(tab.index) ?: tab.imageVector else tab.imageVector,
                                         contentDescription = null,
-                                        tint = if (selected) colors.pillActiveText else colors.textSecondary,
-                                        modifier = Modifier.size(if (standard) 24.dp else 21.dp)
+                                        tint = if (selected) colors.pillActiveText else if (standard) colors.textPrimary else colors.textSecondary,
+                                        modifier = if (standard && (tab.index == 2 || tab.index == 4)) Modifier.size(24.dp).requiredSize(28.dp) else Modifier.size(if (standard) 24.dp else 21.dp)
+                                    )
+                                }
+                                if (standard && tab.index == 1 && hasNewUpdates) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = 9.dp, y = (-3).dp)
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.brightGreen)
                                     )
                                 }
                                 if (tab.badgeCount > 0) {
@@ -1025,12 +1043,17 @@ fun WuppGlassNavBar(
                                             .offset(x = if (standard) 14.dp else 8.dp, y = (-3).dp)
                                             .clip(CircleShape)
                                             .background(colors.brightGreen)
-                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            .then(
+                                                if (standard) Modifier.height(18.dp).widthIn(min = 18.dp).padding(horizontal = 4.dp)
+                                                else Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            ),
+                                        contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = if (tab.badgeCount > 99) "99+" else tab.badgeCount.toString(),
                                             color = colors.brightGreen.contrastingContentColor(),
                                             fontSize = WuppTextSize.Micro,
+                                            lineHeight = WuppTextSize.Micro,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -1041,7 +1064,7 @@ fun WuppGlassNavBar(
                                 Text(
                                     text = tab.label,
                                     color = if (selected || standard) colors.textPrimary else colors.textSecondary,
-                                    fontSize = if (standard && !fiveTabs) 13.sp else classicLabelFontSize,
+                                    fontSize = if (standard && !sixTabs) 12.sp else classicLabelFontSize,
                                     fontWeight = if (selected) FontWeight.SemiBold else if (standard) FontWeight.Medium else FontWeight.Normal,
                                     maxLines = 1,
                                     softWrap = false,

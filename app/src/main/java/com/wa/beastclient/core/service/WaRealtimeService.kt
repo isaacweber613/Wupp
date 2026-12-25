@@ -700,12 +700,21 @@ class WaRealtimeService : Service() {
         if (removed > 0) com.wa.beastclient.core.logging.AppLogManager.log("INFO", TAG, "Removed $removed sticker(s) wrongly saved to the gallery")
     }
 
+    /** Timed mutes ("for 8 hours") that ran out no longer show or silence the chat. */
+    private suspend fun endFinishedMutes() {
+        runCatching {
+            dao.getTimedMutes().filter { MuteEnd.isOver(it.muteEndTime) }.forEach { dao.updateMuted(it.jid, false, 0L) }
+        }
+    }
+
     private fun launchStartupMaintenance() {
         serviceScope.launch {
+            endFinishedMutes()
             reloadGroupLocks(applicationContext)
             runCatching {
                 dao.clearAllChatPresence()
                 dao.clearFakeTranscripts()
+                dao.clearChatsNamedYou()
                 dao.deleteShowcaseChats()
                 dao.deleteShowcaseMessages()
                 dao.deleteShowcaseStatuses()
@@ -1730,6 +1739,7 @@ class WaRealtimeService : Service() {
                             lastLidHealElapsedMs = elapsed
                             healDuplicateLidChatsLocally(queryRustBridge = true)
                         }
+                        endFinishedMutes()
                         delay(4_000L)
                         if (shouldSkipBackgroundReconnect()) return@launch
                         if (!runCatching { Whatsbridge.isConnected() }.getOrDefault(false)) return@launch
@@ -1935,8 +1945,8 @@ class WaRealtimeService : Service() {
                         isArchived = c.optBoolean("archived", false),
                         isPinned = pinnedMs > 0L,
                         pinOrder = if (pinnedMs > 0L) pinnedMs else 0L,
-                        isMuted = c.optLong("muteEndTime", 0L) > 0L,
-                        muteEndTime = c.optLong("muteEndTime", 0L),
+                        isMuted = c.optLong("muteEndTime", 0L).let { it != 0L && !MuteEnd.isOver(it) },
+                        muteEndTime = MuteEnd.toMillis(c.optLong("muteEndTime", 0L)),
                         lastMessageTimestamp = c.optLong("lastTimestampMs", 0L),
                         lastMessageType = "",
                         ephemeralDuration = c.optInt("ephemeralSec", 0),
@@ -2212,8 +2222,23 @@ class WaRealtimeService : Service() {
         lastAvatarSyncElapsedMs = elapsed
         missingAvatarSyncJob?.cancel()
         missingAvatarSyncJob = serviceScope.launch(Dispatchers.IO) {
+            // Failed photos may be asked for again; the bridge remembers real "no photo" answers for a day.
+            requestedAvatarJids.clear()
             if (!runCatching { Whatsbridge.isConnected() }.getOrDefault(false)) return@launch
             val missing = LinkedHashSet<String>()
+            val chats = runCatching { dao.getAllChatsOnce() }.getOrDefault(emptyList())
+            // The list on screen comes first, newest chat on top; people with only a status after it.
+            for (ch in chats) {
+                if (ch.jid == "status@broadcast" || ch.jid.endsWith("@broadcast")) {
+                    continue
+                }
+                val hasValidFile = !ch.avatarPath.isNullOrBlank() &&
+                    File(ch.avatarPath).let { it.exists() && it.length() > 0L }
+                if (!hasValidFile && requestedAvatarJids.add(ch.jid)) {
+                    missing.add(ch.jid)
+                    if (missing.size >= 115) break
+                }
+            }
             if (includeStatuses) {
                 val statuses = runCatching { dao.getAllStatusesOnce() }.getOrDefault(emptyList())
                 for (st in statuses) {
@@ -2224,20 +2249,8 @@ class WaRealtimeService : Service() {
                         File(chatAvatar).let { it.exists() && it.length() > 0L }
                     if (!hasValidFile && requestedAvatarJids.add(sJid)) {
                         missing.add(sJid)
-                        if (missing.size >= 25) break
+                        if (missing.size >= 140) break
                     }
-                }
-            }
-            val chats = runCatching { dao.getAllChatsOnce() }.getOrDefault(emptyList())
-            for (ch in chats) {
-                if (ch.jid == "status@broadcast" || ch.jid.endsWith("@broadcast")) {
-                    continue
-                }
-                val hasValidFile = !ch.avatarPath.isNullOrBlank() &&
-                    File(ch.avatarPath).let { it.exists() && it.length() > 0L }
-                if (!hasValidFile && requestedAvatarJids.add(ch.jid)) {
-                    missing.add(ch.jid)
-                    if (missing.size >= 140) break
                 }
             }
             if (missing.isEmpty()) return@launch
@@ -3825,8 +3838,8 @@ class WaRealtimeService : Service() {
                 }
             }
             "MUTE" -> {
-                val muted = json.optBoolean("muted")
-                val muteEnd = json.optLong("muteEnd")
+                val muteEnd = MuteEnd.toMillis(json.optLong("muteEnd"))
+                val muted = json.optBoolean("muted") && !MuteEnd.isOver(muteEnd)
                 // The phone's choice wins over a mute kept from a deleted chat (#569); a mute
                 // for a chat that has no row yet waits until the chat shows up.
                 if (muted && dao.getChat(jid) == null) {
@@ -5143,7 +5156,8 @@ class WaRealtimeService : Service() {
             timestamp: Long,
             body: String,
             durationSec: Int,
-            chatNameHint: String = if (isGroup || chatJid.endsWith("@g.us")) "" else senderName
+            // On a call you made, senderName is you, not the person this chat is with.
+            chatNameHint: String = if (isFromMe || isGroup || chatJid.endsWith("@g.us")) "" else senderName
         ) {
             if (!body.endsWith("|Incoming call")) {
                 val placeholder = dao.findPlaceholderCallMessage(chatJid, timestamp)

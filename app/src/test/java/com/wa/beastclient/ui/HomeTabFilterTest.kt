@@ -27,6 +27,12 @@ class HomeTabFilterTest {
 
         val groupsOnlyChip = filterHomeThreads(sampleList, HomeFilterChip.GROUPS, query = "", hideLocked = false, groupFilter = null)
         assertEquals(listOf(grp1, grpLocked), groupsOnlyChip)
+
+        val inCommunity = grp1.copy(jid = "998@g.us", parentGroupJid = communityParent.jid)
+        assertEquals(
+            listOf(inCommunity),
+            filterHomeThreads(sampleList + inCommunity, HomeFilterChip.COMMUNITIES, query = "", hideLocked = true, groupFilter = null)
+        )
     }
 
     @Test

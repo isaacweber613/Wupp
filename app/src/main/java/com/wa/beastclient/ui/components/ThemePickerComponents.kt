@@ -641,9 +641,9 @@ private fun ThemePreviewCard(
     )
 
     val modeIcon = when (mode) {
-        WuppThemeMode.STANDARD -> Icons.Rounded.BrightnessAuto
-        WuppThemeMode.STANDARD_LIGHT -> Icons.Rounded.LightMode
-        WuppThemeMode.STANDARD_DARK -> Icons.Rounded.DarkMode
+        WuppThemeMode.STANDARD, WuppThemeMode.TEAL -> Icons.Rounded.BrightnessAuto
+        WuppThemeMode.STANDARD_LIGHT, WuppThemeMode.TEAL_LIGHT -> Icons.Rounded.LightMode
+        WuppThemeMode.STANDARD_DARK, WuppThemeMode.TEAL_DARK -> Icons.Rounded.DarkMode
         WuppThemeMode.LIGHT -> Icons.Rounded.LightMode
         WuppThemeMode.AMOLED -> Icons.Rounded.NightlightRound
         WuppThemeMode.SYNTHWAVE -> Icons.Rounded.Bolt

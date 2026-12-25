@@ -124,6 +124,7 @@ enum class HomeFilterChip(@androidx.annotation.StringRes val labelRes: Int) {
     UNREAD(R.string.home_filter_unread),
     FAVORITES(R.string.home_filter_favorites),
     GROUPS(R.string.nav_groups),
+    COMMUNITIES(R.string.nav_communities),
     LOCKED(R.string.home_filter_locked),
     DELETED(R.string.message_history_deleted),
     EDITED(R.string.ui_chat_peek_popup_edited);
@@ -289,6 +290,7 @@ internal fun filterHomeThreads(
         HomeFilterChip.UNREAD -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.unreadCount > 0 }
         HomeFilterChip.FAVORITES -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.isFavorite }
         HomeFilterChip.GROUPS -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.isGroup }
+        HomeFilterChip.COMMUNITIES -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.parentGroupJid.isNotBlank() }
         HomeFilterChip.LOCKED -> if (hideLocked) emptyList() else chatThreads.filter { it.isLocked }
         HomeFilterChip.DELETED -> chatThreads.filter { (!hideLocked || !it.isLocked) && (it.hasDeletedMessages || it.lastMessageIsDeleted) }
         HomeFilterChip.EDITED -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.hasEditedMessages }
@@ -515,7 +517,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ChatDraftManager.init(appContext)
         UnreadMentionManager.init(appContext)
         HomeAppearanceManager.init(appContext)
+        com.wa.beastclient.domain.appearance.ModsOptions.init(appContext)
         StealthMatrixManager.init(appContext)
+        if (HomeAppearanceManager.adoptStockHome()) {
+            // The stock Chats screen has no camera button.
+            StealthMatrixManager.updateConfig { it.copy(hideHomeCameraShortcut = true) }
+        }
         AppLockManager.init(appContext)
         WuppUpdater.init(appContext)
         applyDefaultHomeFilter()
@@ -1234,7 +1241,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setThemeMode(themeMode: WuppThemeMode) {
+        val wasTeal = stealthConfig.value.themeMode.isTeal
         StealthMatrixManager.updateConfig { it.copy(themeMode = themeMode) }
+        // The Teal and Standard themes each bring their own home screen. Other themes keep yours.
+        val home = com.wa.beastclient.domain.appearance.HomeAppearanceManager
+        if (themeMode.isTeal && !wasTeal) {
+            home.applyLayoutPreset(com.wa.beastclient.domain.appearance.HomeLayoutPreset.TOP_TABS)
+            StealthMatrixManager.updateConfig { it.copy(separateGroupsAndChats = true, hideHomeCameraShortcut = false) }
+        } else if (themeMode.isStandard && !themeMode.isTeal && wasTeal) {
+            home.applyLayoutPreset(com.wa.beastclient.domain.appearance.HomeLayoutPreset.STANDARD)
+            StealthMatrixManager.updateConfig { it.copy(separateGroupsAndChats = false, hideHomeCameraShortcut = true) }
+        }
     }
 
     fun setAccentColor(accentColor: com.wa.beastclient.ui.theme.WuppAccentColor) {

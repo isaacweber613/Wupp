@@ -111,6 +111,31 @@ pub async fn download_cdn_bytes(http: &UreqHttpClient, url_or_path: &str) -> Res
     Err(last_err)
 }
 
+/// What happened to the photos asked for since the last report. Counts only: no names or numbers.
+static PHOTO_STATS: std::sync::Mutex<std::collections::BTreeMap<String, u32>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Digits are dropped from error texts because they can hold a phone number.
+fn note_photo(what: &str) {
+    let key: String = what.chars().filter(|c| !c.is_ascii_digit() || what.len() < 12).take(90).collect();
+    let mut stats = PHOTO_STATS.lock().unwrap_or_else(|e| e.into_inner());
+    if stats.len() < 20 || stats.contains_key(&key) {
+        *stats.entry(key).or_insert(0) += 1;
+    }
+}
+
+fn report_photos(runtime: &BridgeRuntime) {
+    let stats = std::mem::take(&mut *PHOTO_STATS.lock().unwrap_or_else(|e| e.into_inner()));
+    if stats.is_empty() {
+        return;
+    }
+    let msg = stats.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ");
+    runtime.emit_json(
+        "BRIDGE_LOG",
+        json!({ "level": "WARN", "module": "Photos", "msg": format!("Contact photos: {msg}") }),
+    );
+}
+
 enum PicLookupOutcome {
     Found { url: String, id: String },
     Miss(&'static str),
@@ -131,7 +156,19 @@ async fn lookup_picture_with_type(
     };
     for &pic_type in pic_types {
         let req = ProfilePictureRequest::new(target, pic_type);
-        match client.pictures().lookup(req).await {
+        let answer = client.pictures().lookup(req).await;
+        note_photo(match &answer {
+            Ok(ProfilePictureLookup::Found(_)) => "found",
+            Ok(ProfilePictureLookup::NotFound) => "none",
+            Ok(ProfilePictureLookup::NotAuthorized) => "hidden",
+            Ok(ProfilePictureLookup::Unchanged) => "unchanged",
+            Ok(_) => "other",
+            Err(_) => "failed",
+        });
+        if let Err(e) = &answer {
+            note_photo(&format!("lookup error {e}"));
+        }
+        match answer {
             Ok(ProfilePictureLookup::Found(p)) if !p.url.is_empty() => {
                 return PicLookupOutcome::Found {
                     url: p.url,
@@ -361,7 +398,10 @@ pub async fn fetch_and_cache_avatar_if_needed(
         return Ok(String::new());
     };
 
-    let bytes = download_cdn_bytes(&http, &pic_url).await?;
+    let bytes = download_cdn_bytes(&http, &pic_url).await.inspect_err(|e| {
+        note_photo(&format!("download error {e}"));
+    })?;
+    note_photo("saved");
     if let Some(parent) = out_path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("mkdir avatar failed: {e}"))?;
     }
@@ -395,6 +435,8 @@ const EXPLICIT_SYNC_WAIT_MS: u64 = 120_000;
 
 pub async fn sync_contacts_and_avatars(runtime: Arc<BridgeRuntime>, filter_csv: &str) {
     if runtime.is_rate_limited() || !runtime.is_authenticated_now() {
+        note_photo(if runtime.is_rate_limited() { "backing off" } else { "not signed in yet" });
+        report_photos(&runtime);
         return;
     }
     let session_gen = runtime.current_session_gen();
@@ -420,6 +462,9 @@ pub async fn sync_contacts_and_avatars(runtime: Arc<BridgeRuntime>, filter_csv: 
         .is_err()
     {
         if !is_explicit || waited_ms >= EXPLICIT_SYNC_WAIT_MS || !runtime.is_session_authenticated(session_gen) {
+            if is_explicit {
+                note_photo("gave up waiting");
+            }
             return;
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -435,6 +480,7 @@ pub async fn sync_contacts_and_avatars(runtime: Arc<BridgeRuntime>, filter_csv: 
         }
     }
     runtime.contact_sync_active.store(false, Ordering::SeqCst);
+    report_photos(&runtime);
 }
 
 async fn sync_inner(
@@ -724,6 +770,11 @@ async fn sync_inner(
         }
     }
 
+    // A full sync asks for no photos. The app asks for them itself, newest chats first; doing it
+    // here too put dozens of old groups ahead of the chats on screen.
+    if explicit_jids.is_empty() {
+        return Ok(());
+    }
     let files_dir = runtime.files_dir_string();
     let mut fetched_uncached = 0usize;
     for target in avatar_targets {
@@ -767,6 +818,7 @@ async fn sync_inner(
         }
         if let Some(ref sdb) = shared {
             if should_skip_avatar_fetch(sdb, &target_canon).await {
+                note_photo("asked recently");
                 continue;
             }
         }

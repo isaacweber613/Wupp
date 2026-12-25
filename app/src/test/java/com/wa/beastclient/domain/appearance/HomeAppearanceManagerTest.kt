@@ -28,6 +28,25 @@ class HomeAppearanceManagerTest {
     }
 
     @Test
+    fun stockAndTopTabsHomesMatchTheAppsTheyFollow() {
+        val stock = presetDefaultsFor(HomeLayoutPreset.STANDARD)
+        assertTrue(stock.hiddenNavTabs.isEmpty())
+        assertEquals(48, stock.avatarSizeDp)
+        val topTabs = presetDefaultsFor(HomeLayoutPreset.TOP_TABS)
+        assertFalse(topTabs.showSearchBar)
+        assertFalse(topTabs.showFilterChips)
+        assertEquals(topTabs, deserializeHomeAppearance(serializeHomeAppearance(topTabs)))
+    }
+
+    @Test
+    fun modsRoundTripAndIgnoreBrokenValues() {
+        val mods = ModsConfig(headerArgb = ModsConfig.HEADER_COLORS[2], headerName = "Nora", photoCorners = 40, hideCallButtons = true)
+        assertEquals(mods, modsFromMap(modsToMap(mods)))
+        assertEquals(ModsConfig(), modsFromMap(mapOf("headerArgb" to "blue", "showAirplane" to "x")))
+        assertEquals(100, modsFromMap(mapOf("photoCorners" to "900")).photoCorners)
+    }
+
+    @Test
     fun moveSectionAndSanitizePreserveAllSections() {
         val initial = HomeSectionKind.DEFAULT_ORDER
         val movedUp = moveSectionInOrder(initial, HomeSectionKind.ARCHIVED_BANNER, -1)

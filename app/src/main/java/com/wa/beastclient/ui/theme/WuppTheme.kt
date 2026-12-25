@@ -48,6 +48,10 @@ enum class WuppThemeMode(
     STANDARD("standard", R.string.theme_standard_label, R.string.theme_standard_tagline),
     STANDARD_LIGHT("standard_light", R.string.theme_standard_light_label, R.string.theme_standard_light_tagline),
     STANDARD_DARK("standard_dark", R.string.theme_standard_dark_label, R.string.theme_standard_dark_tagline),
+    /** Colored bar on top with the tabs under it, like the mods of 2019 to 2023. */
+    TEAL("teal", R.string.theme_teal_label, R.string.theme_teal_tagline),
+    TEAL_LIGHT("teal_light", R.string.theme_teal_light_label, R.string.theme_standard_light_tagline),
+    TEAL_DARK("teal_dark", R.string.theme_teal_dark_label, R.string.theme_standard_dark_tagline),
     LIGHT("light", R.string.wupp_theme_mode_light_label, R.string.wupp_theme_mode_light_tagline),
     AMOLED("amoled", R.string.wupp_theme_mode_amoled_label, R.string.wupp_theme_mode_amoled_tagline),
     SYNTHWAVE("synthwave", R.string.wupp_theme_mode_synthwave_label, R.string.wupp_theme_mode_synthwave_tagline),
@@ -62,11 +66,17 @@ enum class WuppThemeMode(
     val tagline: String get() = appString(taglineRes)
 
     /** True for the themes that copy the stock app's look, not just its colors. */
-    val isStandard: Boolean get() = this == STANDARD || this == STANDARD_LIGHT || this == STANDARD_DARK
+    val isStandard: Boolean get() = this == STANDARD || this == STANDARD_LIGHT || this == STANDARD_DARK || isTeal
 
-    /** Turns [STANDARD] into its light or dark half; other themes stay as they are. */
+    val isTeal: Boolean get() = this == TEAL || this == TEAL_LIGHT || this == TEAL_DARK
+
+    /** Turns [STANDARD] and [TEAL] into their light or dark halves; other themes stay as they are. */
     fun resolve(systemDark: Boolean): WuppThemeMode =
-        if (this == STANDARD) (if (systemDark) STANDARD_DARK else STANDARD_LIGHT) else this
+        when (this) {
+            STANDARD -> if (systemDark) STANDARD_DARK else STANDARD_LIGHT
+            TEAL -> if (systemDark) TEAL_DARK else TEAL_LIGHT
+            else -> this
+        }
 
     companion object {
         fun fromStorageKey(key: String?, legacyDarkFallback: Boolean): WuppThemeMode {
@@ -295,6 +305,39 @@ val WaStandardDarkColors = WaColors(
     doodleTintAlpha = 0.107f
 )
 
+val WaTealLightColors = WaStandardLightColors.copy(
+    themeMode = WuppThemeMode.TEAL_LIGHT,
+    chatCanvas = Color(0xFFEFE7DE),
+    elevatedBar = Color(0xFFF7F8FA),
+    outgoingBubble = Color(0xFFE7FFDB),
+    accentGreen = Color(0xFF008069),
+    brightGreen = Color(0xFF00A884),
+    blueTick = Color(0xFF53BDEB),
+    textPrimary = Color(0xFF111B21),
+    textSecondary = Color(0xFF667781),
+    pillActiveBg = Color(0xFFD8FDD2),
+    pillActiveText = Color(0xFF008069),
+    pillInactiveBg = Color(0xFFF0F2F5),
+    divider = Color(0xFFE9EDEF)
+)
+
+val WaTealDarkColors = WaStandardDarkColors.copy(
+    themeMode = WuppThemeMode.TEAL_DARK,
+    chatCanvas = Color(0xFF0B141A),
+    appSurface = Color(0xFF111B21),
+    elevatedBar = Color(0xFF1F2C34),
+    outgoingBubble = Color(0xFF005C4B),
+    incomingBubble = Color(0xFF202C33),
+    accentGreen = Color(0xFF00A884),
+    brightGreen = Color(0xFF00A884),
+    textPrimary = Color(0xFFE9EDEF),
+    textSecondary = Color(0xFF8696A0),
+    pillActiveBg = Color(0xFF0A332C),
+    pillActiveText = Color(0xFF00A884),
+    pillInactiveBg = Color(0xFF202C33),
+    divider = Color(0xFF222D34)
+)
+
 val WaLightColors = WaColors(
     themeMode = WuppThemeMode.LIGHT,
     isDark = false,
@@ -511,6 +554,8 @@ fun colorsForTheme(
     val base = when (mode) {
         WuppThemeMode.STANDARD, WuppThemeMode.STANDARD_DARK -> WaStandardDarkColors
         WuppThemeMode.STANDARD_LIGHT -> WaStandardLightColors
+        WuppThemeMode.TEAL, WuppThemeMode.TEAL_DARK -> WaTealDarkColors
+        WuppThemeMode.TEAL_LIGHT -> WaTealLightColors
         WuppThemeMode.LIGHT -> WaLightColors
         WuppThemeMode.AMOLED -> WaAmoledColors
         WuppThemeMode.SYNTHWAVE -> WaSynthwaveColors
@@ -640,7 +685,7 @@ fun WuppTheme(
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = !waColors.isDark
+            controller.isAppearanceLightStatusBars = !waColors.isDark && !whiteStatusBarIconsWanted()
             controller.isAppearanceLightNavigationBars = !waColors.isDark
         }
     }
@@ -769,6 +814,7 @@ fun WuppTheme(
             com.wa.beastclient.domain.stealth.STICKER_SIZE_MAX_DP
         ),
         LocalStandardLook provides themeMode.isStandard,
+        LocalTealLook provides themeMode.isTeal,
         LocalWuppClassicUi provides classicUi,
         LocalWuppSmoothMode provides smoothMode,
         LocalWuppBubbleRadiusDp provides bubbleCornerRadiusDp.coerceIn(4, 24),

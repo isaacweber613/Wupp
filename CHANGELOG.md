@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.3.0] - 2026-12-25
+
+### ✨ New
+- Teal theme: colored bar with tabs on top and a round plus button, by day and by night.
+- Mods page: privacy, themes, header, chat list, bubbles and more in one place, with live previews.
+- Message a number that isn't in your contacts.
+- A Communities filter above your chats.
+- A You tab with your photo at the bottom.
+
+### ⚡ Improvements
+- The home screen now sits much closer to the stock app: search field, filters, Archived row, chat rows and bottom icons.
+- Chats without a photo get their own color.
+- Voice messages in the list show their name and length.
+- Contact photos load for the chats on top of your list first.
+
+### 🐛 Fixes
+- A chat you called no longer shows up as "You".
+- Chats muted for a set time are no longer muted forever.
+
 ## [0.2.0] - 2026-12-25
 
 ### ✨ New

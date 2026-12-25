@@ -20,10 +20,10 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Screen | Stock app | Here | Status |
 |---|---|---|---|
 | Theme | Light or dark with the phone | Standard theme: same palette, follows the phone | built |
-| Chat list header | App name, camera, three dots | Same places, own name and Material icons | built |
-| Search and filters | Rounded search field, chips, archived row | Same | built |
-| Chat rows | Round photo, name, preview, time and badge | Same sizes and weights | built |
-| Bottom bar | Chats, Updates, Communities, Calls | Same four; You tab hidden, Settings in the menu | built |
+| Chat list header | App name, three dots | Same places, own name | done |
+| Search and filters | Rounded search field, chips, archived row | Same sizes and spacing | done |
+| Chat rows | Round photo, name, preview, time and badge | Same sizes and weights, colored default photos | done |
+| Bottom bar | Chats, Updates, Communities, Calls, You | Same five, own drawings of the icons, your photo on You | done |
 | Selecting chats | Action bar on the first long-press | One chat opens a floating menu, two or more the bar | missing |
 | Chat header | Back arrow, photo, name, video, call, menu | Same. Last seen only shows while you are not hiding your own | done |
 | Bubbles | Tail on top corner, own green, grey or white | Same sizes, gaps and tail | done |
@@ -68,23 +68,28 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Hide blue ticks, played ticks, typing and recording, also per chat | built |
 | Freeze last seen | built |
 | Keep deleted messages and statuses, edit history | built |
-| Airplane mode for this app only | built, icon not in the header yet |
+| Airplane mode for this app only | done, icon in the Teal header |
 | Show blue ticks after reply | built |
 | Hide the Forwarded label | built |
 | Bubble, tick, icon and font styles, custom colors | built, fewer styles |
 | Message scheduler, app lock, chat lock, call blocking | built |
 | Hide status views | built |
 | Hide the second tick | missing |
-| Classic teal theme (`#075E54`) with top tabs | missing |
-| One options hub: grey page, white cards, live preview | missing |
+| Teal theme with top tabs (`#008069`, with `#075E54` as a choice) | done |
+| One options hub: grey page, white cards, live preview | done |
 | Contact online toast | missing |
-| Message a number | missing |
-| Your own name in the header | missing |
-| Hidden chats opened from the title | missing (long-press New chat opens locked chats) |
-| Photo corners slider | missing |
+| Message a number | built |
+| Your own name in the header | built |
+| Hidden chats opened from the title | built |
+| Photo corners slider | built |
 | Status splitter | missing |
 | Message box styles | missing |
 | Always online, mass sending above WhatsApp's limits | left out on purpose: raises the ban risk |
+
+Where the look came from: YoWhatsApp 9.62, run offline without an account, showed the options hub
+and its Privacy, Themes, Universal, Styles, Home, Header, Rows, Conversation, Action bar, Bubbles,
+Entry and About pages live, and the header through its own preview. The home screen, the chat screen
+and the plus button sit behind login, so those follow its layout files and old videos.
 
 ## Kept as is
 
