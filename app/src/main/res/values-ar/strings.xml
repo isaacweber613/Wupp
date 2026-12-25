@@ -2462,4 +2462,54 @@
         <item quantity="many">تعذر تنزيل %d ملف</item>
         <item quantity="other">تعذر تنزيل %d ملف</item>
     </plurals>
+    <string name="scheduled_messages_trying_again">سيُعاد الإرسال %1$s</string>
+    <string name="chat_backup_title">نسخ الدردشات احتياطيًا</string>
+    <string name="chat_restore_title">استعادة الدردشات</string>
+    <string name="chat_backup_row_sub">في ملف واحد بكلمة مرور</string>
+    <string name="chat_restore_row_sub">يضيف ما ينقص ولا يحذف شيئًا</string>
+    <string name="chat_backup_text">ستحتاج إلى كلمة المرور هذه للاستعادة. لا يمكن استرجاعها.</string>
+    <string name="chat_restore_text">أدخل كلمة مرور النسخة الاحتياطية ثم اختر الملف.</string>
+    <string name="chat_backup_password">كلمة المرور (8 أحرف+)</string>
+    <string name="chat_backup_password_again">كلمة المرور مرة أخرى</string>
+    <string name="chat_backup_media">الصور والفيديوهات والرسائل الصوتية</string>
+    <string name="chat_backup_working">جارٍ العمل…</string>
+    <string name="chat_backup_progress">الملف %1$d من %2$d</string>
+    <string name="chat_backup_done">تم حفظ النسخة الاحتياطية</string>
+    <string name="chat_restore_nothing">كل ما في النسخة الاحتياطية موجود هنا بالفعل</string>
+    <string name="chat_backup_save">حفظ الملف</string>
+    <string name="chat_restore_pick">اختيار ملف</string>
+    <string name="chat_backup_cancel">إلغاء</string>
+    <string name="chat_backup_hide">إخفاء</string>
+    <string name="chat_backup_ok">حسنًا</string>
+    <string name="chat_backup_error_not_backup">هذا الملف ليس نسخة احتياطية للدردشات.</string>
+    <string name="chat_backup_error_password">كلمة مرور خاطئة.</string>
+    <string name="chat_backup_error_damaged">هذه النسخة تالفة. لم يتغير شيء.</string>
+    <string name="chat_backup_error_too_new">تحتاج هذه النسخة إلى إصدار أحدث من Tealo.</string>
+    <string name="chat_backup_error_account">هذه النسخة من حساب آخر.</string>
+    <string name="chat_backup_error_access">لا يمكن فتح هذا الملف. جرّب مكانًا آخر.</string>
+    <string name="chat_backup_error_space">لا توجد مساحة كافية.</string>
+    <string name="chat_backup_error_other">لم ينجح ذلك. حاول مرة أخرى.</string>
+    <plurals name="chat_restore_done">
+        <item quantity="zero">لم تُستعد أي رسالة</item>
+        <item quantity="one">تمت استعادة رسالة واحدة</item>
+        <item quantity="two">تمت استعادة رسالتين</item>
+        <item quantity="few">تمت استعادة %1$d رسائل</item>
+        <item quantity="many">تمت استعادة %1$d رسالة</item>
+        <item quantity="other">تمت استعادة %1$d رسالة</item>
+    </plurals>
+    <string name="startup_crash_title">تعذر فتح Tealo</string>
+    <string name="startup_crash_text">انسخ التقرير لمشاركة ما حدث، أو حاول مرة أخرى.</string>
+    <string name="startup_crash_copy">نسخ التقرير</string>
+    <string name="startup_crash_copied">تم النسخ</string>
+    <string name="startup_crash_try_again">حاول مرة أخرى</string>
+    <string name="status_post_too_big">هذا الملف كبير جدًا على هذا الهاتف. جرّب ملفًا أقصر.</string>
+    <string name="pending_scheduled_late">قد تُرسل متأخرة. انقر للسماح بالأوقات الدقيقة.</string>
+    <plurals name="pending_scheduled_more">
+        <item quantity="zero">%1$d أخرى</item>
+        <item quantity="one">واحدة أخرى</item>
+        <item quantity="two">اثنتان أخريان</item>
+        <item quantity="few">%1$d أخرى</item>
+        <item quantity="many">%1$d أخرى</item>
+        <item quantity="other">%1$d أخرى</item>
+    </plurals>
 </resources>

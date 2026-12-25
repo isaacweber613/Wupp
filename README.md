@@ -33,4 +33,4 @@ To look at the screens without an account, start a debug build with the boolean 
 
 ## Credits and license
 
-MIT, see [LICENSE](LICENSE). Almost all of the app is the work of hanzalaramz and the Wupp contributors. The engine is [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust). The Tealo icon and the chat background drawings were made for this fork.
+MIT, see [LICENSE](LICENSE). Almost all of the app is the work of hanzalaramz and the Wupp contributors. Ideas for backup, retries and other extras come from [whatsapp-companion](https://github.com/mohammedayman-dev/whatsapp-companion) (MIT, Copyright (c) 2026 Wupp Contributors). The engine is [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust). The Tealo icon and the chat background drawings were made for this fork.

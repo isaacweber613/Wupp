@@ -45,6 +45,8 @@ class WaBeastApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // The crash page has a process of its own. Nothing of the app may start there.
+        if (com.wa.beastclient.core.logging.StartupCrash.isCrashProcess(this)) return
         if (BuildConfig.DEBUG) enableStrictModeLogging()
         AppLogManager.installCrashHandler(this)
         registerActivityLifecycleCallbacks(com.wa.beastclient.core.service.AppVisibilityTracker)

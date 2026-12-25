@@ -332,6 +332,8 @@ class WaRealtimeService : Service() {
     private var lastWatchdogReconnectMs: Long = 0L
     @Volatile
     private var watchdogConsecutiveFailures: Int = 0
+    private val sessionRetry = SessionRetryPolicy()
+    private var sessionRetryJob: kotlinx.coroutines.Job? = null
     @Volatile
     private var nextEphemeralExpiryMs: Long? = null
     @Volatile
@@ -849,6 +851,9 @@ class WaRealtimeService : Service() {
         verifiedCleanDuplicateLids.clear()
         lastWatchdogReconnectMs = 0L
         watchdogConsecutiveFailures = 0
+        sessionRetryJob?.cancel()
+        sessionRetryJob = null
+        sessionRetry.reset()
         nextEphemeralExpiryMs = null
         lastAvatarSyncElapsedMs = 0L
         lastLidHealElapsedMs = 0L
@@ -860,6 +865,31 @@ class WaRealtimeService : Service() {
         launchStartupMaintenance()
         promoteForeground(appString(R.string.wa_realtime_real_time_sync_starting))
         initializeGoBridge()
+    }
+
+    /**
+     * WhatsApp turned this connection away with a 401. That can be a hiccup on its side, and signing
+     * out deletes the link for good, so try again first: twice, spaced out, then accept it. The
+     * engine stops itself on a 401, so a plain reconnect does nothing; it has to be started again
+     * on the same saved session. True when a retry is on its way and the sign-out must not run.
+     */
+    private fun retryRejectedSession(code: String, deviceRemoved: Boolean): Boolean {
+        if (pendingViewOnceMigration != null || !_bridgeStatus.value.isLoggedIn) return false
+        val waitMs = sessionRetry.onRejected(code, deviceRemoved, SystemClock.elapsedRealtime()) ?: return false
+        // Nothing else may reconnect while waiting, or the tries would come closer together.
+        terminalSyncHalted = true
+        com.wa.beastclient.core.logging.AppLogManager.log(
+            "INFO", "ConnectionMode", "[DIAG] 401, keeping the session and trying again in ${waitMs / 1000}s"
+        )
+        _bridgeStatus.value = _bridgeStatus.value.copy(connectionState = "RECONNECTING", lastError = null)
+        promoteForeground(appString(R.string.wa_realtime_reconnecting_real_time_sync))
+        sessionRetryJob?.cancel()
+        sessionRetryJob = serviceScope.launch(Dispatchers.IO) {
+            delay(waitMs)
+            while (!hasValidatedInternet() || StealthMatrixManager.config.value.offlineMode) delay(30_000L)
+            bridgeLifecycleMutex.withLock { reinitBridgeLocked() }
+        }
+        return true
     }
 
     internal fun reinitBridgeForConfigChange() {
@@ -1615,10 +1645,12 @@ class WaRealtimeService : Service() {
                 if (pendingViewOnceMigration == null && own.endsWith("@s.whatsapp.net") && ownLid.endsWith("@lid")) {
                     rememberAndPersistAlias(applicationContext, lidJid = ownLid, pnJid = own)
                 }
+                if (st == "LOGGED_OUT" && retryRejectedSession(code, json.optBoolean("deviceRemoved", false))) return
                 when (st) {
                     "CONNECTED" -> {
                         terminalSyncHalted = false
                         rateLimitedUntilElapsedMs = 0L
+                        sessionRetry.onConnected(SystemClock.elapsedRealtime())
                     }
                     "LOGGED_OUT", "TEMPORARY_BAN", "STREAM_REPLACED" -> {
                         terminalSyncHalted = true
@@ -7037,6 +7069,9 @@ class WaRealtimeService : Service() {
                 var durationSec = 0
                 if (sourceFile != null) {
                     val prepared = EagerMediaVault.prepareOutboundMedia(context, sourceFile, mimeType, OutboundQualityMode.HD)
+                    if (!com.wa.beastclient.data.media.StatusMemoryGuard.fits(context, prepared.file)) {
+                        error(appString(R.string.status_post_too_big))
+                    }
                     outMime = prepared.mimeType
                     val isVideo = outMime.startsWith("video/", ignoreCase = true)
                     kind = if (isVideo) "video" else "image"

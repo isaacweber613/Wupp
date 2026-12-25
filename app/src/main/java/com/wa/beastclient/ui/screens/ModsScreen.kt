@@ -179,7 +179,7 @@ private enum class ModsPage(@StringRes val title: Int, val parent: ModsPage? = n
 private enum class ModsDialog {
     APP_LOCK, EMOJI, BACKUP, RESTORE, REACTIONS, HOME_LAYOUT, CALLS, NAME, RESET,
     CALL_SETUP, STATUS_KEEP, READ_SCOPE, READ_POSITION, HIDE_BANNER, HOME_WALLPAPER, HIDE_MEDIA,
-    ONLINE_PEOPLE, REPLY_TEXT, LOGS, LIMITS, RECORDING, VIEW_ONCE_TRY, VIEW_ONCE_ON, VIEW_ONCE_OFF
+    CHAT_BACKUP, CHAT_RESTORE, ONLINE_PEOPLE, REPLY_TEXT, LOGS, LIMITS, RECORDING, VIEW_ONCE_TRY, VIEW_ONCE_ON, VIEW_ONCE_OFF
 }
 
 /** Screens the Mods pages open that live on Home. */
@@ -323,6 +323,11 @@ internal fun ModsScreen(
                 close()
                 (context as? android.app.Activity)?.recreate()
             }
+        )
+        ModsDialog.CHAT_BACKUP, ModsDialog.CHAT_RESTORE -> com.wa.beastclient.ui.components.ChatBackupDialog(
+            restore = dialog == ModsDialog.CHAT_RESTORE,
+            ownJid = bridge.ownJid,
+            onDismiss = close
         )
         ModsDialog.REACTIONS -> ReactionEmojiCustomizerDialog(
             currentEmojis = stealth.quickReactionEmojis,
@@ -643,6 +648,11 @@ private fun SavedPage(
         NavRow(R.string.home_media_vault_amp_call_recordings, links.vault)
         RowDivider()
         NavRow(R.string.ui_sticker_studio_sticker_studio, links.stickers)
+    }
+    Card {
+        ValueRow(R.string.chat_backup_title, stringResource(R.string.chat_backup_row_sub)) { show(ModsDialog.CHAT_BACKUP) }
+        RowDivider()
+        ValueRow(R.string.chat_restore_title, stringResource(R.string.chat_restore_row_sub)) { show(ModsDialog.CHAT_RESTORE) }
     }
     Card {
         SwitchRow(R.string.settings_in_app_camera_title, R.string.mods_camera_sub, s.useInAppCamera) { on -> set { it.copy(useInAppCamera = on) } }

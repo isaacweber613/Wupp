@@ -236,6 +236,7 @@ open class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.wa.beastclient.core.logging.StartupCrash.onScreenShown()
         com.wa.beastclient.ui.theme.applyHighRefreshRate(
             this,
             StealthMatrixManager.config.value.highRefreshRate

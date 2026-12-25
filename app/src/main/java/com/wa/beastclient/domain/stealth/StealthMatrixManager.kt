@@ -190,12 +190,12 @@ const val STICKER_SIZE_DEFAULT_DP = 150
 const val STICKER_SIZE_MAX_DP = 200
 
 data class GlobalStealthConfig(
-    val ghostPresence: Boolean = true,
+    val ghostPresence: Boolean = false,
     val ghostOutboundGuardPrompt: Boolean = false,
     val hideReadReceipts: Boolean = false,
     val blueTicksAfterReply: Boolean = false,
-    val hidePlayedReceipts: Boolean = true,
-    val hideTypingRecording: Boolean = true,
+    val hidePlayedReceipts: Boolean = false,
+    val hideTypingRecording: Boolean = false,
     val antiDeleteEnabled: Boolean = true,
     val disappearingImmunity: Boolean = true,
     /** Messages forwarded from Wupp go out as new messages, without WhatsApp's "Forwarded" label. */
@@ -215,7 +215,7 @@ data class GlobalStealthConfig(
     val clockFormat: WuppClockFormat = WuppClockFormat.SYSTEM,
     val hideHomeCameraShortcut: Boolean = false,
     /** Small Meta AI button above New chat, shown once a Meta AI chat exists (#560). */
-    val showHomeMetaAiButton: Boolean = true,
+    val showHomeMetaAiButton: Boolean = false,
     /** Take photos and videos inside Wupp (CameraX). Off = hand off to the phone's camera app. */
     val useInAppCamera: Boolean = true,
     val offlineMode: Boolean = false,
@@ -289,7 +289,7 @@ data class GlobalStealthConfig(
     val historyClearOnClose: Boolean = false,
     /** Ask for fingerprint, face or PIN before opening Storage & cache (#424). */
     val storageLockEnabled: Boolean = false,
-    val autoRecordCalls: Boolean = false,
+    val autoRecordCalls: Boolean = true,
     val chatSoundsEnabled: Boolean = true,
     val readPopupScope: ReadPopupScope = ReadPopupScope.BOTH,
     val readPopupPosition: ReadPopupPosition = ReadPopupPosition.BOTTOM,
@@ -451,6 +451,7 @@ object StealthMatrixManager {
     private const val KEY_SEPARATE_GROUPS_CHATS = "separate_groups_chats"
     private const val KEY_SEPARATE_CHANNELS_TAB = "separate_channels_tab"
     private const val KEY_HIDE_CHANNELS = "hide_channels"
+    private const val KEY_DEFAULTS_0_5_ADOPTED = "defaults_0_5_adopted"
     private const val KEY_ENTER_IS_SEND = "enter_is_send"
     private const val KEY_CHAT_FONT_SCALE = "chat_font_scale"
     private const val KEY_STICKER_SIZE_DP = "sticker_size_dp"
@@ -622,6 +623,17 @@ object StealthMatrixManager {
                 .putBoolean(KEY_SEPARATE_CHANNELS_TAB, false)
                 .apply()
         }
+        // Once per account: the starting choices changed in 0.5.0, also for installs from before it.
+        if (!prefs.getBoolean(KEY_DEFAULTS_0_5_ADOPTED, false)) {
+            prefs.edit()
+                .putBoolean(KEY_DEFAULTS_0_5_ADOPTED, true)
+                .putBoolean(KEY_GHOST_PRESENCE, false)
+                .putBoolean(KEY_HIDE_PLAYED, false)
+                .putBoolean(KEY_HIDE_TYPING, false)
+                .putBoolean(KEY_SHOW_HOME_META_AI, false)
+                .putBoolean(KEY_AUTO_RECORD_CALLS, true)
+                .apply()
+        }
         val loaded = readConfigFromPrefs(prefs, now)
         // Language is app-wide; carry it across accounts (and migrate older installs once).
         val globalLang = LocaleHelper.storedGlobalLanguage(context)
@@ -635,11 +647,11 @@ object StealthMatrixManager {
 
     private fun readConfigFromPrefs(prefs: SharedPreferences, now: Long): GlobalStealthConfig =
         GlobalStealthConfig(
-            ghostPresence = prefs.getBoolean(KEY_GHOST_PRESENCE, true),
+            ghostPresence = prefs.getBoolean(KEY_GHOST_PRESENCE, false),
             hideReadReceipts = prefs.getBoolean(KEY_HIDE_READ, false),
             blueTicksAfterReply = prefs.getBoolean(KEY_BLUE_TICKS_AFTER_REPLY, false),
-            hidePlayedReceipts = prefs.getBoolean(KEY_HIDE_PLAYED, true),
-            hideTypingRecording = prefs.getBoolean(KEY_HIDE_TYPING, true),
+            hidePlayedReceipts = prefs.getBoolean(KEY_HIDE_PLAYED, false),
+            hideTypingRecording = prefs.getBoolean(KEY_HIDE_TYPING, false),
             antiDeleteEnabled = prefs.getBoolean(KEY_ANTI_DELETE, true),
             ghostOutboundGuardPrompt = prefs.getBoolean(KEY_GHOST_GUARD_PROMPT, false),
             disappearingImmunity = prefs.getBoolean(KEY_DISAPPEARING_IMMUNITY, true),
@@ -660,7 +672,7 @@ object StealthMatrixManager {
             highRefreshRate = prefs.getBoolean(KEY_HIGH_REFRESH_RATE, true),
             clockFormat = WuppClockFormat.fromStorageKey(prefs.getString(KEY_CLOCK_FORMAT, null)),
             hideHomeCameraShortcut = prefs.getBoolean(KEY_HIDE_HOME_CAMERA, false),
-            showHomeMetaAiButton = prefs.getBoolean(KEY_SHOW_HOME_META_AI, true),
+            showHomeMetaAiButton = prefs.getBoolean(KEY_SHOW_HOME_META_AI, false),
             useInAppCamera = prefs.getBoolean(KEY_USE_IN_APP_CAMERA, true),
             offlineMode = prefs.getBoolean(KEY_OFFLINE_MODE, false),
             hideStealthStatusBadges = prefs.getBoolean(KEY_HIDE_STEALTH_BADGES, true),
@@ -726,7 +738,7 @@ object StealthMatrixManager {
             historyLockEnabled = prefs.getBoolean(KEY_HISTORY_LOCK_ENABLED, false),
             historyClearOnClose = prefs.getBoolean(KEY_HISTORY_CLEAR_ON_CLOSE, false),
             storageLockEnabled = prefs.getBoolean(KEY_STORAGE_LOCK_ENABLED, false),
-            autoRecordCalls = prefs.getBoolean(KEY_AUTO_RECORD_CALLS, false),
+            autoRecordCalls = prefs.getBoolean(KEY_AUTO_RECORD_CALLS, true),
             chatSoundsEnabled = prefs.getBoolean(KEY_CHAT_SOUNDS_ENABLED, true),
             readPopupScope = ReadPopupScope.fromStorageKey(prefs.getString(KEY_READ_POPUP_SCOPE, null)),
             readPopupPosition = ReadPopupPosition.fromStorageKey(prefs.getString(KEY_READ_POPUP_POSITION, null)),

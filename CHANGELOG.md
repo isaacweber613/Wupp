@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0] - 2026-12-25
+
+### ✨ New
+- Back up chats, photos, videos and voice notes to one file with a password, and restore them. A restore only adds what is missing.
+- A waiting scheduled message shows above the message box, with a warning when Android may send it late.
+- If Tealo can't open, a page shows the report with a copy button.
+
+### ⚡ Improvements
+- Scheduled messages that fail are tried again, up to five times.
+- When WhatsApp rejects the connection, Tealo waits and tries twice before signing out.
+- An update can no longer empty the chat list. If something doesn't fit, your chats stay on the phone.
+- A status file too big for the phone's memory is refused with a message instead of a crash.
+- New defaults: last seen, typing and the blue microphone show like in WhatsApp, the Meta AI button is off, and the online pop-up and call recording are on.
+
 ## [0.4.0] - 2026-12-25
 
 ### ✨ New

@@ -82,7 +82,8 @@ object ScheduledMessageManager {
             val current = _messages.value.toMutableList()
             val index = current.indexOfFirst { it.id == item.id }
             if (index != -1) {
-                current[index] = item
+                takeBack(context, current[index])
+                current[index] = item.copy(attempts = 0, retryAtMs = 0L, messageId = "")
                 _messages.value = current
                 persistLocked()
             }
@@ -94,7 +95,12 @@ object ScheduledMessageManager {
         init(context)
         synchronized(this) {
             val current = _messages.value.map {
-                if (it.id == id) it.copy(status = ScheduledStatus.PAUSED) else it
+                if (it.id == id) {
+                    takeBack(context, it)
+                    it.copy(status = ScheduledStatus.PAUSED, attempts = 0, retryAtMs = 0L, messageId = "")
+                } else {
+                    it
+                }
             }
             _messages.value = current
             persistLocked()
@@ -113,7 +119,13 @@ object ScheduledMessageManager {
                     } else {
                         it.scheduledEpochMs
                     }
-                    it.copy(status = ScheduledStatus.PENDING, scheduledEpochMs = nextEpoch, failureReason = null)
+                    it.copy(
+                        status = ScheduledStatus.PENDING,
+                        scheduledEpochMs = nextEpoch,
+                        failureReason = null,
+                        attempts = 0,
+                        retryAtMs = 0L
+                    )
                 } else {
                     it
                 }
@@ -127,11 +139,21 @@ object ScheduledMessageManager {
     fun deleteScheduledMessage(context: Context, id: String) {
         init(context)
         synchronized(this) {
+            _messages.value.firstOrNull { it.id == id }?.let { takeBack(context, it) }
             val current = _messages.value.filterNot { it.id == id }
             _messages.value = current
             persistLocked()
         }
         scheduleNextAlarm(context)
+    }
+
+    /** Paused, changed or deleted while its message waits in the chat: that copy must not go out. */
+    private fun takeBack(context: Context, item: ScheduledMessage) {
+        if (item.messageId.isBlank() || item.status == ScheduledStatus.SENT) return
+        val appCtx = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            com.wa.beastclient.core.service.MessageOutbox.withdraw(appCtx, item.messageId)
+        }
     }
 
     fun retryScheduledMessage(context: Context, id: String) {
@@ -142,7 +164,8 @@ object ScheduledMessageManager {
                 if (it.id == id) {
                     it.copy(
                         status = ScheduledStatus.PENDING,
-                        scheduledEpochMs = now + 2_000L,
+                        retryAtMs = now + 2_000L,
+                        attempts = 0,
                         failureReason = null
                     )
                 } else {
@@ -165,7 +188,7 @@ object ScheduledMessageManager {
         val dueList: List<ScheduledMessage>
         synchronized(ScheduledMessageManager) {
             dueList = _messages.value.filter {
-                it.status == ScheduledStatus.PENDING && it.scheduledEpochMs <= now
+                it.status == ScheduledStatus.PENDING && it.dueAtMs <= now
             }
         }
         if (dueList.isEmpty()) return@withContext 0
@@ -186,67 +209,14 @@ object ScheduledMessageManager {
                 // Pace outbound scheduled messages to avoid rapid burst flags
                 kotlinx.coroutines.delay(1000L)
             }
-            val result = runCatching {
-                WaRealtimeService.sendTextMessage(
-                    context = context,
-                    chatJid = item.chatJid,
-                    text = item.text,
-                    quoted = null,
-                    ghostMentionEveryone = false,
-                    requireLinkedSession = true
-                )
-            }.getOrElse { Result.failure(it) }
-
+            val outcome = trySend(context, item)
             val updatedNow = System.currentTimeMillis()
-            val sentEntity = result.getOrNull()
-            val isActuallySent = result.isSuccess && sentEntity != null && !sentEntity.id.startsWith("LOCAL_")
-
             synchronized(ScheduledMessageManager) {
                 val current = _messages.value.toMutableList()
                 val idx = current.indexOfFirst { it.id == item.id }
                 if (idx != -1) {
-                    val updated = if (isActuallySent) {
-                        processedCount++
-                        if (item.repeatType == ScheduledRepeatType.ONCE) {
-                            item.copy(
-                                status = ScheduledStatus.SENT,
-                                lastTriggeredAtMs = updatedNow,
-                                failureReason = null
-                            )
-                        } else {
-                            val nextTime = computeNextTriggerEpoch(
-                                item.scheduledEpochMs,
-                                item.repeatType,
-                                item.customDaysOfWeek,
-                                updatedNow
-                            )
-                            if (nextTime != null) {
-                                item.copy(
-                                    scheduledEpochMs = nextTime,
-                                    lastTriggeredAtMs = updatedNow,
-                                    failureReason = null
-                                )
-                            } else {
-                                item.copy(
-                                    status = ScheduledStatus.SENT,
-                                    lastTriggeredAtMs = updatedNow,
-                                    failureReason = null
-                                )
-                            }
-                        }
-                    } else {
-                        val errMsg = when {
-                            sentEntity?.id?.startsWith("LOCAL_") == true -> appString(R.string.scheduled_message_offline_message_not_sent_to_whatsapp)
-                            result.isFailure -> result.exceptionOrNull()?.message ?: appString(R.string.scheduled_message_failed_to_send_message)
-                            else -> appString(R.string.scheduled_message_companion_not_connected)
-                        }
-                        item.copy(
-                            status = ScheduledStatus.FAILED,
-                            lastTriggeredAtMs = updatedNow,
-                            failureReason = errMsg
-                        )
-                    }
-                    current[idx] = updated
+                    if (outcome is ScheduledOutcome.Sent) processedCount++
+                    current[idx] = ScheduledRetryPolicy.after(item, outcome, updatedNow)
                     _messages.value = current
                     persistLocked()
                 }
@@ -257,12 +227,45 @@ object ScheduledMessageManager {
         processedCount
     }
 
+    /** One try. The first puts the message in the chat; later ones resend that same message. */
+    private suspend fun trySend(context: Context, item: ScheduledMessage): ScheduledOutcome {
+        val dao = com.wa.beastclient.data.db.WaUiDatabase.getInstance(context).waDao()
+        val messageId = item.messageId.ifBlank {
+            val sent = runCatching {
+                WaRealtimeService.sendTextMessage(
+                    context = context,
+                    chatJid = item.chatJid,
+                    text = item.text,
+                    quoted = null,
+                    ghostMentionEveryone = false,
+                    requireLinkedSession = true
+                )
+            }.getOrElse { Result.failure(it) }
+            sent.getOrNull()?.id ?: return ScheduledOutcome.Failed(
+                sent.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                    ?: appString(R.string.scheduled_message_failed_to_send_message)
+            )
+        }
+        if (item.messageId.isNotBlank() &&
+            dao.getMessage(messageId)?.deliveryStatus == com.wa.beastclient.core.service.OutboxStatus.FAILED
+        ) {
+            com.wa.beastclient.core.service.MessageOutbox.retry(context, messageId)
+        }
+        if (!com.wa.beastclient.core.service.MessageOutbox.isQueued(context, messageId)) return ScheduledOutcome.Sent
+        return if (dao.getMessage(messageId)?.deliveryStatus == com.wa.beastclient.core.service.OutboxStatus.FAILED) {
+            ScheduledOutcome.Failed(appString(R.string.scheduled_message_failed_to_send_message), messageId)
+        } else {
+            // In the chat with a clock; it leaves by itself when the connection is back.
+            ScheduledOutcome.Waiting(messageId)
+        }
+    }
+
     fun scheduleNextAlarm(context: Context) {
         val appCtx = context.applicationContext
         val now = System.currentTimeMillis()
         val nextPending = _messages.value
             .filter { it.status == ScheduledStatus.PENDING }
-            .minByOrNull { it.scheduledEpochMs }
+            .minByOrNull { it.dueAtMs }
 
         val alarmManager = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val intent = Intent(appCtx, ScheduledMessageReceiver::class.java).apply {
@@ -280,7 +283,7 @@ object ScheduledMessageManager {
             return
         }
 
-        val triggerAt = nextPending.scheduledEpochMs.coerceAtLeast(now + 1_000L)
+        val triggerAt = nextPending.dueAtMs.coerceAtLeast(now + 1_000L)
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
@@ -316,6 +319,9 @@ object ScheduledMessageManager {
                 put("createdAtMs", item.createdAtMs)
                 put("lastTriggeredAtMs", item.lastTriggeredAtMs)
                 item.failureReason?.let { put("failureReason", it) }
+                put("attempts", item.attempts)
+                put("retryAtMs", item.retryAtMs)
+                put("messageId", item.messageId)
 
                 val daysArr = JSONArray()
                 item.customDaysOfWeek.forEach { daysArr.put(it) }
@@ -352,7 +358,10 @@ object ScheduledMessageManager {
                         status = ScheduledStatus.fromStorageKey(obj.optString("status")),
                         createdAtMs = obj.optLong("createdAtMs"),
                         lastTriggeredAtMs = obj.optLong("lastTriggeredAtMs"),
-                        failureReason = if (obj.has("failureReason")) obj.getString("failureReason") else null
+                        failureReason = if (obj.has("failureReason")) obj.getString("failureReason") else null,
+                        attempts = obj.optInt("attempts"),
+                        retryAtMs = obj.optLong("retryAtMs"),
+                        messageId = obj.optString("messageId")
                     )
                 )
             }

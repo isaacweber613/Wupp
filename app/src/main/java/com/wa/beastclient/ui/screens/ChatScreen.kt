@@ -3982,6 +3982,8 @@ fun ChatScreen(
                         }
                     }
                 } else if (!isChannel) {
+                val scheduledHere by com.wa.beastclient.domain.scheduling.ScheduledMessageManager.messages.collectAsStateWithLifecycle()
+                com.wa.beastclient.ui.components.PendingScheduledBar(scheduledHere, chatJid) { showScheduledSheet = true }
 
                 // Live Voice Recording Elapsed Timer (ticks cleanly while active & not paused)
                 var recordingElapsedSec by remember(chatJid) { mutableIntStateOf(0) }
