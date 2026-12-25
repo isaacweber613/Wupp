@@ -21,7 +21,9 @@ class TailBubbleShape(
     private val isFromMe: Boolean,
     private val showTail: Boolean,
     private val cornerRadiusDp: Int = 15,
-    private val tailOnTop: Boolean = false
+    private val tailOnTop: Boolean = false,
+    /** Straight wedge tail, as in the stock app, instead of the small curved one. */
+    private val wedge: Boolean = false
 ) : Shape {
     override fun createOutline(
         size: Size,
@@ -38,6 +40,8 @@ class TailBubbleShape(
                 )
             )
         }
+
+        if (wedge && tailOnTop) return Outline.Generic(wedgePath(size, r, density))
 
         val tailW = with(density) { 5.5.dp.toPx() }
         val tailRise = with(density) { 11.dp.toPx() }.coerceAtMost(size.height * 0.55f)
@@ -102,7 +106,47 @@ class TailBubbleShape(
         }
         return Outline.Generic(path)
     }
+
+    private fun wedgePath(size: Size, r: Float, density: Density): Path {
+        val tailW = with(density) { WEDGE_TAIL_WIDTH_DP.dp.toPx() }
+        val tailH = with(density) { 10.dp.toPx() }.coerceAtMost(size.height * 0.55f)
+        val tip = with(density) { 1.2.dp.toPx() }
+        val h = size.height
+        val left = if (isFromMe) 0f else tailW
+        val right = if (isFromMe) size.width - tailW else size.width
+        return Path().apply {
+            if (isFromMe) {
+                moveTo(left + r, 0f)
+                lineTo(size.width - tip, 0f)
+                quadraticTo(size.width + tip * 0.2f, tip * 0.1f, size.width - tip * 0.6f, tip)
+                lineTo(right, tailH)
+            } else {
+                moveTo(right - r, 0f)
+                quadraticTo(right, 0f, right, r)
+            }
+            if (isFromMe) {
+                lineTo(right, h - r)
+                quadraticTo(right, h, right - r, h)
+                lineTo(left + r, h)
+                quadraticTo(left, h, left, h - r)
+                lineTo(left, r)
+                quadraticTo(left, 0f, left + r, 0f)
+            } else {
+                lineTo(right, h - r)
+                quadraticTo(right, h, right - r, h)
+                lineTo(left + r, h)
+                quadraticTo(left, h, left, h - r)
+                lineTo(left, tailH)
+                lineTo(tip * 0.6f, tip)
+                quadraticTo(-tip * 0.2f, tip * 0.1f, tip, 0f)
+            }
+            close()
+        }
+    }
 }
+
+/** How far the Standard look's tail sticks out of the bubble. */
+internal const val WEDGE_TAIL_WIDTH_DP = 7
 
 val ClusterInnerShape = RoundedCornerShape(WuppRadius.Large)
 
@@ -120,13 +164,14 @@ fun styledBubbleShape(
     isFirstInCluster: Boolean,
     isLastInCluster: Boolean,
     cornerRadiusDp: Int,
-    tailOnTop: Boolean = false
+    tailOnTop: Boolean = false,
+    wedgeTail: Boolean = false
 ): Shape {
     val r = cornerRadiusDp.coerceIn(4, 24).dp
     return when (style) {
         com.wa.beastclient.ui.theme.WuppBubbleStyle.AUTO,
         com.wa.beastclient.ui.theme.WuppBubbleStyle.CLASSIC ->
-            if (showTail) TailBubbleShape(isFromMe, true, cornerRadiusDp, tailOnTop) else whatsAppClusterInnerShape(cornerRadiusDp)
+            if (showTail) TailBubbleShape(isFromMe, true, cornerRadiusDp, tailOnTop, wedgeTail) else whatsAppClusterInnerShape(cornerRadiusDp)
 
         com.wa.beastclient.ui.theme.WuppBubbleStyle.ROUND -> RoundedCornerShape(maxOf(r, 20.dp))
 

@@ -1185,7 +1185,7 @@ class WaRealtimeService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Wupp")
+            .setContentTitle("Tealo")
             .setContentText(statusLine)
             .setSmallIcon(R.drawable.ic_stat_wupp)
             .setContentIntent(pi)
@@ -1733,6 +1733,7 @@ class WaRealtimeService : Service() {
                         delay(4_000L)
                         if (shouldSkipBackgroundReconnect()) return@launch
                         if (!runCatching { Whatsbridge.isConnected() }.getOrDefault(false)) return@launch
+                        runCatching { applySavedContactNames() }
                         triggerContactsAndAvatarsSync("")
                         scheduleMissingAvatarSync()
                         applyPendingPinsIfAny()
@@ -2140,6 +2141,7 @@ class WaRealtimeService : Service() {
                 releaseSyncWakeLock()
             }
             if (isFinal) {
+                runCatching { applySavedContactNames() }
                 runCatching { healGroupLastSenderNames() }
                 scheduleMissingAvatarSync()
             }
@@ -2183,6 +2185,9 @@ class WaRealtimeService : Service() {
                     }
                     if (batch.isNotEmpty() && runCatching { Whatsbridge.isConnected() }.getOrDefault(false)) {
                         triggerContactsAndAvatarsSync("avatars:" + batch.joinToString(","))
+                    } else {
+                        // Offline: let these be asked for again later instead of never.
+                        requestedAvatarJids.removeAll(batch.toSet())
                     }
                     val done = synchronized(avatarBatchLock) {
                         if (pendingAvatarBatch.isEmpty()) {
@@ -2314,6 +2319,39 @@ class WaRealtimeService : Service() {
             !DeviceContactFallbackResolver.isGroupJidLikeIdentifier(cand, chatJid) &&
                 allJids.all { j -> DeviceContactFallbackResolver.isUsableDisplayName(cand, j, effectiveAlt) }
         }?.trim().orEmpty()
+    }
+
+    /**
+     * Puts the names saved on the phone on 1:1 chats. The saved name often arrives before the
+     * chat itself, and history then named the chat after the person's own profile name.
+     * Reads only what the engine already stored; nothing is asked from WhatsApp.
+     */
+    private suspend fun applySavedContactNames() {
+        // Phone-number chats only: the engine answers those from its own storage every time.
+        val people = dao.getAllChatsOnce().filter { !it.isGroup && it.jid.endsWith("@s.whatsapp.net") }
+        val preferPhonebook = DeviceContactFallbackResolver.isPreferPhonebookEnabled()
+        for (part in people.chunked(100)) {
+            val raw = runCatching {
+                Whatsbridge.resolveParticipantNamesJson(part.joinToString(",") { it.jid })
+            }.getOrDefault("{}")
+            val names = runCatching { JSONObject(raw) }.getOrNull() ?: continue
+            for (chat in part) {
+                val entry = names.optJSONObject(chat.jid) ?: continue
+                val saved = entry.optString("savedName").trim()
+                val altJid = entry.optString("altJid")
+                if (entry.optBoolean("isSelf", false) || saved == chat.name ||
+                    !DeviceContactFallbackResolver.isUsableDisplayName(saved, chat.jid, altJid)
+                ) continue
+                if (preferPhonebook &&
+                    !DeviceContactFallbackResolver.lookupForParticipant(applicationContext, chat.jid, altJid).isNullOrBlank()
+                ) continue
+                pushnameCache[chat.jid] = saved
+                dao.updateChatName(chat.jid, saved, overwrite = true)
+                dao.upsertContacts(
+                    listOf(ContactEntity(jid = chat.jid, name = saved, isSaved = true, updatedAt = System.currentTimeMillis()))
+                )
+            }
+        }
     }
 
     private suspend fun healGroupLastSenderNames() {
@@ -3806,7 +3844,7 @@ class WaRealtimeService : Service() {
                 val ts = json.optLong("timestamp").takeIf { it > 0L } ?: System.currentTimeMillis()
                 if (ChatPinRules.phoneRejectedWuppPin(ChatPinSync.get(applicationContext, jid), pinned, ts)) {
                     // The phone already had 3 pins. Keep it pinned here as a Wupp-only pin.
-                    Log.i(TAG, "PIN: phone refused a Wupp pin for $jid, keeping it as a Wupp-only pin")
+                    Log.i(TAG, "PIN: phone refused a Tealo pin for $jid, keeping it as a Tealo-only pin")
                     StealthMatrixManager.updateConfig { c ->
                         if (jid in c.localPinnedChats) c
                         else c.copy(localPinnedChats = c.localPinnedChats + (jid to System.currentTimeMillis()))
@@ -3820,7 +3858,7 @@ class WaRealtimeService : Service() {
                         ChatPinSync.markApplied(applicationContext, jid)
                     }
                 } else {
-                    Log.i(TAG, "PIN: keeping a newer Wupp pin change for $jid that is still waiting to be sent")
+                    Log.i(TAG, "PIN: keeping a newer Tealo pin change for $jid that is still waiting to be sent")
                 }
             }
             "ARCHIVE" -> {
@@ -4137,14 +4175,14 @@ class WaRealtimeService : Service() {
         private const val NOTIF_ID = 1042
         const val ACTION_RECONNECT = "com.wupp.app.action.RECONNECT"
         const val ACTION_DISCONNECT = "com.wupp.app.action.DISCONNECT"
-        const val OFFLINE_OUTBOUND_ERROR = "Wupp is in Offline mode — tap Offline to go Live"
+        const val OFFLINE_OUTBOUND_ERROR = "Tealo is in Offline mode — tap Offline to go Live"
         /** At most one status post from Wupp this often (#496), so a double tap never posts twice. */
         const val STATUS_POST_COOLDOWN_MS = 15_000L
         const val MAX_FORWARD_RECIPIENTS = 5
         const val META_AI_BOT_JID = "13135550002@bot"
         internal val DEFAULT_ANDROID_COMPANION_VERSION = listOf(2, 26, 48, 5)
         private const val EXP_VERSION_JSON_URL =
-            "https://raw.githubusercontent.com/hanzalaramz/Wupp/main/exp_android_version.json"
+            "https://raw.githubusercontent.com/hanzalaramz/Tealo/main/exp_android_version.json"
         private const val EXP_VERSION_CHECK_COOLDOWN_MS = 6L * 60L * 60L * 1000L
         private const val WEB_OUTDATED_RETRY_COOLDOWN_MS = 10L * 60L * 1000L
         private val bridgeLifecycleMutex = Mutex()
@@ -5499,7 +5537,7 @@ class WaRealtimeService : Service() {
 
             val builder = NotificationCompat.Builder(appCtx, MESSAGES_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_wupp)
-                .setContentTitle(if (privateConversation) "Wupp" else state.chatTitle)
+                .setContentTitle(if (privateConversation) "Tealo" else state.chatTitle)
                 .setVisibility(if (privateConversation) NotificationCompat.VISIBILITY_SECRET else NotificationCompat.VISIBILITY_PRIVATE)
                 .setContentText(fallbackText)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -6195,7 +6233,7 @@ class WaRealtimeService : Service() {
                 if (msg.msgType == "VIDEO" || mediaType == "VIDEO") "video/mp4" else "image/jpeg"
             }
             val ext = if (resolvedMime.startsWith("video/", ignoreCase = true)) "mp4" else "jpg"
-            val prefix = if (msg.isViewOnce) "WA_ViewOnce" else "Wupp"
+            val prefix = if (msg.isViewOnce) "WA_ViewOnce" else "Tealo"
             val displayName = "${prefix}_${msg.id.take(12)}.$ext"
             EagerMediaVault.exportToGallery(context.applicationContext, vaultFile, displayName, resolvedMime)
                 .onSuccess {
@@ -7878,11 +7916,12 @@ class WaRealtimeService : Service() {
         internal suspend fun startDemoUi(context: Context) {
             check(BuildConfig.DEBUG)
             seedBenchmarkAndShowcase(context)
-            _bridgeStatus.value = _bridgeStatus.value.copy(
-                engineReady = true,
-                isLoggedIn = true,
-                connectionState = "CONNECTED"
-            )
+            // The engine may still report "not linked" while it starts, so keep the demo state on top.
+            _bridgeStatus.collect {
+                if (!it.isLoggedIn || it.connectionState != "CONNECTED") {
+                    _bridgeStatus.value = it.copy(engineReady = true, isLoggedIn = true, connectionState = "CONNECTED")
+                }
+            }
         }
 
         suspend fun seedBenchmarkAndShowcase(context: Context): Result<Unit> = withContext(Dispatchers.IO) {
@@ -7891,6 +7930,7 @@ class WaRealtimeService : Service() {
                 EagerMediaVault.ensureDirectories(context)
                 val now = System.currentTimeMillis()
                 val elenaJid = "15550192834@s.whatsapp.net"
+                val noraJid = "15550178123@s.whatsapp.net"
                 val marcusJid = "15550198811@s.whatsapp.net"
                 val groupJid = "120363044556677889@g.us"
                 val unsavedLeadJid = "15550000463@s.whatsapp.net"
@@ -7937,6 +7977,16 @@ class WaRealtimeService : Service() {
                         ephemeralDuration = 86400
                     ),
                     ChatEntity(
+                        jid = noraJid,
+                        name = "Nora Field",
+                        avatarPath = elenaAvatarFile.absolutePath,
+                        lastSeen = now - 900_000L,
+                        lastMessageId = "msg_nora_9",
+                        lastMessagePreview = "See you there",
+                        lastMessageType = "TEXT",
+                        lastMessageTimestamp = now - 60_000L
+                    ),
+                    ChatEntity(
                         jid = marcusJid,
                         name = "Marcus Chen",
                         aboutText = "At the lab",
@@ -7972,6 +8022,40 @@ class WaRealtimeService : Service() {
 
                 val msgs = mutableListOf<MessageEntity>()
 
+                // Nora thread: everyday messages, voice notes both ways and replies
+                fun nora(n: Int, mine: Boolean, body: String, status: String = "READ", voiceSec: Int = 0, quote: Pair<Boolean, String>? = null) {
+                    msgs.add(
+                        MessageEntity(
+                            id = "msg_nora_$n",
+                            chatJid = noraJid,
+                            senderJid = if (mine) "me@s.whatsapp.net" else noraJid,
+                            senderName = if (mine) "You" else "Nora Field",
+                            isFromMe = mine,
+                            timestamp = now - (10 - n) * 60_000L,
+                            body = body,
+                            msgType = if (voiceSec > 0) "PTT" else "TEXT",
+                            mimeType = if (voiceSec > 0) "audio/wav" else "",
+                            localMediaPath = if (voiceSec > 0) pttFile.absolutePath else null,
+                            fileSize = if (voiceSec > 0) pttFile.length() else 0L,
+                            durationSec = voiceSec,
+                            waveformCsv = if (voiceSec > 0) pttWaveform else "",
+                            deliveryStatus = status,
+                            quotedId = quote?.let { if (it.first) "msg_nora_2" else "msg_nora_1" },
+                            quotedSender = quote?.let { if (it.first) "You" else "Nora Field" },
+                            quotedBody = quote?.second
+                        )
+                    )
+                }
+                nora(1, false, "Are you coming tonight?")
+                nora(2, true, "Yes, around eight", quote = false to "Are you coming tonight?")
+                nora(3, true, "", voiceSec = 5, status = "PLAYED")
+                nora(4, false, "", voiceSec = 5)
+                nora(5, false, "Great, I will bring the big table and the six chairs, so there is room for everybody", quote = true to "Yes, around eight")
+                nora(6, true, "", voiceSec = 5, status = "DELIVERED")
+                nora(7, true, "Ok", status = "DELIVERED")
+                nora(8, false, "👍")
+                nora(9, false, "See you there")
+
                 // Elena thread showcasing every mod card
                 msgs.add(
                     MessageEntity(
@@ -7981,7 +8065,7 @@ class WaRealtimeService : Service() {
                         senderName = "Elena Vance",
                         isFromMe = false,
                         timestamp = now - 700_000L,
-                        body = "Welcome to Wupp local companion! Every Signal session stays isolated in wa_protocol.db.",
+                        body = "Welcome to Tealo local companion! Every Signal session stays isolated in wa_protocol.db.",
                         deliveryStatus = "DELIVERED",
                         isEphemeral = true,
                         ephemeralDuration = 86400,

@@ -27,10 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.IntOffset
@@ -53,7 +51,7 @@ fun SwipeToReplyBox(
     content: @Composable () -> Unit
 ) {
     val colors = LocalWaColors.current
-    val haptic = LocalHapticFeedback.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val thresholdPx = with(density) { SWIPE_REPLY_THRESHOLD_DP.dp.toPx() }
@@ -86,7 +84,7 @@ fun SwipeToReplyBox(
                         scope.launch { offsetX.snapTo(next) }
                         if (!triggered && next >= thresholdPx) {
                             triggered = true
-                            haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                            ChatHaptics.swipeReply(context)
                         }
                     }
                 }

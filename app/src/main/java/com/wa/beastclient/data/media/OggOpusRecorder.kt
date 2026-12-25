@@ -57,7 +57,7 @@ internal class OggOpusMuxer(
             granulePos = 0L,
             packets = listOf(opusHead)
         )
-        val opusTags = buildOpusTagsPacket(vendor = "Wupp")
+        val opusTags = buildOpusTagsPacket(vendor = "Tealo")
         writePage(
             headerType = FLAG_NONE,
             granulePos = 0L,
@@ -195,7 +195,7 @@ internal class OggOpusMuxer(
             return out
         }
 
-        internal fun buildOpusTagsPacket(vendor: String = "Wupp"): ByteArray {
+        internal fun buildOpusTagsPacket(vendor: String = "Tealo"): ByteArray {
             val vendorBytes = vendor.toByteArray(Charsets.UTF_8)
             val out = ByteArray(16 + vendorBytes.size)
             val buf = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
@@ -301,6 +301,11 @@ internal class OpusOggVoiceRecorder(
     /** Set when stop timed out: the encoder thread releases the native objects itself on exit. */
     @Volatile
     private var releaseByWorker = false
+
+    /** Loudness of the last bit of sound, 6..100, for the live level display. */
+    @Volatile
+    var currentLevel = 0
+        private set
 
     private val rmsBuckets = ArrayList<Int>(512)
     private val lock = Any()
@@ -563,6 +568,7 @@ internal class OpusOggVoiceRecorder(
         }
         val rms = if (sampleCount > 0) sqrt(sumSq / sampleCount) else 0.0
         val bar = min(100, max(6, (rms * 240.0).roundToInt()))
+        currentLevel = bar
         synchronized(lock) {
             rmsBuckets.add(bar)
         }

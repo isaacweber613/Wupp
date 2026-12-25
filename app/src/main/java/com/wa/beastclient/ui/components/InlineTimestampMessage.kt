@@ -78,6 +78,9 @@ import com.wa.beastclient.ui.theme.WuppRadius
 import androidx.compose.ui.res.stringResource
 
 /** A message that couldn't be sent (same red as the call screen's hang-up). */
+/** Size of the time and the voice note length inside a bubble in the Standard look. */
+internal const val STANDARD_META_SP = 12.25f
+
 internal val NotSentRed = Color(0xFFE53935)
 
 private const val DELETED_MARK_FADE_MS = 220
@@ -203,7 +206,9 @@ fun InlineTimestampMessage(
     modifier: Modifier = Modifier,
     mentionDisplayResolver: ((String) -> String?)? = null,
     /** The bubble behind this message is hidden, so the time and ticks get their own small pill. */
-    bareEmoji: Boolean = false
+    bareEmoji: Boolean = false,
+    /** The bubble is wider than the text (a reply): the time goes to the bubble's far corner. */
+    fillBubble: Boolean = false
 ) {
     val colors = LocalWaColors.current
     val showSeconds = LocalWuppShowSeconds.current
@@ -304,7 +309,7 @@ fun InlineTimestampMessage(
 
         if (displayText.isNotEmpty()) {
             Layout(
-                modifier = if (forcedRtl) Modifier.fillMaxWidth() else Modifier,
+                modifier = if (forcedRtl || fillBubble) Modifier.fillMaxWidth() else Modifier,
                 content = {
                     Text(
                         text = styledText,
@@ -398,13 +403,13 @@ fun InlineTimestampMessage(
                 val metaY: Int
 
                 if (canTuckSameLine) {
-                    totalWidth = max(textPlaceable.width, lastLineRight + gapPx + metaPlaceable.width)
+                    totalWidth = max(max(textPlaceable.width, lastLineRight + gapPx + metaPlaceable.width), constraints.minWidth)
                         .coerceAtMost(constraints.maxWidth)
                     metaX = totalWidth - metaPlaceable.width
                     metaY = (topInset + textPlaceable.height - metaPlaceable.height + sameLineDrop).coerceAtLeast(0)
                     totalHeight = max(topInset + textPlaceable.height, metaY + metaPlaceable.height)
                 } else {
-                    totalWidth = max(textPlaceable.width, metaPlaceable.width)
+                    totalWidth = max(max(textPlaceable.width, metaPlaceable.width), constraints.minWidth)
                         .coerceAtMost(constraints.maxWidth)
                     totalHeight = topInset + textPlaceable.height + verticalDropGap + metaPlaceable.height
                     metaX = totalWidth - metaPlaceable.width
@@ -453,12 +458,13 @@ fun MessageMetaCluster(
 ) {
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
-    val secondary = tintOverride ?: if (isFromMe && colors.isDark) {
+    val standard = com.wa.beastclient.ui.theme.LocalStandardLook.current
+    val secondary = tintOverride ?: if (isFromMe && colors.isDark && !standard) {
         Color.White.copy(alpha = 0.66f)
     } else {
         colors.textSecondary
     }
-    val tickMuted = tintOverride ?: if (isFromMe && colors.isDark) {
+    val tickMuted = tintOverride ?: if (isFromMe && colors.isDark && !standard) {
         Color.White.copy(alpha = 0.88f)
     } else {
         colors.textSecondary
@@ -510,7 +516,7 @@ fun MessageMetaCluster(
         }
         Text(
             text = timeText,
-            fontSize = WuppTextSize.Caption,
+            fontSize = if (standard) STANDARD_META_SP.sp else WuppTextSize.Caption,
             // Own line height, not the 24sp body default, so no empty space under the time.
             lineHeight = 13.sp,
             color = secondary

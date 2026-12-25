@@ -1017,7 +1017,7 @@ private suspend fun saveStagedPreviewToGallery(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(
                     MediaStore.MediaColumns.RELATIVE_PATH,
-                    if (isVideo) "${Environment.DIRECTORY_MOVIES}/Wupp" else "${Environment.DIRECTORY_PICTURES}/Wupp"
+                    if (isVideo) "${Environment.DIRECTORY_MOVIES}/Tealo" else "${Environment.DIRECTORY_PICTURES}/Tealo"
                 )
             }
         }

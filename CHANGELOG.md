@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0] - 2026-12-25
+
+### ✨ New
+- New name and icon: this app is now called Tealo. It installs as an update, so your account stays linked.
+- Voice messages show the sender's photo, a solid play button and a dot that turns blue once played.
+- New recording panel: live sound bars, pause, view once, delete and send.
+- Hold the mic to record, let go to send. Slide sideways to cancel, slide up to lock.
+- Short buzzes when you swipe to reply, record or react.
+- New chat background with 40 drawings made for this app.
+
+### ⚡ Improvements
+- Bubbles, replies, times, spacing and the chat header now sit closer to the stock app.
+
+### 🐛 Fixes
+- Chats show the name you saved for a contact instead of the name they picked.
+- Contact photos that failed to load are tried again.
+
 ## [0.1.0] - 2026-12-25
 
 First version of this fork, based on Wupp 1.1.3-pre.1.
