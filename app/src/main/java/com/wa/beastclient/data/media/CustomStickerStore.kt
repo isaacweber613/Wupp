@@ -15,7 +15,9 @@ data class CustomStickerItem(
     val id: String,
     val label: String,
     val filePath: String,
-    val createdAt: Long
+    val createdAt: Long,
+    /** The pack's name; empty means "My Stickers". */
+    val pack: String = ""
 )
 
 /**
@@ -92,6 +94,43 @@ class CustomStickerStore private constructor(private val appContext: Context) {
             item
         }
 
+    /** Copies a sticker you got into one of your packs. False when the pack already has it. */
+    @Synchronized
+    fun addToPack(source: File, pack: String): Boolean {
+        val name = cleanPack(pack)
+        val id = "pack_${EagerMediaVault.computeSha256(source).take(24)}"
+        if (_stickers.value.any { it.pack == name && it.id.startsWith(id) }) return false
+        val now = System.currentTimeMillis()
+        val copy = File(stickersDir.apply { mkdirs() }, "${id}_$now.webp")
+        source.copyTo(copy)
+        publish(listOf(CustomStickerItem(copy.nameWithoutExtension, name.ifEmpty { "My Sticker" }, copy.absolutePath, now, name)) + _stickers.value)
+        return true
+    }
+
+    @Synchronized
+    fun moveToPack(id: String, pack: String) =
+        publish(_stickers.value.map { if (it.id == id) it.copy(pack = cleanPack(pack)) else it })
+
+    /** Renaming to a name that is taken joins the two packs. */
+    @Synchronized
+    fun renamePack(old: String, new: String) =
+        publish(_stickers.value.map { if (it.pack == old) it.copy(pack = cleanPack(new)) else it })
+
+    @Synchronized
+    fun deletePack(pack: String) {
+        val (gone, kept) = _stickers.value.partition { it.pack == pack }
+        gone.forEach { runCatching { File(it.filePath).delete() } }
+        publish(kept)
+    }
+
+    private fun cleanPack(name: String) = name.trim().take(MAX_PACK_NAME).takeIf { it != PACK_NAME }.orEmpty()
+
+    private fun publish(items: List<CustomStickerItem>) {
+        saveManifest(items)
+        _stickers.value = items
+    }
+
+    @Synchronized
     fun deleteSticker(id: String): Boolean {
         val target = _stickers.value.firstOrNull { it.id == id } ?: return false
         runCatching { File(target.filePath).delete() }
@@ -116,7 +155,8 @@ class CustomStickerStore private constructor(private val appContext: Context) {
                                 id = id,
                                 label = obj.optString("label", "My Sticker"),
                                 filePath = path,
-                                createdAt = obj.optLong("createdAt", 0L)
+                                createdAt = obj.optLong("createdAt", 0L),
+                                pack = obj.optString("pack")
                             )
                         )
                     }
@@ -135,6 +175,7 @@ class CustomStickerStore private constructor(private val appContext: Context) {
                         put("label", item.label)
                         put("filePath", item.filePath)
                         put("createdAt", item.createdAt)
+                        if (item.pack.isNotEmpty()) put("pack", item.pack)
                     }
                 )
             }
@@ -144,6 +185,7 @@ class CustomStickerStore private constructor(private val appContext: Context) {
 
     companion object {
         const val PACK_NAME = "My Stickers"
+        const val MAX_PACK_NAME = 40
 
         @Volatile
         private var instance: CustomStickerStore? = null

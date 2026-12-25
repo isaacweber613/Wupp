@@ -654,7 +654,8 @@ open class MainActivity : FragmentActivity() {
                                             chatJid = route.chatJid,
                                             viewModel = vm,
                                             onBack = { WuppBackStackOps.popBack(backStack) },
-                                            onOpenChat = { jid -> WuppBackStackOps.pushChat(backStack, jid) }
+                                            onOpenChat = { jid -> WuppBackStackOps.pushChat(backStack, jid) },
+                                            onChatGone = { WuppBackStackOps.resetToHome(backStack) }
                                         )
                                     }
                                 }

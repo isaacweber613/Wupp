@@ -140,6 +140,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.AccountCircle
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.MainViewModel
+import com.wa.beastclient.ui.unfollowChannel
 import com.wa.beastclient.ui.ResolvedParticipantUi
 import com.wa.beastclient.ui.components.ChatMediaVisibilitySelector
 import com.wa.beastclient.ui.components.FullScreenMediaViewer
@@ -350,7 +351,9 @@ fun ContactInfoScreen(
     chatJid: String,
     viewModel: MainViewModel,
     onBack: () -> Unit,
-    onOpenChat: (String) -> Unit
+    onOpenChat: (String) -> Unit,
+    /** The chat no longer exists, so going back to it would show an empty page. */
+    onChatGone: () -> Unit = onBack
 ) {
     BackHandler(onBack = onBack)
 
@@ -378,6 +381,7 @@ fun ContactInfoScreen(
 
     val isGroup = remember(chatJid, chat) { chat?.isGroup == true || chatJid.endsWith("@g.us") }
     val isChannel = remember(chatJid) { chatJid.endsWith("@newsletter") }
+    var unfollowing by remember { mutableStateOf(false) }
 
     val chatTitle = remember(chat?.name, contact?.name, chatJid) {
         chat?.name?.ifBlank { contact?.name }.orEmpty().ifBlank { chatJid.substringBefore("@") }
@@ -1724,10 +1728,34 @@ fun ContactInfoScreen(
                         )
                     }
                 }
+                if (isChannel) {
+                    item(key = "channel_unfollow") {
+                        SettingsCard(
+                            title = appString(R.string.channel_unfollow),
+                            subtitle = "",
+                            icon = Icons.AutoMirrored.Rounded.Logout,
+                            iconTint = colors.antiDeleteRed,
+                            titleColor = colors.antiDeleteRed,
+                            colors = colors,
+                            onClick = { unfollowing = true }
+                        )
+                    }
+                }
                 item(key = "bottom_space") { Spacer(Modifier.height(32.dp)) }
             }
         }
     }
+
+    if (unfollowing) AskDialog(
+        title = appString(R.string.channel_unfollow_question, chatTitle),
+        text = appString(R.string.channel_unfollow_note),
+        action = appString(R.string.channel_unfollow),
+        onDismiss = { unfollowing = false },
+        onConfirm = {
+            unfollowing = false
+            infoScope.launch { if (viewModel.unfollowChannel(chatJid)) onChatGone() }
+        }
+    )
 
     GroupEditDialogs(
         editing = editingText,

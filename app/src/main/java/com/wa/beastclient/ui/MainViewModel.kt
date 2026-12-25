@@ -1450,6 +1450,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         sendSticker(chatJid, File(saved.filePath), allowUnsavedColdStart = allowUnsavedColdStart)
     }
 
+    fun addStickerToPack(source: File, pack: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val done = runCatching { customStickerStore.addToPack(source, pack) }
+            showToast(
+                appString(
+                    when (done.getOrNull()) {
+                        true -> R.string.sticker_pack_added
+                        false -> R.string.sticker_pack_already
+                        null -> R.string.sticker_pack_failed
+                    },
+                    pack.ifEmpty { CustomStickerStore.PACK_NAME }
+                )
+            )
+        }
+    }
+
+    fun moveStickerToPack(id: String, pack: String) {
+        viewModelScope.launch(Dispatchers.IO) { customStickerStore.moveToPack(id, pack) }
+    }
+
+    fun renameStickerPack(old: String, new: String) {
+        viewModelScope.launch(Dispatchers.IO) { customStickerStore.renamePack(old, new) }
+    }
+
+    fun deleteStickerPack(pack: String) {
+        viewModelScope.launch(Dispatchers.IO) { customStickerStore.deletePack(pack) }
+    }
+
     fun deleteCustomSticker(id: String) {
         if (customStickerStore.deleteSticker(id)) {
             showToast(appString(R.string.main_view_model_sticker_deleted_from_my_stickers))
@@ -1785,6 +1813,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (done) WaRealtimeService.requestFullProfilePicture(groupJid ?: WaRealtimeService.bridgeStatus.value.ownJid)
         return done
     }
+
+    /** One request for communities or channels, asked for by a tap. Null when it failed; the person was told. */
+    suspend fun social(action: String, args: Map<String, Any?>, keepMs: Long = 0L): JSONObject? = try {
+        com.wa.beastclient.core.service.Social.call(action, args, keepMs)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        android.util.Log.w("MainViewModel", "$action failed: ${t.message}")
+        showToast(
+            appString(if (t is com.wa.beastclient.core.service.Social.NotConnected) R.string.group_offline else R.string.social_failed)
+        )
+        null
+    }
+
+    fun toast(messageRes: Int) = showToast(appString(messageRes))
 
     suspend fun renameGroup(groupJid: String, name: String): Boolean {
         if (groupAction("subject", groupJid, name) == null) return false

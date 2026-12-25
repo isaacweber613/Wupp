@@ -18,6 +18,7 @@ internal fun messageRowContentType(msg: MessageEntity?): String {
         "DOCUMENT" -> "document"
         "CALL" -> return "call"
         "POLL" -> "poll"
+        "EVENT" -> "event"
         "INTERACTIVE" -> "interactive"
         "LOCATION" -> "location"
         "SYSTEM" -> return "system"

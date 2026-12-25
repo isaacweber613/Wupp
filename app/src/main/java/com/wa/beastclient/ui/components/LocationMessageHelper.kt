@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,10 +78,13 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import com.wa.beastclient.data.db.MessageEntity
+import com.wa.beastclient.domain.social.LiveShare
+import com.wa.beastclient.domain.social.parseLiveShare
 import com.wa.beastclient.ui.theme.WaColors
 import com.wa.beastclient.ui.theme.contrastingContentColor
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -373,7 +377,17 @@ fun LocationMessageCard(
     onLongClick: () -> Unit,
     metaCluster: @Composable () -> Unit
 ) {
-    val isLive = payload.isLive
+    val share = remember(msg.interactiveJson) { if (payload.isLive) parseLiveShare(msg.interactiveJson) else null }
+    // Older live locations carry no times; those can only still run for as long as the longest share.
+    val liveShare = share ?: LiveShare(0L, msg.timestamp, msg.timestamp)
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val isLive = payload.isLive && !liveShare.isOver(now)
+    if (isLive) LaunchedEffect(msg.id) {
+        while (true) {
+            delay(30_000L)
+            now = System.currentTimeMillis()
+        }
+    }
     Column(
         modifier = Modifier
             .widthIn(min = 232.dp, max = 272.dp)
@@ -407,7 +421,18 @@ fun LocationMessageCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            if (payload.address.isNotBlank() && payload.address != payload.title) {
+            if (payload.isLive) {
+                val clock = { ms: Long -> formatMessageClock(ms, includeSeconds = false) }
+                Text(
+                    text = when {
+                        !isLive -> stringResource(R.string.live_ended)
+                        liveShare.until > 0L -> stringResource(R.string.live_until, clock(liveShare.until))
+                        else -> stringResource(R.string.live_updated, clock(liveShare.updated))
+                    },
+                    color = colors.textSecondary,
+                    fontSize = WuppTextSize.BodySmall
+                )
+            } else if (payload.address.isNotBlank() && payload.address != payload.title) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = payload.address,
