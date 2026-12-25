@@ -2439,4 +2439,46 @@
         <item quantity="one">%d dosya indirilemedi</item>
         <item quantity="other">%d dosya indirilemedi</item>
     </plurals>
+    <string name="scheduled_messages_trying_again">Yeniden denenecek: %1$s</string>
+    <string name="chat_backup_title">Sohbetleri yedekle</string>
+    <string name="chat_restore_title">Sohbetleri geri yükle</string>
+    <string name="chat_backup_row_sub">Parolalı tek bir dosyaya</string>
+    <string name="chat_restore_row_sub">Eksikleri ekler, hiçbir şeyi silmez</string>
+    <string name="chat_backup_text">Geri yüklemek için bu parola gerekir. Kurtarılamaz.</string>
+    <string name="chat_restore_text">Yedeğin parolasını girin, sonra dosyayı seçin.</string>
+    <string name="chat_backup_password">Parola (en az 8 karakter)</string>
+    <string name="chat_backup_password_again">Parola tekrar</string>
+    <string name="chat_backup_media">Fotoğraflar, videolar ve sesli mesajlar</string>
+    <string name="chat_backup_working">İşleniyor…</string>
+    <string name="chat_backup_progress">Dosya %1$d / %2$d</string>
+    <string name="chat_backup_done">Yedek kaydedildi</string>
+    <string name="chat_restore_nothing">Yedekteki her şey zaten burada</string>
+    <string name="chat_backup_save">Dosyayı kaydet</string>
+    <string name="chat_restore_pick">Dosya seç</string>
+    <string name="chat_backup_cancel">İptal</string>
+    <string name="chat_backup_hide">Gizle</string>
+    <string name="chat_backup_ok">Tamam</string>
+    <string name="chat_backup_error_not_backup">Bu dosya bir sohbet yedeği değil.</string>
+    <string name="chat_backup_error_password">Parola yanlış.</string>
+    <string name="chat_backup_error_damaged">Bu yedek bozuk. Hiçbir şey değiştirilmedi.</string>
+    <string name="chat_backup_error_too_new">Bu yedek için daha yeni bir Tealo gerekir.</string>
+    <string name="chat_backup_error_account">Bu yedek başka bir hesaba ait.</string>
+    <string name="chat_backup_error_access">Bu dosya açılamıyor. Başka bir yer deneyin.</string>
+    <string name="chat_backup_error_space">Yeterli alan yok.</string>
+    <string name="chat_backup_error_other">Olmadı. Tekrar deneyin.</string>
+    <plurals name="chat_restore_done">
+        <item quantity="one">%1$d mesaj geri yüklendi</item>
+        <item quantity="other">%1$d mesaj geri yüklendi</item>
+    </plurals>
+    <string name="startup_crash_title">Tealo açılamadı</string>
+    <string name="startup_crash_text">Sorunu paylaşmak için raporu kopyalayın veya tekrar deneyin.</string>
+    <string name="startup_crash_copy">Raporu kopyala</string>
+    <string name="startup_crash_copied">Kopyalandı</string>
+    <string name="startup_crash_try_again">Tekrar dene</string>
+    <string name="status_post_too_big">Bu dosya bu telefon için çok büyük. Daha kısa bir dosya deneyin.</string>
+    <string name="pending_scheduled_late">Geç gidebilir. Tam saatlere izin vermek için dokunun.</string>
+    <plurals name="pending_scheduled_more">
+        <item quantity="one">%1$d tane daha</item>
+        <item quantity="other">%1$d tane daha</item>
+    </plurals>
 </resources>

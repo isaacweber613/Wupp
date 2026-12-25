@@ -2543,4 +2543,46 @@
         <item quantity="one">%d file could not be downloaded</item>
         <item quantity="other">%d files could not be downloaded</item>
     </plurals>
+    <string name="scheduled_messages_trying_again">Trying again %1$s</string>
+    <string name="chat_backup_title">Back up chats</string>
+    <string name="chat_restore_title">Restore chats</string>
+    <string name="chat_backup_row_sub">To one file with a password</string>
+    <string name="chat_restore_row_sub">Adds what is missing, deletes nothing</string>
+    <string name="chat_backup_text">You need this password to restore. It can\'t be recovered.</string>
+    <string name="chat_restore_text">Enter the password of the backup, then pick the file.</string>
+    <string name="chat_backup_password">Password (8+ characters)</string>
+    <string name="chat_backup_password_again">Password again</string>
+    <string name="chat_backup_media">Photos, videos and voice notes</string>
+    <string name="chat_backup_working">Working…</string>
+    <string name="chat_backup_progress">File %1$d of %2$d</string>
+    <string name="chat_backup_done">Backup saved</string>
+    <string name="chat_restore_nothing">Everything in the backup is already here</string>
+    <string name="chat_backup_save">Save file</string>
+    <string name="chat_restore_pick">Pick file</string>
+    <string name="chat_backup_cancel">Cancel</string>
+    <string name="chat_backup_hide">Hide</string>
+    <string name="chat_backup_ok">OK</string>
+    <string name="chat_backup_error_not_backup">This file isn\'t a chat backup.</string>
+    <string name="chat_backup_error_password">Wrong password.</string>
+    <string name="chat_backup_error_damaged">This backup is damaged. Nothing was changed.</string>
+    <string name="chat_backup_error_too_new">This backup needs a newer Tealo.</string>
+    <string name="chat_backup_error_account">This backup is from another account.</string>
+    <string name="chat_backup_error_access">This file can\'t be opened. Try another place.</string>
+    <string name="chat_backup_error_space">There isn\'t enough space.</string>
+    <string name="chat_backup_error_other">That didn\'t work. Try again.</string>
+    <plurals name="chat_restore_done">
+        <item quantity="one">%1$d message restored</item>
+        <item quantity="other">%1$d messages restored</item>
+    </plurals>
+    <string name="startup_crash_title">Tealo couldn\'t open</string>
+    <string name="startup_crash_text">Copy the report to share what went wrong, or try again.</string>
+    <string name="startup_crash_copy">Copy report</string>
+    <string name="startup_crash_copied">Copied</string>
+    <string name="startup_crash_try_again">Try again</string>
+    <string name="status_post_too_big">This file is too big for this phone. Try a shorter one.</string>
+    <string name="pending_scheduled_late">May go out late. Tap to allow exact times.</string>
+    <plurals name="pending_scheduled_more">
+        <item quantity="one">%1$d more</item>
+        <item quantity="other">%1$d more</item>
+    </plurals>
 </resources>

@@ -57,8 +57,17 @@ data class ScheduledMessage(
     val status: ScheduledStatus = ScheduledStatus.PENDING,
     val createdAtMs: Long = System.currentTimeMillis(),
     val lastTriggeredAtMs: Long = 0L,
-    val failureReason: String? = null
-)
+    val failureReason: String? = null,
+    /** Failed tries of the current send. */
+    val attempts: Int = 0,
+    /** When to try again, 0 when no try is waiting. [scheduledEpochMs] keeps the chosen time. */
+    val retryAtMs: Long = 0L,
+    /** The message in the chat, once it exists. Later tries resend it, so nobody gets it twice. */
+    val messageId: String = ""
+) {
+    /** When this message wants attention next. */
+    val dueAtMs: Long get() = if (retryAtMs > 0L) retryAtMs else scheduledEpochMs
+}
 
 /**
  * Calculates the next trigger timestamp for a recurring scheduled message.

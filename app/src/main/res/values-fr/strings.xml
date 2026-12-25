@@ -2452,4 +2452,48 @@
         <item quantity="many">%d fichiers n’ont pas pu être téléchargés</item>
         <item quantity="other">%d fichiers n’ont pas pu être téléchargés</item>
     </plurals>
+    <string name="scheduled_messages_trying_again">Nouvel essai : %1$s</string>
+    <string name="chat_backup_title">Sauvegarder les discussions</string>
+    <string name="chat_restore_title">Restaurer les discussions</string>
+    <string name="chat_backup_row_sub">Dans un fichier avec mot de passe</string>
+    <string name="chat_restore_row_sub">Ajoute ce qui manque, ne supprime rien</string>
+    <string name="chat_backup_text">Ce mot de passe est nécessaire pour restaurer. Il ne peut pas être récupéré.</string>
+    <string name="chat_restore_text">Saisissez le mot de passe de la sauvegarde, puis choisissez le fichier.</string>
+    <string name="chat_backup_password">Mot de passe (min. 8)</string>
+    <string name="chat_backup_password_again">Répétez le mot de passe</string>
+    <string name="chat_backup_media">Photos, vidéos et messages vocaux</string>
+    <string name="chat_backup_working">En cours…</string>
+    <string name="chat_backup_progress">Fichier %1$d sur %2$d</string>
+    <string name="chat_backup_done">Sauvegarde enregistrée</string>
+    <string name="chat_restore_nothing">Tout ce que contient la sauvegarde est déjà ici</string>
+    <string name="chat_backup_save">Enregistrer le fichier</string>
+    <string name="chat_restore_pick">Choisir le fichier</string>
+    <string name="chat_backup_cancel">Annuler</string>
+    <string name="chat_backup_hide">Masquer</string>
+    <string name="chat_backup_ok">OK</string>
+    <string name="chat_backup_error_not_backup">Ce fichier n\'est pas une sauvegarde de discussions.</string>
+    <string name="chat_backup_error_password">Mot de passe incorrect.</string>
+    <string name="chat_backup_error_damaged">Cette sauvegarde est endommagée. Rien n\'a été modifié.</string>
+    <string name="chat_backup_error_too_new">Cette sauvegarde nécessite une version plus récente de Tealo.</string>
+    <string name="chat_backup_error_account">Cette sauvegarde vient d\'un autre compte.</string>
+    <string name="chat_backup_error_access">Impossible d\'ouvrir ce fichier. Essayez un autre emplacement.</string>
+    <string name="chat_backup_error_space">L\'espace est insuffisant.</string>
+    <string name="chat_backup_error_other">Cela n\'a pas fonctionné. Réessayez.</string>
+    <plurals name="chat_restore_done">
+        <item quantity="one">%1$d message restauré</item>
+        <item quantity="many">%1$d messages restaurés</item>
+        <item quantity="other">%1$d messages restaurés</item>
+    </plurals>
+    <string name="startup_crash_title">Tealo n\'a pas pu s\'ouvrir</string>
+    <string name="startup_crash_text">Copiez le rapport pour partager le problème, ou réessayez.</string>
+    <string name="startup_crash_copy">Copier le rapport</string>
+    <string name="startup_crash_copied">Copié</string>
+    <string name="startup_crash_try_again">Réessayer</string>
+    <string name="status_post_too_big">Ce fichier est trop lourd pour ce téléphone. Essayez-en un plus court.</string>
+    <string name="pending_scheduled_late">Peut partir en retard. Touchez pour autoriser les heures exactes.</string>
+    <plurals name="pending_scheduled_more">
+        <item quantity="one">%1$d de plus</item>
+        <item quantity="many">%1$d de plus</item>
+        <item quantity="other">%1$d de plus</item>
+    </plurals>
 </resources>

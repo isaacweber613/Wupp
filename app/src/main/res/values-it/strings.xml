@@ -2452,4 +2452,48 @@
         <item quantity="many">Impossibile scaricare %d file</item>
         <item quantity="other">Impossibile scaricare %d file</item>
     </plurals>
+    <string name="scheduled_messages_trying_again">Nuovo tentativo: %1$s</string>
+    <string name="chat_backup_title">Backup delle chat</string>
+    <string name="chat_restore_title">Ripristina chat</string>
+    <string name="chat_backup_row_sub">In un file con password</string>
+    <string name="chat_restore_row_sub">Aggiunge ciò che manca, non elimina nulla</string>
+    <string name="chat_backup_text">Questa password serve per il ripristino. Non può essere recuperata.</string>
+    <string name="chat_restore_text">Inserisci la password del backup, poi scegli il file.</string>
+    <string name="chat_backup_password">Password (min. 8)</string>
+    <string name="chat_backup_password_again">Ripeti la password</string>
+    <string name="chat_backup_media">Foto, video e messaggi vocali</string>
+    <string name="chat_backup_working">In corso…</string>
+    <string name="chat_backup_progress">File %1$d di %2$d</string>
+    <string name="chat_backup_done">Backup salvato</string>
+    <string name="chat_restore_nothing">Tutto il contenuto del backup è già qui</string>
+    <string name="chat_backup_save">Salva file</string>
+    <string name="chat_restore_pick">Scegli file</string>
+    <string name="chat_backup_cancel">Annulla</string>
+    <string name="chat_backup_hide">Nascondi</string>
+    <string name="chat_backup_ok">OK</string>
+    <string name="chat_backup_error_not_backup">Questo file non è un backup delle chat.</string>
+    <string name="chat_backup_error_password">Password errata.</string>
+    <string name="chat_backup_error_damaged">Questo backup è danneggiato. Non è stato modificato nulla.</string>
+    <string name="chat_backup_error_too_new">Questo backup richiede una versione più recente di Tealo.</string>
+    <string name="chat_backup_error_account">Questo backup è di un altro account.</string>
+    <string name="chat_backup_error_access">Impossibile aprire il file. Prova un\'altra posizione.</string>
+    <string name="chat_backup_error_space">Spazio insufficiente.</string>
+    <string name="chat_backup_error_other">Non ha funzionato. Riprova.</string>
+    <plurals name="chat_restore_done">
+        <item quantity="one">%1$d messaggio ripristinato</item>
+        <item quantity="many">%1$d messaggi ripristinati</item>
+        <item quantity="other">%1$d messaggi ripristinati</item>
+    </plurals>
+    <string name="startup_crash_title">Impossibile aprire Tealo</string>
+    <string name="startup_crash_text">Copia il rapporto per condividere il problema, oppure riprova.</string>
+    <string name="startup_crash_copy">Copia rapporto</string>
+    <string name="startup_crash_copied">Copiato</string>
+    <string name="startup_crash_try_again">Riprova</string>
+    <string name="status_post_too_big">Il file è troppo grande per questo telefono. Provane uno più corto.</string>
+    <string name="pending_scheduled_late">Potrebbe partire in ritardo. Tocca per consentire orari esatti.</string>
+    <plurals name="pending_scheduled_more">
+        <item quantity="one">altro %1$d</item>
+        <item quantity="many">altri %1$d</item>
+        <item quantity="other">altri %1$d</item>
+    </plurals>
 </resources>

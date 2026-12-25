@@ -214,9 +214,15 @@ pub async fn handle_sdk_event(runtime: Arc<BridgeRuntime>, event: Arc<Event>, cl
             let wire_code = out
                 .raw
                 .as_ref()
-                .and_then(|n| n.attrs.get("code"))
+                .and_then(|n| n.attrs.get("code").or_else(|| n.attrs.get("reason")))
                 .map(|v| v.to_string())
                 .unwrap_or_default();
+            // Unlinked by hand on the phone: `<conflict type="device_removed">`. Final, never retried.
+            let device_removed = out
+                .raw
+                .as_ref()
+                .and_then(|n| n.children())
+                .is_some_and(|children| children.iter().any(|c| c.tag == "conflict"));
             let raw_children: String = out
                 .raw
                 .as_ref()
@@ -246,6 +252,7 @@ pub async fn handle_sdk_event(runtime: Arc<BridgeRuntime>, event: Arc<Event>, cl
                     "state": "LOGGED_OUT",
                     "reason": format!("{:?}", out.reason),
                     "code": wire_code,
+                    "deviceRemoved": device_removed,
                     "isLoggedIn": false,
                 }),
             );

@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-data class OnlineAlertsConfig(val enabled: Boolean = false, val people: Set<String> = emptySet())
+data class OnlineAlertsConfig(val enabled: Boolean = true, val people: Set<String> = emptySet())
 
 /**
  * "Nora is online" pop-ups while the app is open, for people you picked. WhatsApp only reports
@@ -35,7 +35,9 @@ object OnlineAlerts {
     fun reload(context: Context) {
         AccountManager.init(context)
         val p = AccountManager.getScopedPreferences(context, PREFS)
-        _config.value = OnlineAlertsConfig(p.getBoolean("enabled", false), p.getStringSet("people", null).orEmpty().toSet())
+        // On from 0.5.0, once also for installs from before it. It does nothing until people are picked.
+        if (!p.getBoolean("on_0_5", false)) p.edit().putBoolean("on_0_5", true).putBoolean("enabled", true).apply()
+        _config.value = OnlineAlertsConfig(p.getBoolean("enabled", true), p.getStringSet("people", null).orEmpty().toSet())
         prefs = p
     }
 

@@ -28,7 +28,7 @@ import java.io.File
         OutboxEntity::class,
         StarredMessageEntity::class
     ],
-    version = 19,
+    version = WaUiDatabase.VERSION,
     exportSchema = true
 )
 abstract class WaUiDatabase : RoomDatabase() {
@@ -228,6 +228,15 @@ abstract class WaUiDatabase : RoomDatabase() {
             }
         }
 
+        const val VERSION = 19
+
+        /** Every upgrade step, in order. A test checks that none is missing. */
+        internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
+            MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
+            MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19
+        )
+
         fun getInstance(context: Context): WaUiDatabase {
             AccountManager.init(context)
             return INSTANCE ?: synchronized(this) {
@@ -236,26 +245,7 @@ abstract class WaUiDatabase : RoomDatabase() {
                     WaUiDatabase::class.java,
                     AccountManager.roomDatabaseFile(context).absolutePath
                 )
-                    .addMigrations(
-                        MIGRATION_1_2,
-                        MIGRATION_2_3,
-                        MIGRATION_3_4,
-                        MIGRATION_4_5,
-                        MIGRATION_5_6,
-                        MIGRATION_6_7,
-                        MIGRATION_7_8,
-                        MIGRATION_8_9,
-                        MIGRATION_9_10,
-                        MIGRATION_10_11,
-                        MIGRATION_11_12,
-                        MIGRATION_12_13,
-                        MIGRATION_13_14,
-                        MIGRATION_14_15,
-                        MIGRATION_15_16,
-                        MIGRATION_16_17,
-                        MIGRATION_17_18,
-                        MIGRATION_18_19
-                    )
+                    .addMigrations(*ALL_MIGRATIONS)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .addCallback(object : Callback() {
                         override fun onOpen(db: SupportSQLiteDatabase) {
@@ -264,7 +254,8 @@ abstract class WaUiDatabase : RoomDatabase() {
                             runCatching { db.query("PRAGMA synchronous = NORMAL;").use { it.moveToFirst() } }
                         }
                     })
-                    .fallbackToDestructiveMigration()
+                    // No fallbackToDestructiveMigration, on purpose: a missing upgrade step must stop
+                    // with an error, never empty the chats.
                     .build()
                     .also { INSTANCE = it }
             }

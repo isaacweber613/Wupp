@@ -68,6 +68,7 @@ object AppLogManager {
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             try {
                 recordUncaughtCrash(appCtx, thread, throwable)
+                StartupCrash.showIfNotOpened(appCtx)
             } catch (_: Throwable) {
                 // Never mask original crash propagation
             } finally {
@@ -296,6 +297,11 @@ object AppLogManager {
             .putLong(KEY_LAST_CRASH_EPOCH_MS, nowMs)
             .commit()
     }
+
+    /** The last crash report as text, or null. */
+    fun readCrashReport(context: Context): String? = runCatching {
+        File(ensureLogDir(context.applicationContext), CRASH_LOG_FILE).takeIf { it.exists() }?.readText()
+    }.getOrNull()
 
     fun hasCrashLog(context: Context): Boolean {
         val file = File(ensureLogDir(context.applicationContext), CRASH_LOG_FILE)

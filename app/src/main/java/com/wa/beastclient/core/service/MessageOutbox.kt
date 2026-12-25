@@ -302,6 +302,17 @@ object MessageOutbox {
     suspend fun isQueued(context: Context, messageId: String): Boolean =
         WaUiDatabase.getInstance(context).waDao().getOutboxRow(messageId) != null
 
+    /** Removes a message that hasn't gone out yet, from the queue and from the chat. */
+    suspend fun withdraw(context: Context, messageId: String): Boolean =
+        flushLock.withLock {
+            val dao = WaUiDatabase.getInstance(context).waDao()
+            val row = dao.getOutboxRow(messageId) ?: return@withLock false
+            dao.deleteOutboxRow(messageId)
+            cleanUp(row)
+            dao.deleteMessageById(messageId)
+            true
+        }
+
     /** Changes the text of a message that hasn't gone out yet. False if it already went out. */
     suspend fun editQueuedText(context: Context, messageId: String, newText: String): Boolean =
         flushLock.withLock {

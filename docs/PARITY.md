@@ -85,6 +85,11 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Photo corners slider | built |
 | Status splitter | built, 90 seconds per part |
 | Auto reply | built, once per person while it is on |
+| Back up and restore chats and media in one locked file | built, without the login |
+| Failed scheduled messages try again, five tries | built |
+| Waiting scheduled message above the message box | built |
+| Reconnect before signing out after a rejected login | built, two spaced tries |
+| Report page when the app can't open | built |
 | Message box styles | missing |
 | Always online, mass sending above WhatsApp's limits | left out on purpose: raises the ban risk |
 

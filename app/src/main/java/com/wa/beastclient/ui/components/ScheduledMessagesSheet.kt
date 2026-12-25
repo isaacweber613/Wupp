@@ -343,6 +343,13 @@ private fun ScheduledMessageCard(
                     maxLines = 2
                 )
             }
+            if (item.status == ScheduledStatus.PENDING && item.attempts > 0) {
+                Text(
+                    text = stringResource(R.string.scheduled_messages_trying_again, formatScheduledDateTime(item.retryAtMs)),
+                    color = colors.textSecondary,
+                    fontSize = WuppTextSize.Label
+                )
+            }
 
             Spacer(Modifier.height(8.dp))
 
