@@ -95,7 +95,8 @@ object CallStateManager {
             onVoicePlaybackStarted = {
                 // Local AudioTrack.play() starts immediately for audio pipeline priming while dialing;
                 // never promote to ACTIVE or start the call timer until Rust signals MediaConnected.
-            }
+            },
+            onSilenceRequested = { mainScope.launch { silenceIncomingRing() } }
         )
         telecomCoordinator = TelecomCallCoordinator(
             context = ctx,

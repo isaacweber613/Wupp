@@ -26,7 +26,9 @@ import com.wa.beastclient.core.audio.AudioServiceThread
 class CallAudioController(
     context: Context,
     private val onRoutesChanged: (available: Set<CallAudioRoute>, active: CallAudioRoute) -> Unit,
-    private val onVoicePlaybackStarted: () -> Unit
+    private val onVoicePlaybackStarted: () -> Unit,
+    /** The power or a volume key was pressed while the phone rang. */
+    onSilenceRequested: () -> Unit = {}
 ) {
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -45,6 +47,7 @@ class CallAudioController(
     private var inCallAudioActive: Boolean = false
     private var currentIsVideo: Boolean = false
     private var ringingActive: Boolean = false
+    private val ringSilencer = RingSilencer(appContext, onSilenceRequested)
 
     /** All state below is only touched on the audio thread, so the calls stay in order. */
     private inline fun runOnAudioThread(crossinline block: () -> Unit) {
@@ -110,6 +113,7 @@ class CallAudioController(
             }
             if (ringerMode != AudioManager.RINGER_MODE_SILENT) {
                 startRingVibration()
+                ringSilencer.start()
             }
         }
     }
@@ -117,6 +121,7 @@ class CallAudioController(
     fun stopRinging() {
         runOnAudioThread {
             ringingActive = false
+            ringSilencer.stop()
             runCatching { ringtone?.stop() }
             ringtone = null
             stopRingVibration()
