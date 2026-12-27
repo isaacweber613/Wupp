@@ -2720,7 +2720,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    suspend fun stageMediaForPreview(uri: Uri, rawMimeType: String?): StagedOutboundMedia? {
+    /** [asDocument] keeps the file's own name and bytes, also for a photo or video. */
+    suspend fun stageMediaForPreview(uri: Uri, rawMimeType: String?, asDocument: Boolean = false): StagedOutboundMedia? {
         val detectedMime = runCatching { appContext.contentResolver.getType(uri) }.getOrNull()
         val resolvedMime = resolveEffectiveMediaMimeType(rawMimeType, detectedMime)
         val ext = when {
@@ -2740,14 +2741,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val copied = EagerMediaVault.copyUriToCacheFile(
             appContext, uri, ext,
-            keepName = !resolvedMime.startsWith("image/", ignoreCase = true) && !resolvedMime.startsWith("video/", ignoreCase = true)
+            keepName = asDocument ||
+                (!resolvedMime.startsWith("image/", ignoreCase = true) && !resolvedMime.startsWith("video/", ignoreCase = true))
         )
         if (copied == null) {
             showToast(appString(R.string.main_view_model_unable_to_read_selected_file))
             return null
         }
         var stagedMime = resolvedMime
-        if (resolvedMime.startsWith("image/", ignoreCase = true) &&
+        if (!asDocument && resolvedMime.startsWith("image/", ignoreCase = true) &&
             !resolvedMime.contains("png", ignoreCase = true) &&
             !resolvedMime.contains("webp", ignoreCase = true) &&
             !resolvedMime.contains("gif", ignoreCase = true)
@@ -2957,10 +2959,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         caption: String,
         qualityMode: OutboundQualityMode,
         allowUnsavedColdStart: Boolean = false,
-        quoted: MessageEntity? = null
+        quoted: MessageEntity? = null,
+        asDocument: Boolean = false
     ) {
         viewModelScope.launch {
-            val staged = stageMediaForPreview(uri, mimeType) ?: return@launch
+            val staged = stageMediaForPreview(uri, mimeType, asDocument) ?: return@launch
+            if (asDocument) {
+                val plan = OutboundSendPlan(staged.file, staged.mimeType, forceDocument = true)
+                sendPlanned(chatJid, staged, plan, caption, OutboundQualityMode.ORIGINAL, false, allowUnsavedColdStart, quoted)
+                return@launch
+            }
             sendStagedMediaNow(chatJid, staged, caption, qualityMode, false, allowUnsavedColdStart, quoted)
         }
     }

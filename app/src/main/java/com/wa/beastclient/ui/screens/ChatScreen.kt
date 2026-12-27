@@ -1488,10 +1488,11 @@ fun ChatScreen(
         }
     }
 
-    fun handlePickedAttachment(uri: Uri, fallbackMime: String) {
+    fun handlePickedAttachment(uri: Uri, fallbackMime: String, asDocument: Boolean = false) {
         val mime = context.contentResolver.getType(uri) ?: fallbackMime
         showAttachTray = false
-        if (mime.startsWith("image/", ignoreCase = true) || mime.startsWith("video/", ignoreCase = true)) {
+        val isPhotoOrVideo = mime.startsWith("image/", ignoreCase = true) || mime.startsWith("video/", ignoreCase = true)
+        if (isPhotoOrVideo && !asDocument) {
             scope.launch {
                 val staged = viewModel.stageMediaForPreview(uri, mime)
                 if (staged != null) {
@@ -1508,7 +1509,8 @@ fun ChatScreen(
                     caption = draftValue.text.trim(),
                     qualityMode = qualityMode,
                     allowUnsavedColdStart = allowUnsavedColdStartFlag,
-                    quoted = replyTarget
+                    quoted = replyTarget,
+                    asDocument = isPhotoOrVideo
                 )
                 replyTarget = null
                 draftValue = TextFieldValue("")
@@ -1563,11 +1565,12 @@ fun ChatScreen(
         }
     }
 
+    // Photos and videos picked as a document go out as the original file, like in WhatsApp.
     val pickMediaLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            handlePickedAttachment(uri, "application/octet-stream")
+            handlePickedAttachment(uri, "application/octet-stream", asDocument = true)
         }
     }
 
