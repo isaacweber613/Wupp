@@ -294,7 +294,8 @@ class NativeVoipAudioPipeline(
     }
 
     private fun runCaptureLoop() {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
+            .onFailure { Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO) }
         // Open the mic only after the call audio mode is in place (it's set on the audio
         // thread now), so the phone's echo cancelling applies. Bounded: a stuck audio
         // service must not keep the mic closed for the whole call.
@@ -366,7 +367,8 @@ class NativeVoipAudioPipeline(
     }
 
     private fun runPlayoutLoop() {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
+            .onFailure { Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO) }
         val minBufBytes = AudioTrack.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_OUT_MONO,

@@ -72,11 +72,11 @@ class ReadMoreScreenshotTest {
             msgType = "TEXT"
         )
         composeRule.setContent {
-            val expanded = remember { mutableStateMapOf<String, Boolean>() }
+            val expanded = remember { mutableStateMapOf<String, Int>() }
             val readMore = remember {
                 ReadMoreState(
-                    isExpanded = { expanded[it] == true },
-                    expand = { expanded[it] = true },
+                    partsShown = { expanded[it] ?: 1 },
+                    expand = { expanded[it] = (expanded[it] ?: 1) + 1 },
                     canCollapse = { true }
                 )
             }

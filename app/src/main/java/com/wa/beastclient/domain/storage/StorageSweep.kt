@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.wa.beastclient.data.db.StatusEntity
 import com.wa.beastclient.data.db.WaDao
+import com.wa.beastclient.data.db.WaUiDatabase
 import com.wa.beastclient.data.media.MediaThumbs
 import com.wa.beastclient.domain.accounts.AccountManager
 import com.wa.beastclient.ui.camera.CameraUiLogic
@@ -74,6 +75,7 @@ object StorageSweep {
         if (!sweepDue(last, now)) return@withContext
         if (!running.tryLock()) return@withContext
         try {
+            WaUiDatabase.getInstance(context).waDao().shortenHugeMessages()
             val freed = run(context, now)
             prefs.edit().putLong(KEY_LAST_RUN, now).apply()
             if (freed > 0L) com.wa.beastclient.core.logging.AppLogManager.log("INFO", TAG, "Removed $freed bytes of leftover files")

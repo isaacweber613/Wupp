@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.8.6] - 2026-12-26
+
+### 🐛 Fixes
+- A message with a huge amount of text no longer closes the app when you open its chat.
+- Ticks and "played" marks no longer go back when a message arrives again.
+- In a group, "typing" stays while someone else is still typing.
+- "Typing" stops for them when you leave the chat, and opening a saved draft no longer shows it.
+- Calls keep the phone and Wi-Fi awake, and the speaker button works on more phones.
+- Videos and video statuses pause your music and keep the screen on.
+- The @ list opens above the message box and shows every member, A to Z.
+- "Read more" opens a very long message in steps.
+- Voice messages always download, also when audio files are turned off.
+- A photo without a known size keeps its shape while it loads.
+- Notification buttons are in the same order as WhatsApp: Reply, Mark as read, Mute.
+- Plain words when a call can't be answered or placed.
+
 ## [0.8.5] - 2026-12-26
 
 ### ✨ New

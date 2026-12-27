@@ -39,6 +39,7 @@ class CallAudioController(
     private var commDeviceListener: Any? = null
     private var ringtone: Ringtone? = null
     private var proximityWakeLock: PowerManager.WakeLock? = null
+    private val awake = CallAwakeLocks(appContext)
 
     @Volatile
     var telecomRoutingActive: Boolean = false
@@ -137,6 +138,7 @@ class CallAudioController(
             stopRinging()
             currentIsVideo = isVideo
             inCallAudioActive = true
+            awake.acquire()
             requestVoiceAudioFocus()
             runCatching { audioManager.isMicrophoneMute = false }
             runCatching { audioManager.mode = AudioManager.MODE_IN_COMMUNICATION }
@@ -180,6 +182,7 @@ class CallAudioController(
         runOnAudioThread {
             stopRinging()
             inCallAudioActive = false
+            awake.release()
             currentIsVideo = false
             releaseProximityLock()
             unregisterPlaybackWatcher()
@@ -251,7 +254,15 @@ class CallAudioController(
                 }
             }
             if (matching != null) {
-                runCatching { audioManager.setCommunicationDevice(matching) }
+                val switched = runCatching { audioManager.setCommunicationDevice(matching) }.getOrDefault(false)
+                // Some phones refuse the newer switch; the older one still works there.
+                if (!switched && (route == CallAudioRoute.SPEAKER || route == CallAudioRoute.EARPIECE)) {
+                    @Suppress("DEPRECATION")
+                    runCatching { audioManager.isSpeakerphoneOn = route == CallAudioRoute.SPEAKER }
+                }
+            } else if (route == CallAudioRoute.SPEAKER) {
+                @Suppress("DEPRECATION")
+                runCatching { audioManager.isSpeakerphoneOn = true }
             } else if (route == CallAudioRoute.EARPIECE) {
                 runCatching { audioManager.clearCommunicationDevice() }
                 @Suppress("DEPRECATION")

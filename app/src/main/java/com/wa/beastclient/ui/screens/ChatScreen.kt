@@ -1076,13 +1076,13 @@ fun ChatScreen(
     }
     // Long texts open in place with "Read more"; the message's top stays where you were
     // reading. Meta AI's own answers show whole, like WhatsApp, so you can read them as typed.
-    val expandedLongTexts = remember(chatJid) { mutableStateMapOf<String, Boolean>() }
+    val expandedLongTexts = remember(chatJid) { mutableStateMapOf<String, Int>() }
     val readMore = remember(readingKeeper, isBotChat, expandedLongTexts) {
         ReadMoreState(
-            isExpanded = { id -> expandedLongTexts[id] == true },
+            partsShown = { id -> expandedLongTexts[id] ?: 1 },
             expand = { id ->
                 readingKeeper.keepTopOf(id)
-                expandedLongTexts[id] = true
+                expandedLongTexts[id] = (expandedLongTexts[id] ?: 1) + 1
             },
             canCollapse = { m -> !(isBotChat && !m.isFromMe) }
         )
@@ -1325,6 +1325,14 @@ fun ChatScreen(
         }
     }
     var lastComposingSentMs by remember(chatJid) { mutableStateOf(0L) }
+    /** The draft the chat opened with, until the text changes. */
+    var typingShownFor by remember(chatJid) { mutableStateOf<String?>(initialDraft) }
+    DisposableEffect(chatJid) {
+        onDispose {
+            // Leaving mid-sentence: they would keep seeing "typing" until it timed out.
+            if (lastComposingSentMs > 0L) viewModel.sendChatPresence(chatJid, isComposing = false, isAudio = false)
+        }
+    }
     LaunchedEffect(
         chatJid,
         draftValue.text,
@@ -1348,7 +1356,14 @@ fun ChatScreen(
         } else if (isRecordingVoice && isVoiceRecordingPaused && lastComposingSentMs > 0L) {
             viewModel.sendChatPresence(chatJid, isComposing = false, isAudio = false)
             lastComposingSentMs = 0L
+        } else if (draftValue.text == typingShownFor) {
+            // Opening a chat with a saved draft isn't typing. A cancelled recording still has to end.
+            if (lastComposingSentMs > 0L) {
+                viewModel.sendChatPresence(chatJid, isComposing = false, isAudio = false)
+                lastComposingSentMs = 0L
+            }
         } else if (draftValue.text.isNotEmpty()) {
+            typingShownFor = null
             val now = System.currentTimeMillis()
             if (now - lastComposingSentMs >= 2_500L) {
                 viewModel.sendChatPresence(chatJid, isComposing = true, isAudio = false)
@@ -4353,13 +4368,15 @@ fun ChatScreen(
                             }
                         }
                     } else {
+                        // One above the other: the names push the chat up, the message box stays put.
+                        Column {
                         val hasDraftText = draftValue.text.isNotBlank()
                         AnimatedVisibility(visible = isGroupThread && activeMentionQuery != null) {
                             val mQuery = activeMentionQuery
                             if (mQuery != null) {
                                 val ownBare = bridgeStatus.ownJid.substringBefore("@").substringBefore(":")
                                 val queryLower = mQuery.query.trim().lowercase()
-                                val candidateMembers = remember(groupMembers, participantMeta, chatsByJid, senderPushByJid, queryLower, ownBare) {
+                                val everyMember = remember(groupMembers, participantMeta, chatsByJid, senderPushByJid, ownBare) {
                                     groupMembers
                                         .distinct()
                                         .filter { mJid ->
@@ -4379,13 +4396,16 @@ fun ChatScreen(
                                                 .ifBlank { mJid.substringBefore("@") }
                                             Triple(mJid, display, info.secondaryPhone)
                                         }
-                                        .filter { (mJid, display, phone) ->
-                                            queryLower.isEmpty() ||
-                                                display.lowercase().contains(queryLower) ||
-                                                phone.lowercase().contains(queryLower) ||
-                                                mJid.substringBefore("@").contains(queryLower)
-                                        }
-                                        .take(20)
+                                        // Names A to Z, bare numbers after them.
+                                        .sortedWith(compareBy({ (_, name, _) -> name.firstOrNull()?.isLetter() != true }, { it.second.lowercase() }))
+                                }
+                                val candidateMembers = remember(everyMember, queryLower) {
+                                    everyMember.filter { (mJid, display, phone) ->
+                                        queryLower.isEmpty() ||
+                                            display.lowercase().contains(queryLower) ||
+                                            phone.lowercase().contains(queryLower) ||
+                                            mJid.substringBefore("@").contains(queryLower)
+                                    }
                                 }
                                 val showEveryoneRow = queryLower.isEmpty() ||
                                     "everyone".startsWith(queryLower) ||
@@ -5079,6 +5099,7 @@ fun ChatScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -8295,8 +8316,10 @@ internal fun MessageBubbleRow(
                         val (mediaWidthDp, mediaHeightDp) = if (isChannel) {
                             null to (mediaRatio?.let { (340f / it).coerceIn(170f, 340f).dp } ?: 220.dp)
                         } else {
-                            val knownW = if (origW > 0 && origH > 0) origW else msg.mediaWidth
-                            val knownH = if (origW > 0 && origH > 0) origH else msg.mediaHeight
+                            val reported = msg.mediaWidth > 0 && msg.mediaHeight > 0
+                            // Without a reported size the small preview still has the photo's shape.
+                            val knownW = if (origW > 0 && origH > 0) origW else if (reported) msg.mediaWidth else (previewThumb?.width ?: 0) * 100
+                            val knownH = if (origW > 0 && origH > 0) origH else if (reported) msg.mediaHeight else (previewThumb?.height ?: 0) * 100
                             val fitted = MediaBubbleSizing.fit(
                                 mediaWidth = knownW,
                                 mediaHeight = knownH,

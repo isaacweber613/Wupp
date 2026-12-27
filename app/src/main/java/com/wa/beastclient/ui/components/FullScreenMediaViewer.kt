@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -773,6 +774,12 @@ private fun VideoLightboxStage(
     val context = LocalContext.current
     val player = remember(file.absolutePath) {
         ExoPlayer.Builder(context).build().apply {
+            // Pauses music, and stops when a call comes in or headphones are pulled out.
+            setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                true
+            )
+            setHandleAudioBecomingNoisy(true)
             setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
             prepare()
             playWhenReady = true
@@ -786,6 +793,7 @@ private fun VideoLightboxStage(
     val durationMs = progressState.durationMs
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
+    KeepScreenOnWhile(!showPlay)
 
     DisposableEffect(player) {
         onDispose { player.release() }
@@ -870,6 +878,12 @@ private fun AudioLightboxStage(
     val context = LocalContext.current
     val player = remember(file.absolutePath) {
         ExoPlayer.Builder(context).build().apply {
+            // Pauses music, and stops when a call comes in or headphones are pulled out.
+            setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                true
+            )
+            setHandleAudioBecomingNoisy(true)
             setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
             prepare()
             playWhenReady = true
@@ -979,5 +993,15 @@ private fun AudioLightboxStage(
                 fontSize = WuppTextSize.BodySmall
             )
         }
+    }
+}
+
+/** The screen stays on while [playing]. */
+@Composable
+internal fun KeepScreenOnWhile(playing: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(view, playing) {
+        view.keepScreenOn = playing
+        onDispose { view.keepScreenOn = false }
     }
 }

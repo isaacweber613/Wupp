@@ -80,15 +80,7 @@ fun QuickScheduleSheet(
     val locale = remember { Locale.getDefault() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    // Start on the next full hour.
-    val start = remember {
-        Calendar.getInstance().apply {
-            add(Calendar.HOUR_OF_DAY, 1)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-    }
+    val start = remember { firstScheduleTime(System.currentTimeMillis()) }
     val today = remember {
         Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
@@ -328,4 +320,13 @@ private fun Wheel(
             }
         }
     }
+}
+
+/** The next full hour, or the one after when that is less than five minutes away. */
+internal fun firstScheduleTime(nowMs: Long): Calendar = Calendar.getInstance().apply {
+    timeInMillis = nowMs + 5 * 60_000L
+    add(Calendar.HOUR_OF_DAY, 1)
+    set(Calendar.MINUTE, 0)
+    set(Calendar.SECOND, 0)
+    set(Calendar.MILLISECOND, 0)
 }

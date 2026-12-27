@@ -97,6 +97,21 @@ class PerChatAutoDownloadPolicyTest {
     }
 
     @Test
+    fun voiceMessagesDownloadWithoutAudioFilesUnlessTurnedOff() {
+        val photosOnly = GlobalStealthConfig(
+            autoDownloadEnabled = true,
+            autoDownloadWifiMask = StealthMatrixManager.MEDIA_PHOTO,
+            perChatAutoDownload = mapOf("quiet@s.whatsapp.net" to StealthMatrixManager.MEDIA_NONE)
+        )
+        fun allowed(type: String, chat: String = "a@s.whatsapp.net", cfg: GlobalStealthConfig = photosOnly) =
+            StealthMatrixManager.isAutoDownloadAllowed(context = null, msgType = type, cfg = cfg, chatJid = chat)
+        assertTrue(allowed("PTT"))
+        assertFalse(allowed("AUDIO"))
+        assertFalse(allowed("PTT", "quiet@s.whatsapp.net"))
+        assertFalse(allowed("PTT", cfg = photosOnly.copy(autoDownloadEnabled = false)))
+    }
+
+    @Test
     fun isAutoDownloadAllowed_correctlyAppliesPerChatRules() {
         val config = GlobalStealthConfig(
             autoDownloadEnabled = false,
