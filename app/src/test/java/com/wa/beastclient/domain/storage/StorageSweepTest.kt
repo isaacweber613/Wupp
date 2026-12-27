@@ -201,4 +201,14 @@ class StorageSweepTest {
         assertTrue(isVaultPath("/data/user/0/app/files/accounts/acc_2/vault/calls/a.wav"))
         assertFalse(isVaultPath("/data/user/0/app/files/media/files/vault/a.jpg"))
     }
+
+    @Test
+    fun `runs the first time and then once a day`() {
+        val day = 24L * 60L * 60L * 1000L
+        val now = 100L * day
+        assertTrue(sweepDue(0L, now))
+        assertFalse(sweepDue(now - day / 2, now))
+        assertTrue(sweepDue(now - day - 1L, now))
+        assertTrue(sweepDue(now + day, now))
+    }
 }

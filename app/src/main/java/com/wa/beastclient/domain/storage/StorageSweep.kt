@@ -54,6 +54,10 @@ private val MESSAGE_MEDIA_DIRS = listOf(
     "media/thumbs", "media/sticker_thumbs"
 )
 
+/** Due when it never ran, a day after the last run, or when the clock was set back. */
+internal fun sweepDue(lastRunMs: Long, nowMs: Long): Boolean =
+    lastRunMs <= 0L || lastRunMs > nowMs || CameraUiLogic.isStaleCapture(lastRunMs, nowMs)
+
 object StorageSweep {
     private const val TAG = "StorageSweep"
     private const val PREFS = "wupp_storage_sweep"
@@ -67,7 +71,7 @@ object StorageSweep {
         val now = System.currentTimeMillis()
         // Leftovers only count after a day, so looking more often finds nothing new.
         val last = prefs.getLong(KEY_LAST_RUN, 0L)
-        if (last <= now && !CameraUiLogic.isStaleCapture(last, now)) return@withContext
+        if (!sweepDue(last, now)) return@withContext
         if (!running.tryLock()) return@withContext
         try {
             val freed = run(context, now)
