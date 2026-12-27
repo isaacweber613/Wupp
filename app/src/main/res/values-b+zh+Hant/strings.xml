@@ -166,12 +166,12 @@
     <!-- Language (#17) -->
     <string name="language_dialog_title">應用程式語言</string>
     <string name="language_system">跟隨系統語言</string>
-    <string name="language_english">英文</string>
-    <string name="language_turkish">土耳其文</string>
-    <string name="language_spanish">西班牙文</string>
-    <string name="language_french">法文</string>
-    <string name="language_italian">義大利文</string>
-    <string name="language_arabic">阿拉伯文</string>
+    <string name="language_english">English (英文)</string>
+    <string name="language_turkish">Türkçe (土耳其文)</string>
+    <string name="language_spanish">Español (西班牙文)</string>
+    <string name="language_french">Français (法文)</string>
+    <string name="language_italian">Italiano (義大利文)</string>
+    <string name="language_arabic">العربية (阿拉伯文)</string>
 
     <!-- Settings / Appearance / Looks (#14, #16, #17, #18, #21, #24) -->
     <string name="settings_section_security">安全性與鎖定</string>
