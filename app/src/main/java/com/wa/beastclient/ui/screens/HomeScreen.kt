@@ -7316,6 +7316,7 @@ private fun languageLabel(code: String): String = stringResource(
         LocaleHelper.LANG_FR -> R.string.language_french
         LocaleHelper.LANG_IT -> R.string.language_italian
         LocaleHelper.LANG_AR -> R.string.language_arabic
+        LocaleHelper.LANG_ZH_HANT -> R.string.language_chinese_traditional
         else -> R.string.language_system
     }
 )

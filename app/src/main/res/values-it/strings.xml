@@ -2702,4 +2702,5 @@
         <item quantity="many">%1$d di file (%2$s)</item>
         <item quantity="other">%1$d file (%2$s)</item>
     </plurals>
+    <string name="language_chinese_traditional">繁體中文 (cinese tradizionale)</string>
 </resources>

@@ -2684,4 +2684,5 @@
         <item quantity="one">%1$d dosya (%2$s)</item>
         <item quantity="other">%1$d dosya (%2$s)</item>
     </plurals>
+    <string name="language_chinese_traditional">繁體中文 (Geleneksel Çince)</string>
 </resources>

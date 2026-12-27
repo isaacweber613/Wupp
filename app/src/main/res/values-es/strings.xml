@@ -2698,4 +2698,5 @@
         <item quantity="many">%1$d de archivos (%2$s)</item>
         <item quantity="other">%1$d archivos (%2$s)</item>
     </plurals>
+    <string name="language_chinese_traditional">繁體中文 (chino tradicional)</string>
 </resources>
