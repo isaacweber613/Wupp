@@ -707,7 +707,6 @@
     <string name="whats_app_settings_cleared_cache">Cleared %1$s cache</string>
     <string name="whats_app_settings_temporary_previews_amp_cache">Temporary previews &amp; cache</string>
     <string name="whats_app_settings_local_chat_database">Local chat database</string>
-    <string name="whats_app_settings_saved_media_vault">Saved media vault</string>
     <string name="whats_app_settings_blocked_contacts">Blocked contacts (%1$s)</string>
     <string name="whats_app_settings_nobody">Nobody</string>
     <string name="whats_app_settings_my_contacts">My contacts</string>
@@ -2764,4 +2763,22 @@
     <string name="mods_archived_tabs">Tabs in archived chats</string>
     <string name="mods_archived_tabs_sub">All, Chats, Groups and Unread</string>
     <string name="home_nav_style_solid_pill_label">Solid pill</string>
+    <string name="storage_total">Total</string>
+    <string name="storage_media">Saved media</string>
+    <string name="storage_app_files">App files</string>
+    <string name="storage_accounts">Accounts</string>
+    <string name="storage_clear_media">Clear media</string>
+    <string name="vault_sort">Sort</string>
+    <string name="vault_sort_newest">Newest first</string>
+    <string name="vault_sort_oldest">Oldest first</string>
+    <string name="vault_sort_largest">Largest first</string>
+    <string name="vault_select">Select</string>
+    <string name="vault_delete_all">Delete all</string>
+    <string name="vault_delete_older">Delete older than…</string>
+    <string name="vault_delete_title">Delete from the vault?</string>
+    <string name="vault_delete_text">%1$s. You can\'t undo this.</string>
+    <plurals name="storage_files_and_size">
+        <item quantity="one">%1$d file (%2$s)</item>
+        <item quantity="other">%1$d files (%2$s)</item>
+    </plurals>
 </resources>

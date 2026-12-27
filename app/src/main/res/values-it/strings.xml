@@ -690,7 +690,6 @@
     <string name="whats_app_settings_cleared_cache">Liberati %1$s di cache</string>
     <string name="whats_app_settings_temporary_previews_amp_cache">Anteprime temporanee e cache</string>
     <string name="whats_app_settings_local_chat_database">Database locale delle chat</string>
-    <string name="whats_app_settings_saved_media_vault">Archivio dei media salvati</string>
     <string name="whats_app_settings_blocked_contacts">Contatti bloccati (%1$s)</string>
     <string name="whats_app_settings_nobody">Nessuno</string>
     <string name="whats_app_settings_my_contacts">I miei contatti</string>
@@ -2677,4 +2676,23 @@
     <string name="mods_archived_tabs">Schede nelle chat archiviate</string>
     <string name="mods_archived_tabs_sub">Tutte, Chat, Gruppi e Da leggere</string>
     <string name="home_nav_style_solid_pill_label">Pillola a tinta unita</string>
+    <string name="storage_total">Totale</string>
+    <string name="storage_media">Media salvati</string>
+    <string name="storage_app_files">File dell\'app</string>
+    <string name="storage_accounts">Account</string>
+    <string name="storage_clear_media">Cancella media</string>
+    <string name="vault_sort">Ordina</string>
+    <string name="vault_sort_newest">Prima i più recenti</string>
+    <string name="vault_sort_oldest">Prima i meno recenti</string>
+    <string name="vault_sort_largest">Prima i più grandi</string>
+    <string name="vault_select">Seleziona</string>
+    <string name="vault_delete_all">Elimina tutto</string>
+    <string name="vault_delete_older">Elimina più vecchi di…</string>
+    <string name="vault_delete_title">Eliminare dall\'archivio?</string>
+    <string name="vault_delete_text">%1$s. L\'operazione non può essere annullata.</string>
+    <plurals name="storage_files_and_size">
+        <item quantity="one">%1$d file (%2$s)</item>
+        <item quantity="many">%1$d di file (%2$s)</item>
+        <item quantity="other">%1$d file (%2$s)</item>
+    </plurals>
 </resources>

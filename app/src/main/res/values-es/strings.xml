@@ -689,7 +689,6 @@
     <string name="whats_app_settings_cleared_cache">Se liberaron %1$s de caché</string>
     <string name="whats_app_settings_temporary_previews_amp_cache">Vistas previas temporales y caché</string>
     <string name="whats_app_settings_local_chat_database">Base de datos local de chats</string>
-    <string name="whats_app_settings_saved_media_vault">Bóveda de archivos guardados</string>
     <string name="whats_app_settings_blocked_contacts">Contactos bloqueados (%1$s)</string>
     <string name="whats_app_settings_nobody">Nadie</string>
     <string name="whats_app_settings_my_contacts">Mis contactos</string>
@@ -2673,4 +2672,23 @@
     <string name="mods_archived_tabs">Pestañas en los chats archivados</string>
     <string name="mods_archived_tabs_sub">Todos, Chats, Grupos y No leídos</string>
     <string name="home_nav_style_solid_pill_label">Píldora de color liso</string>
+    <string name="storage_total">Total</string>
+    <string name="storage_media">Archivos guardados</string>
+    <string name="storage_app_files">Archivos de la app</string>
+    <string name="storage_accounts">Cuentas</string>
+    <string name="storage_clear_media">Borrar archivos</string>
+    <string name="vault_sort">Ordenar</string>
+    <string name="vault_sort_newest">Más recientes primero</string>
+    <string name="vault_sort_oldest">Más antiguos primero</string>
+    <string name="vault_sort_largest">Más grandes primero</string>
+    <string name="vault_select">Seleccionar</string>
+    <string name="vault_delete_all">Eliminar todo</string>
+    <string name="vault_delete_older">Eliminar anteriores a…</string>
+    <string name="vault_delete_title">¿Eliminar de la bóveda?</string>
+    <string name="vault_delete_text">%1$s. No se puede deshacer.</string>
+    <plurals name="storage_files_and_size">
+        <item quantity="one">%1$d archivo (%2$s)</item>
+        <item quantity="many">%1$d de archivos (%2$s)</item>
+        <item quantity="other">%1$d archivos (%2$s)</item>
+    </plurals>
 </resources>

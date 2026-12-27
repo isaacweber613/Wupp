@@ -690,7 +690,6 @@
     <string name="whats_app_settings_cleared_cache">%1$s de cache libérés</string>
     <string name="whats_app_settings_temporary_previews_amp_cache">Aperçus temporaires et cache</string>
     <string name="whats_app_settings_local_chat_database">Base de données locale des discussions</string>
-    <string name="whats_app_settings_saved_media_vault">Coffre des médias enregistrés</string>
     <string name="whats_app_settings_blocked_contacts">Contacts bloqués (%1$s)</string>
     <string name="whats_app_settings_nobody">Personne</string>
     <string name="whats_app_settings_my_contacts">Mes contacts</string>
@@ -2677,4 +2676,23 @@
     <string name="mods_archived_tabs">Onglets dans les discussions archivées</string>
     <string name="mods_archived_tabs_sub">Toutes, Discussions, Groupes et Non lues</string>
     <string name="home_nav_style_solid_pill_label">Pastille unie</string>
+    <string name="storage_total">Total</string>
+    <string name="storage_media">Médias enregistrés</string>
+    <string name="storage_app_files">Fichiers de l\'app</string>
+    <string name="storage_accounts">Comptes</string>
+    <string name="storage_clear_media">Effacer les médias</string>
+    <string name="vault_sort">Trier</string>
+    <string name="vault_sort_newest">Plus récents d\'abord</string>
+    <string name="vault_sort_oldest">Plus anciens d\'abord</string>
+    <string name="vault_sort_largest">Plus volumineux d\'abord</string>
+    <string name="vault_select">Sélectionner</string>
+    <string name="vault_delete_all">Tout supprimer</string>
+    <string name="vault_delete_older">Supprimer plus vieux que…</string>
+    <string name="vault_delete_title">Supprimer du coffre ?</string>
+    <string name="vault_delete_text">%1$s. Cette action est irréversible.</string>
+    <plurals name="storage_files_and_size">
+        <item quantity="one">%1$d fichier (%2$s)</item>
+        <item quantity="many">%1$d de fichiers (%2$s)</item>
+        <item quantity="other">%1$d fichiers (%2$s)</item>
+    </plurals>
 </resources>

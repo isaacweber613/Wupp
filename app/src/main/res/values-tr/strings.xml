@@ -333,7 +333,6 @@
     <string name="whats_app_settings_cleared_cache">%1$s önbellek temizlendi</string>
     <string name="whats_app_settings_temporary_previews_amp_cache">Geçici önizlemeler ve önbellek</string>
     <string name="whats_app_settings_local_chat_database">Yerel sohbet veritabanı</string>
-    <string name="whats_app_settings_saved_media_vault">Kaydedilen medya kasası</string>
     <string name="whats_app_settings_blocked_contacts">Engellenen kişiler (%1$s)</string>
     <string name="whats_app_settings_nobody">Hiç kimse</string>
     <string name="whats_app_settings_my_contacts">Kişilerim</string>
@@ -2660,4 +2659,22 @@
     <string name="mods_archived_tabs">Arşivlenen sohbetlerde sekmeler</string>
     <string name="mods_archived_tabs_sub">Tümü, Sohbetler, Gruplar ve Okunmamış</string>
     <string name="home_nav_style_solid_pill_label">Düz renk kapsül</string>
+    <string name="storage_total">Toplam</string>
+    <string name="storage_media">Kayıtlı medya</string>
+    <string name="storage_app_files">Uygulama dosyaları</string>
+    <string name="storage_accounts">Hesaplar</string>
+    <string name="storage_clear_media">Medyayı temizle</string>
+    <string name="vault_sort">Sırala</string>
+    <string name="vault_sort_newest">Önce en yeni</string>
+    <string name="vault_sort_oldest">Önce en eski</string>
+    <string name="vault_sort_largest">Önce en büyük</string>
+    <string name="vault_select">Seç</string>
+    <string name="vault_delete_all">Tümünü sil</string>
+    <string name="vault_delete_older">Şundan eskileri sil…</string>
+    <string name="vault_delete_title">Kasadan silinsin mi?</string>
+    <string name="vault_delete_text">%1$s. Bu işlem geri alınamaz.</string>
+    <plurals name="storage_files_and_size">
+        <item quantity="one">%1$d dosya (%2$s)</item>
+        <item quantity="other">%1$d dosya (%2$s)</item>
+    </plurals>
 </resources>

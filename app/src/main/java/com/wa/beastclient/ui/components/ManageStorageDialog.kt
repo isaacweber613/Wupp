@@ -40,6 +40,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.wa.beastclient.R
 import com.wa.beastclient.data.db.ChatEntity
+import com.wa.beastclient.domain.storage.FileTotal
 import com.wa.beastclient.domain.storage.MediaKind
 import com.wa.beastclient.domain.storage.MediaUsage
 import com.wa.beastclient.ui.screens.ContactAvatar
@@ -47,7 +48,7 @@ import com.wa.beastclient.ui.screens.chatListTitle
 import com.wa.beastclient.ui.theme.LocalWaColors
 import kotlinx.coroutines.launch
 
-private class ClearRequest(val chatJid: String?, val kind: MediaKind?, val label: String, val bytes: Long)
+private class ClearRequest(val chatJid: String?, val kind: MediaKind?, val label: String, val total: FileTotal)
 
 private fun MediaKind.label(): Int = when (this) {
     MediaKind.PHOTO -> R.string.storage_kind_photos
@@ -89,6 +90,7 @@ fun ManageStorageDialog(
             }
             val all = usage ?: return@Column
             val kinds = all.of(chat?.jid)
+            val counts = all.filesOf(chat?.jid)
             val total = kinds.values.sum()
             val everything = stringResource(R.string.storage_kind_all)
             LazyColumn(Modifier.fillMaxSize()) {
@@ -107,10 +109,10 @@ fun ManageStorageDialog(
                 items(MediaKind.entries.filter { (kinds[it] ?: 0L) > 0L }.sortedByDescending { kinds[it] }) { kind ->
                     val label = stringResource(kind.label())
                     val bytes = kinds.getValue(kind)
-                    SizeRow(label, bytes) { asking = ClearRequest(chat?.jid, kind, label, bytes) }
+                    SizeRow(label, bytes) { asking = ClearRequest(chat?.jid, kind, label, FileTotal(counts[kind] ?: 0, bytes)) }
                 }
                 if (total > 0L) item {
-                    SizeRow(everything, total, colors.antiDeleteRed) { asking = ClearRequest(chat?.jid, null, everything, total) }
+                    SizeRow(everything, total, colors.antiDeleteRed) { asking = ClearRequest(chat?.jid, null, everything, FileTotal(counts.values.sum(), total)) }
                 }
                 if (chat == null) {
                     val rows = chats.mapNotNull { c -> all.of(c.jid).values.sum().takeIf { it > 0L }?.let { c to it } }
@@ -145,7 +147,7 @@ fun ManageStorageDialog(
                 title = { Text(stringResource(R.string.storage_delete_downloaded_media_title), color = colors.textPrimary) },
                 text = {
                     Text(
-                        "${ask.label}, ${formatBytesCompact(ask.bytes)}\n\n${stringResource(R.string.storage_clear_note)}",
+                        "${ask.label}: ${fileTotalText(ask.total)}\n\n${stringResource(R.string.storage_clear_note)}",
                         color = colors.textSecondary, fontSize = 15.sp
                     )
                 },

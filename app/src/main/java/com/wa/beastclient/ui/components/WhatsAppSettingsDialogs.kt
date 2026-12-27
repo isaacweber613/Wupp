@@ -66,7 +66,8 @@ import androidx.compose.ui.unit.sp
 import com.wa.beastclient.core.service.AccountPrivacyUi
 import com.wa.beastclient.core.service.BlockedContactUi
 import com.wa.beastclient.core.service.OwnProfileUi
-import com.wa.beastclient.core.service.WuppStorageStats
+import com.wa.beastclient.domain.storage.AppStorageStats
+import com.wa.beastclient.domain.storage.FileTotal
 import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.ui.screens.ContactAvatar
 import com.wa.beastclient.ui.theme.LocalWaColors
@@ -864,17 +865,17 @@ fun BlockedContactsDialog(
 
 @Composable
 fun StorageUsageDialog(
-    onLoadStats: suspend () -> WuppStorageStats,
+    onLoadStats: suspend () -> AppStorageStats,
     onClearTempCache: suspend () -> Long,
     onDismiss: () -> Unit,
-    onLoadDownloadedMediaBytes: (suspend () -> Long)? = null,
+    onLoadDownloadedMedia: (suspend () -> FileTotal)? = null,
     onDeleteDownloadedMedia: (suspend () -> Long)? = null,
     onByChatAndType: (() -> Unit)? = null
 ) {
     val colors = LocalWaColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var stats by remember { mutableStateOf(WuppStorageStats()) }
+    var stats by remember { mutableStateOf(AppStorageStats()) }
     var loading by remember { mutableStateOf(true) }
     val stealthConfig by com.wa.beastclient.domain.stealth.StealthMatrixManager.config.collectAsStateWithLifecycle()
     val appLockConfig by com.wa.beastclient.domain.security.AppLockManager.config.collectAsStateWithLifecycle()
@@ -882,27 +883,27 @@ fun StorageUsageDialog(
     var unlocked by remember { mutableStateOf(!stealthConfig.storageLockEnabled) }
 
     // #464: downloaded chat media can be deleted while the messages stay.
-    var downloadedMediaBytes by remember { mutableStateOf(0L) }
+    var downloadedMedia by remember { mutableStateOf(FileTotal()) }
     var confirmDeleteMedia by remember { mutableStateOf(false) }
 
     LaunchedEffect(unlocked) {
         if (unlocked) {
             stats = onLoadStats()
-            downloadedMediaBytes = onLoadDownloadedMediaBytes?.invoke() ?: 0L
+            downloadedMedia = onLoadDownloadedMedia?.invoke() ?: FileTotal()
             loading = false
         }
     }
 
     if (confirmDeleteMedia && onDeleteDownloadedMedia != null) {
         DeleteDownloadedMediaConfirmDialog(
-            sizeText = formatBytesCompact(downloadedMediaBytes),
+            sizeText = fileTotalText(downloadedMedia),
             allChats = true,
             onConfirm = {
                 confirmDeleteMedia = false
                 scope.launch {
                     val freed = onDeleteDownloadedMedia()
                     stats = onLoadStats()
-                    downloadedMediaBytes = onLoadDownloadedMediaBytes?.invoke() ?: 0L
+                    downloadedMedia = onLoadDownloadedMedia?.invoke() ?: FileTotal()
                     Toast.makeText(
                         context,
                         appString(R.string.storage_downloaded_media_deleted, formatBytesCompact(freed)),
@@ -952,7 +953,10 @@ fun StorageUsageDialog(
                     CircularProgressIndicator(color = colors.brightGreen)
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     PrivateLockToggleRow(
                         title = stringResource(R.string.storage_lock_require_title),
                         description = stringResource(R.string.storage_lock_require_desc),
@@ -961,14 +965,21 @@ fun StorageUsageDialog(
                             com.wa.beastclient.domain.stealth.StealthMatrixManager.updateConfig { it.copy(storageLockEnabled = on) }
                         }
                     )
-                    StorageStatRow(appString(R.string.whats_app_settings_saved_media_vault), formatBytesCompact(stats.vaultBytes))
+                    StorageStatRow(stringResource(R.string.storage_total), formatBytesCompact(stats.total))
+                    StorageStatRow(stringResource(R.string.storage_media), formatBytesCompact(stats.mediaBytes))
                     StorageStatRow(appString(R.string.whats_app_settings_local_chat_database), formatBytesCompact(stats.dbBytes))
                     StorageStatRow(appString(R.string.whats_app_settings_temporary_previews_amp_cache), formatBytesCompact(stats.tempCacheBytes))
+                    StorageStatRow(stringResource(R.string.storage_app_files), formatBytesCompact(stats.sharedBytes))
+                    if (stats.accounts.size > 1) {
+                        HorizontalDivider(color = colors.divider.copy(alpha = 0.5f))
+                        StorageAccountRows(stats.accounts, onCleared = { stats = onLoadStats() })
+                        HorizontalDivider(color = colors.divider.copy(alpha = 0.5f))
+                    }
                     if (onDeleteDownloadedMedia != null) {
-                        StorageStatRow(appString(R.string.storage_downloaded_chat_media), formatBytesCompact(downloadedMediaBytes))
+                        StorageStatRow(appString(R.string.storage_downloaded_chat_media), formatBytesCompact(downloadedMedia.bytes))
                         OutlinedButton(
                             onClick = { confirmDeleteMedia = true },
-                            enabled = downloadedMediaBytes > 0L,
+                            enabled = downloadedMedia.bytes > 0L,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Rounded.DeleteSweep, null, tint = colors.antiDeleteRed, modifier = Modifier.size(16.dp))
@@ -1033,6 +1044,8 @@ fun StorageUsageDialog(
 fun DeleteDownloadedMediaConfirmDialog(
     sizeText: String,
     allChats: Boolean,
+    /** Named when it is about an account that isn't the open one. */
+    accountLabel: String? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1049,7 +1062,7 @@ fun DeleteDownloadedMediaConfirmDialog(
         },
         text = {
             Text(
-                text = stringResource(
+                text = accountLabel?.let { "$it\n\n" }.orEmpty() + stringResource(
                     if (allChats) R.string.storage_delete_downloaded_media_body_all else R.string.storage_delete_downloaded_media_body_chat,
                     sizeText
                 ),

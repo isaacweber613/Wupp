@@ -43,6 +43,23 @@ interface WaDao {
     @Query("SELECT id, chat_jid, local_media_path, is_view_once, is_deleted_by_sender, msg_type FROM messages WHERE local_media_path IS NOT NULL AND local_media_path != ''")
     suspend fun getMessageMediaRefs(): List<MessageMediaRef>
 
+    /** Every file a message or status on this account points at. */
+    @Query(
+        "SELECT local_media_path FROM messages WHERE local_media_path IS NOT NULL AND local_media_path != '' " +
+            "UNION SELECT local_media_path FROM statuses WHERE local_media_path IS NOT NULL AND local_media_path != ''"
+    )
+    suspend fun getAllMediaPaths(): List<String>
+
+    @Query("SELECT local_media_path FROM messages WHERE chat_jid = :chatJid AND local_media_path IS NOT NULL AND local_media_path != ''")
+    suspend fun getMediaPathsForChat(chatJid: String): List<String>
+
+    /** For files deleted by hand: the messages offer the download again. */
+    @Query("UPDATE messages SET local_media_path = NULL WHERE local_media_path IN (:paths)")
+    suspend fun forgetMessageFiles(paths: List<String>)
+
+    @Query("UPDATE statuses SET local_media_path = NULL WHERE local_media_path IN (:paths)")
+    suspend fun forgetStatusFiles(paths: List<String>)
+
     /** Forgets the downloaded file of these messages; they show "tap to download" again (#464). */
     @Query("UPDATE messages SET local_media_path = NULL WHERE id IN (:ids)")
     suspend fun clearLocalMediaPaths(ids: List<String>)

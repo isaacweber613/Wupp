@@ -2871,6 +2871,7 @@ fun HomeScreen(
             onExportFileToGallery = { file, name, mime ->
                 viewModel.exportMediaToGallery(file.absolutePath, name, mime)
             },
+            onDeleteFiles = { viewModel.deleteVaultFiles(it) },
             onDismiss = { showMediaVaultSheet = false }
         )
     }
@@ -8156,7 +8157,7 @@ private fun ToolsVaultTab(
             onLoadStats = { viewModel.loadStorageStats() },
             onClearTempCache = { viewModel.clearTempCache() },
             onDismiss = { showStorageUsageDialog = false },
-            onLoadDownloadedMediaBytes = { viewModel.downloadedMediaBytes() },
+            onLoadDownloadedMedia = { viewModel.downloadedMedia() },
             onDeleteDownloadedMedia = { viewModel.deleteDownloadedMedia() },
             onByChatAndType = {
                 showStorageUsageDialog = false

@@ -129,6 +129,7 @@ import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MicOff
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NightlightRound
 import androidx.compose.material.icons.outlined.Notifications
@@ -305,6 +306,7 @@ internal fun materialOutlinedTwin(name: String): ImageVector? = when (name) {
     "Rounded.MicOff" -> Icons.Outlined.MicOff
     "Rounded.MoreHoriz" -> Icons.Outlined.MoreHoriz
     "Rounded.MoreVert" -> Icons.Outlined.MoreVert
+    "Rounded.SelectAll" -> Icons.Outlined.SelectAll
     "Rounded.MyLocation" -> Icons.Outlined.MyLocation
     "Rounded.NightlightRound" -> Icons.Outlined.NightlightRound
     "Rounded.Notifications" -> Icons.Outlined.Notifications

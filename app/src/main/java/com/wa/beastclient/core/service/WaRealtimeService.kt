@@ -709,6 +709,7 @@ class WaRealtimeService : Service() {
     }
 
     private fun launchStartupMaintenance() {
+        serviceScope.launch { com.wa.beastclient.domain.storage.StorageSweep.runIfDue(applicationContext) }
         serviceScope.launch {
             endFinishedMutes()
             reloadGroupLocks(applicationContext)
@@ -722,19 +723,7 @@ class WaRealtimeService : Service() {
                 // Issue #65: Auto-purge expired statuses and remove stale cached files. Kept as
                 // long as "Keep statuses for" says (#574), 24 hours by default.
                 val statusCutoff = System.currentTimeMillis() - StealthMatrixManager.statusKeepWindowMs()
-                val expiredStatuses = dao.getExpiredStatuses(statusCutoff)
-                expiredStatuses.forEach { old ->
-                    com.wa.beastclient.data.media.MediaThumbs.delete(applicationContext, old.id)
-                    old.localMediaPath?.let { path ->
-                        runCatching {
-                            val f = File(path)
-                            if (f.exists() && f.absolutePath.contains("status")) {
-                                f.delete()
-                            }
-                        }
-                    }
-                }
-                dao.purgeExpiredStatusesWithReceipts(statusCutoff)
+                com.wa.beastclient.domain.storage.purgeExpiredStatusesWithFiles(applicationContext, dao, statusCutoff)
                 removeStickersWrongfullyExportedToGallery()
                 dao.deleteEmptyUnknownMessages()
                 dao.purgeLegacyDecryptStubMessages()
@@ -2936,21 +2925,8 @@ class WaRealtimeService : Service() {
         lastStatusSweepElapsedMs = elapsed
         // Issue #65: Periodically sweep expired statuses (>24h) so old stories never linger
         val sweepCutoff = System.currentTimeMillis() - StealthMatrixManager.statusKeepWindowMs()
-        val expiredList = dao.getExpiredStatuses(sweepCutoff)
-        if (expiredList.isNotEmpty()) {
-            expiredList.forEach { old ->
-                com.wa.beastclient.data.media.MediaThumbs.delete(applicationContext, old.id)
-                old.localMediaPath?.let { path ->
-                    runCatching {
-                        val f = File(path)
-                        if (f.exists() && f.absolutePath.contains("status")) {
-                            f.delete()
-                        }
-                    }
-                }
-            }
-            dao.purgeExpiredStatusesWithReceipts(sweepCutoff)
-        }
+        com.wa.beastclient.domain.storage.purgeExpiredStatusesWithFiles(applicationContext, dao, sweepCutoff)
+        serviceScope.launch { com.wa.beastclient.domain.storage.StorageSweep.runIfDue(applicationContext) }
     }
 
     private suspend fun handleStatusUpsert(json: JSONObject) {
@@ -4059,12 +4035,16 @@ class WaRealtimeService : Service() {
 
                 if (kind == "DELETE_CHAT" && latestTs <= lastMsgTsMs) {
                     targets.forEach { t ->
-                        dao.deleteMessagesForChat(t)
+                        com.wa.beastclient.domain.storage.deleteWithFiles(applicationContext, dao, dao.getMediaPathsForChat(t)) {
+                            dao.deleteMessagesForChat(t)
+                        }
                         dao.deleteChatRow(t)
                     }
                 } else {
                     targets.forEach { t ->
-                        dao.deleteMessagesForChatUpTo(t, lastMsgTsMs, keepStarred)
+                        com.wa.beastclient.domain.storage.deleteWithFiles(applicationContext, dao, dao.getMediaPathsForChat(t)) {
+                            dao.deleteMessagesForChatUpTo(t, lastMsgTsMs, keepStarred)
+                        }
                         val remainingLatest = dao.getLatestMessageForChat(t)
                         if (remainingLatest != null) {
                             dao.updateChatPreviewAfterClear(
@@ -7340,10 +7320,15 @@ class WaRealtimeService : Service() {
                 val preparedFile = if (upper == "DOCUMENT" && sourceFile != null) {
                     val cleanName = com.wa.beastclient.ui.components.buildDocumentExportFileName(msg, sourceFile)
                     val staged = File(EagerMediaVault.mediaDir(context), cleanName)
-                    if (staged.absolutePath != sourceFile.absolutePath) {
-                        sourceFile.copyTo(staged, overwrite = true)
+                    when {
+                        staged.absolutePath == sourceFile.absolutePath -> staged
+                        !staged.exists() -> sourceFile.copyTo(staged)
+                        // Forwarded before: one copy is enough. Another file of that name belongs to another message.
+                        staged.length() == sourceFile.length() &&
+                            EagerMediaVault.computeSha256(staged) == EagerMediaVault.computeSha256(sourceFile) ->
+                            staged.apply { setLastModified(System.currentTimeMillis()) }
+                        else -> sourceFile.copyTo(EagerMediaVault.freeName(EagerMediaVault.mediaDir(context), cleanName))
                     }
-                    staged
                 } else {
                     sourceFile
                 }
@@ -8040,7 +8025,9 @@ class WaRealtimeService : Service() {
 
                     runCatching { mgr?.cancel(notificationIdForChat(jid)) }; refreshMessageGroupSummary(mgr)
                     UnreadMentionManager.clearChatMentions(jid)
-                    dao.deleteMessagesForChat(jid)
+                    com.wa.beastclient.domain.storage.deleteWithFiles(appCtx, dao, dao.getMediaPathsForChat(jid)) {
+                        dao.deleteMessagesForChat(jid)
+                    }
                     dao.deleteChatRow(jid)
 
                     if (syncToWhatsApp &&
@@ -8848,58 +8835,6 @@ class WaRealtimeService : Service() {
             }
         }
 
-        fun computeStorageStats(context: Context): WuppStorageStats {
-            val appCtx = context.applicationContext
-            AccountManager.init(appCtx)
-            val uiDb = AccountManager.roomDatabaseFile(appCtx)
-            val dataRoot = AccountManager.dataDir(appCtx)
-            val rustDb = File(dataRoot, "wa_rust.db")
-            val dbFiles = listOf(
-                uiDb,
-                File("${uiDb.absolutePath}-wal"),
-                File("${uiDb.absolutePath}-shm"),
-                rustDb,
-                File("${rustDb.absolutePath}-wal"),
-                File("${rustDb.absolutePath}-shm")
-            )
-            val dbBytes = dbFiles.sumOf { if (it.exists() && it.isFile) it.length() else 0L }
-            val mediaRoot = File(dataRoot, "wa_vault")
-            val vaultBytes = if (mediaRoot.exists()) {
-                folderByteSize(mediaRoot)
-            } else {
-                listOf("media", "vault", "stickers")
-                    .map { File(dataRoot, it) }
-                    .sumOf { folderByteSize(it) }
-            }
-            val cacheBytes = folderByteSize(appCtx.cacheDir)
-            return WuppStorageStats(
-                dbBytes = dbBytes,
-                vaultBytes = vaultBytes,
-                tempCacheBytes = cacheBytes
-            )
-        }
-
-        fun clearSafeTempCache(context: Context): Long {
-            val appCtx = context.applicationContext
-            val before = folderByteSize(appCtx.cacheDir)
-            appCtx.cacheDir?.listFiles()?.forEach { child ->
-                runCatching {
-                    if (child.isDirectory) child.deleteRecursively() else child.delete()
-                }
-            }
-            return before
-        }
-
-        private fun folderByteSize(dir: File?): Long {
-            if (dir == null || !dir.exists()) return 0L
-            if (dir.isFile) return dir.length()
-            var total = 0L
-            dir.walkTopDown().forEach { f ->
-                if (f.isFile) total += f.length()
-            }
-            return total
-        }
-
         private fun parseAccountPrivacyJson(
             raw: String,
             timerSec: Int,
@@ -8955,12 +8890,6 @@ data class BlockedContactUi(
     val name: String,
     val phone: String,
     val altJid: String = ""
-)
-
-data class WuppStorageStats(
-    val dbBytes: Long = 0L,
-    val vaultBytes: Long = 0L,
-    val tempCacheBytes: Long = 0L
 )
 
 /**

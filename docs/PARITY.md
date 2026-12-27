@@ -110,6 +110,9 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Report page when the app can't open | built |
 | Media space by chat and by type, clear only that | built |
 | Clear the media of selected messages, keep the messages | built |
+| Media vault: sort, pick several, delete all, delete older than | built, works on the open folder |
+| Space used by every account, clear another account's media | built |
+| Leftover files removed once a day | built, only files no chat in any account uses |
 | Save the current look as a named theme | built |
 | Glass blur strength | built |
 | Swipe a chat to pin or archive | built, off by default |

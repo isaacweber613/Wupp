@@ -44,17 +44,6 @@ object AccountManager {
     private const val KEY_ACCOUNTS_JSON = "accounts_json"
     private const val KEY_ACTIVE_ACCOUNT_ID = "active_account_id"
 
-    private val ACCOUNT_PREF_BASES = listOf(
-        "wupp_stealth_matrix",
-        "wupp_sticker_favorites",
-        "wupp_migrations",
-        "wupp_gallery_exported",
-        "wupp_jid_aliases",
-        "wupp_group_locks",
-        "wupp_settings_backup_pending",
-        "wupp_chat_pin_sync"
-    )
-
     private val _accounts = MutableStateFlow(listOf(defaultAccount()))
     val accounts: StateFlow<List<WuppAccount>> = _accounts.asStateFlow()
 
@@ -241,16 +230,30 @@ object AccountManager {
             _accounts.value = filtered
             persistLocked(registryPrefs(context), filtered, _activeAccountId.value)
         }
-        runCatching {
-            val dir = File(context.applicationContext.filesDir, "accounts/$cleanId")
-            if (dir.exists()) dir.deleteRecursively()
-        }
-        ACCOUNT_PREF_BASES.forEach { base ->
-            runCatching {
-                getScopedPreferences(context, base, cleanId).edit().clear().commit()
-            }
+        val appCtx = context.applicationContext
+        // Moved aside first: deleting gigabytes can be cut off halfway, and the next new account may
+        // get this id again. Whatever is left in the removed folder is finished by the next cleanup.
+        val dir = File(appCtx.filesDir, "accounts/$cleanId")
+        val aside = File(removedAccountsDir(appCtx).apply { mkdirs() }, "${cleanId}_${System.currentTimeMillis()}")
+        if (dir.exists() && !dir.renameTo(aside)) runCatching { dir.deleteRecursively() }
+        deleteRemovedAccounts(appCtx)
+        // Every setting kept per account, by the ending [scopedPrefsName] gives it.
+        val ending = "${scopedPrefsName("", cleanId)}.xml"
+        File(appCtx.filesDir.parentFile, "shared_prefs").list().orEmpty().filter { it.endsWith(ending) }.forEach { name ->
+            runCatching { appCtx.deleteSharedPreferences(name.removeSuffix(".xml")) }
         }
         return true
+    }
+
+    internal fun removedAccountsDir(context: Context): File = File(context.applicationContext.filesDir, "removed_accounts")
+
+    /** Finishes deleting accounts the person removed. Returns the bytes freed. */
+    internal fun deleteRemovedAccounts(context: Context): Long {
+        val dir = removedAccountsDir(context)
+        if (!dir.exists()) return 0L
+        val bytes = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        runCatching { dir.deleteRecursively() }
+        return bytes
     }
 
     fun allocateNextAccountId(context: Context): String {

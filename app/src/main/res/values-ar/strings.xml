@@ -668,7 +668,6 @@
     <string name="whats_app_settings_cleared_cache">تم مسح %1$s من الذاكرة المؤقتة</string>
     <string name="whats_app_settings_temporary_previews_amp_cache">المعاينات المؤقتة والذاكرة المؤقتة</string>
     <string name="whats_app_settings_local_chat_database">قاعدة بيانات الدردشات المحلية</string>
-    <string name="whats_app_settings_saved_media_vault">خزنة الوسائط المحفوظة</string>
     <string name="whats_app_settings_blocked_contacts">جهات الاتصال المحظورة (%1$s)</string>
     <string name="whats_app_settings_nobody">لا أحد</string>
     <string name="whats_app_settings_my_contacts">جهات اتصالي</string>
@@ -2699,4 +2698,26 @@
     <string name="mods_archived_tabs">علامات تبويب في الدردشات المؤرشفة</string>
     <string name="mods_archived_tabs_sub">الكل والدردشات والمجموعات وغير المقروءة</string>
     <string name="home_nav_style_solid_pill_label">شريط عائم بلون واحد</string>
+    <string name="storage_total">الإجمالي</string>
+    <string name="storage_media">الوسائط المحفوظة</string>
+    <string name="storage_app_files">ملفات التطبيق</string>
+    <string name="storage_accounts">الحسابات</string>
+    <string name="storage_clear_media">مسح الوسائط</string>
+    <string name="vault_sort">ترتيب</string>
+    <string name="vault_sort_newest">الأحدث أولاً</string>
+    <string name="vault_sort_oldest">الأقدم أولاً</string>
+    <string name="vault_sort_largest">الأكبر أولاً</string>
+    <string name="vault_select">تحديد</string>
+    <string name="vault_delete_all">حذف الكل</string>
+    <string name="vault_delete_older">حذف الأقدم من…</string>
+    <string name="vault_delete_title">هل تريد الحذف من الخزنة؟</string>
+    <string name="vault_delete_text">%1$s. لا يمكن التراجع عن هذا.</string>
+    <plurals name="storage_files_and_size">
+        <item quantity="zero">%1$d ملف (%2$s)</item>
+        <item quantity="one">ملف واحد (%2$s)</item>
+        <item quantity="two">ملفان (%2$s)</item>
+        <item quantity="few">%1$d ملفات (%2$s)</item>
+        <item quantity="many">%1$d ملفًا (%2$s)</item>
+        <item quantity="other">%1$d ملف (%2$s)</item>
+    </plurals>
 </resources>
