@@ -513,7 +513,7 @@ private fun HomeAppearanceLivePreview(cfg: HomeAppearanceConfig) {
 
             // Mini Bottom Bar
             val barShape = when (cfg.navBarStyle) {
-                HomeNavStyle.FLOATING_PILL -> RoundedCornerShape(WuppRadius.Large)
+                HomeNavStyle.FLOATING_PILL, HomeNavStyle.SOLID_PILL -> RoundedCornerShape(WuppRadius.Large)
                 HomeNavStyle.DOCKED_BAR -> RoundedCornerShape(WuppRadius.Small)
                 HomeNavStyle.COMPACT_ICONS -> RoundedCornerShape(WuppRadius.Medium)
             }

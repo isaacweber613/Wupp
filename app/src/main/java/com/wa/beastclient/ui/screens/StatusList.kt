@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.wa.beastclient.R
+import com.wa.beastclient.core.i18n.appString
+import com.wa.beastclient.core.service.HiddenStatuses
 import com.wa.beastclient.core.service.WaRealtimeService
 import com.wa.beastclient.data.db.StatusEntity
 import com.wa.beastclient.ui.theme.LocalWaColors
@@ -123,14 +125,32 @@ internal fun StatusListLabel(@StringRes label: Int, open: Boolean = true, onTogg
 
 /** Asks before muting or unmuting someone's status updates. */
 @Composable
-internal fun StatusMuteDialog(jid: String, name: String, muted: Boolean, onDismiss: () -> Unit) {
+internal fun StatusMuteDialog(jid: String, name: String, muted: Boolean, onHidden: () -> Unit = {}, onDismiss: () -> Unit) {
     val colors = LocalWaColors.current
     val context = LocalContext.current.applicationContext
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
         title = { Text(stringResource(if (muted) R.string.status_unmute_title else R.string.status_mute_title, name), color = colors.textPrimary, fontSize = 20.sp) },
-        text = { Text(stringResource(if (muted) R.string.status_unmute_text else R.string.status_mute_text), color = colors.textSecondary, fontSize = 15.sp) },
+        text = {
+            Column {
+                Text(stringResource(if (muted) R.string.status_unmute_text else R.string.status_mute_text), color = colors.textSecondary, fontSize = 15.sp)
+                Text(
+                    stringResource(R.string.status_hide_completely),
+                    color = colors.brightGreen,
+                    fontSize = 15.sp,
+                    modifier = Modifier
+                        .padding(top = 12.dp)
+                        .clickable {
+                            onDismiss()
+                            HiddenStatuses.hide(context, jid, name)
+                            android.widget.Toast.makeText(context, appString(R.string.status_hidden_toast, name), android.widget.Toast.LENGTH_LONG).show()
+                            onHidden()
+                        }
+                        .padding(vertical = 8.dp)
+                )
+            }
+        },
         confirmButton = {
             TextButton(onClick = {
                 onDismiss()

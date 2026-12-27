@@ -107,6 +107,7 @@ enum class HomeSectionKind(val key: String, @androidx.annotation.StringRes val l
 
 enum class HomeNavStyle(val key: String, @androidx.annotation.StringRes val labelRes: Int) {
     FLOATING_PILL("floating_pill", R.string.home_nav_style_floating_pill_label),
+    SOLID_PILL("solid_pill", R.string.home_nav_style_solid_pill_label),
     DOCKED_BAR("docked_bar", R.string.home_nav_style_docked_bar_label),
     COMPACT_ICONS("compact_icons", R.string.home_nav_style_compact_icons_label);
 

@@ -2653,4 +2653,24 @@
     <string name="home_clear_calls_title">¿Borrar el historial de llamadas?</string>
     <string name="home_clear_calls_text">Las llamadas también desaparecerán de tus chats en este teléfono.</string>
     <string name="home_clear_calls_confirm">Borrar</string>
+    <string name="app_icon_notes">Notas</string>
+    <string name="app_icon_calculator">Calculadora</string>
+    <string name="app_icon_night">Noche</string>
+    <string name="app_icon_blue">Azul</string>
+    <string name="app_icon_purple">Morado</string>
+    <string name="app_icon_sunset">Atardecer</string>
+    <string name="app_icon_light">Claro</string>
+    <string name="mods_app_icon">Icono y nombre de la app</string>
+    <string name="mods_app_icon_sub">Otro color, o Notas o Calculadora</string>
+    <string name="mods_app_icon_note">Si el icono desaparece de la pantalla de inicio, añádelo de nuevo desde la lista de apps.</string>
+    <string name="status_hide_completely">Ocultar por completo</string>
+    <string name="status_hidden_toast">No verás los estados de %1$s. Puedes deshacerlo en Ajustes de Tealo, Estado.</string>
+    <string name="status_show_again">Mostrar de nuevo</string>
+    <string name="mods_hidden_statuses">Estados ocultos</string>
+    <string name="mods_hidden_statuses_how">Mantén pulsado el estado de alguien para ocultarlo</string>
+    <string name="mods_hide_their_reads">No mostrarme los tics azules</string>
+    <string name="mods_hide_their_reads_sub">Tus mensajes se quedan con tics grises. La información del mensaje sigue mostrando quién lo leyó.</string>
+    <string name="mods_archived_tabs">Pestañas en los chats archivados</string>
+    <string name="mods_archived_tabs_sub">Todos, Chats, Grupos y No leídos</string>
+    <string name="home_nav_style_solid_pill_label">Píldora de color liso</string>
 </resources>

@@ -29,7 +29,7 @@ import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import androidx.core.content.LocusIdCompat
 import com.wa.beastclient.BubbleChatActivity
-import com.wa.beastclient.MainActivity
+import com.wa.beastclient.TealoActivity
 import com.wa.beastclient.BuildConfig
 import com.wa.beastclient.R
 import com.wa.beastclient.core.calling.CallPhase
@@ -1220,7 +1220,7 @@ class WaRealtimeService : Service() {
             mgr.createNotificationChannel(ch)
             ensureMessageNotificationChannel(mgr)
         }
-        val launchIntent = Intent(this, MainActivity::class.java).apply {
+        val launchIntent = Intent(this, TealoActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pi = PendingIntent.getActivity(
@@ -5680,7 +5680,7 @@ class WaRealtimeService : Service() {
                 null
             }
 
-            val openIntent = Intent(appCtx, MainActivity::class.java).apply {
+            val openIntent = Intent(appCtx, TealoActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("open_chat_jid", chatJid)
                 putExtra(AppShortcutManager.EXTRA_SHORTCUT_ACCOUNT_ID, activeAccountId)
@@ -5941,7 +5941,7 @@ class WaRealtimeService : Service() {
                 val openIntent = PendingIntent.getActivity(
                     ctx,
                     MESSAGE_SUMMARY_ID,
-                    Intent(ctx, MainActivity::class.java).apply {
+                    Intent(ctx, TealoActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                     },
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

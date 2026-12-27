@@ -2657,4 +2657,24 @@
     <string name="home_clear_calls_title">Effacer l\'historique des appels ?</string>
     <string name="home_clear_calls_text">Les appels disparaîtront aussi de vos discussions sur ce téléphone.</string>
     <string name="home_clear_calls_confirm">Effacer</string>
+    <string name="app_icon_notes">Notes</string>
+    <string name="app_icon_calculator">Calculatrice</string>
+    <string name="app_icon_night">Nuit</string>
+    <string name="app_icon_blue">Bleu</string>
+    <string name="app_icon_purple">Violet</string>
+    <string name="app_icon_sunset">Coucher de soleil</string>
+    <string name="app_icon_light">Clair</string>
+    <string name="mods_app_icon">Icône et nom de l\'app</string>
+    <string name="mods_app_icon_sub">Une autre couleur, ou Notes ou Calculatrice</string>
+    <string name="mods_app_icon_note">Si l\'icône disparaît de l\'écran d\'accueil, ajoutez-la de nouveau depuis la liste des applis.</string>
+    <string name="status_hide_completely">Masquer complètement</string>
+    <string name="status_hidden_toast">Vous ne verrez plus les statuts de %1$s. Pour annuler : Paramètres Tealo, Statut.</string>
+    <string name="status_show_again">Afficher à nouveau</string>
+    <string name="mods_hidden_statuses">Statuts masqués</string>
+    <string name="mods_hidden_statuses_how">Appuyez longuement sur le statut d\'une personne pour la masquer</string>
+    <string name="mods_hide_their_reads">Ne pas me montrer les coches bleues</string>
+    <string name="mods_hide_their_reads_sub">Vos messages gardent des coches grises. Les infos du message montrent toujours qui l\'a lu.</string>
+    <string name="mods_archived_tabs">Onglets dans les discussions archivées</string>
+    <string name="mods_archived_tabs_sub">Toutes, Discussions, Groupes et Non lues</string>
+    <string name="home_nav_style_solid_pill_label">Pastille unie</string>
 </resources>

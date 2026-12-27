@@ -2657,4 +2657,24 @@
     <string name="home_clear_calls_title">Cancellare la cronologia chiamate?</string>
     <string name="home_clear_calls_text">Le chiamate spariranno anche dalle chat su questo telefono.</string>
     <string name="home_clear_calls_confirm">Cancella</string>
+    <string name="app_icon_notes">Note</string>
+    <string name="app_icon_calculator">Calcolatrice</string>
+    <string name="app_icon_night">Notte</string>
+    <string name="app_icon_blue">Blu</string>
+    <string name="app_icon_purple">Viola</string>
+    <string name="app_icon_sunset">Tramonto</string>
+    <string name="app_icon_light">Chiaro</string>
+    <string name="mods_app_icon">Icona e nome dell\'app</string>
+    <string name="mods_app_icon_sub">Un altro colore, oppure Note o Calcolatrice</string>
+    <string name="mods_app_icon_note">Se l\'icona sparisce dalla schermata Home, aggiungila di nuovo dall\'elenco delle app.</string>
+    <string name="status_hide_completely">Nascondi del tutto</string>
+    <string name="status_hidden_toast">Non vedrai più gli stati di %1$s. Puoi annullare in Impostazioni Tealo, Stato.</string>
+    <string name="status_show_again">Mostra di nuovo</string>
+    <string name="mods_hidden_statuses">Stati nascosti</string>
+    <string name="mods_hidden_statuses_how">Tieni premuto lo stato di qualcuno per nasconderlo</string>
+    <string name="mods_hide_their_reads">Non mostrarmi le spunte blu</string>
+    <string name="mods_hide_their_reads_sub">I tuoi messaggi restano con le spunte grigie. Info messaggio mostra ancora chi l\'ha letto.</string>
+    <string name="mods_archived_tabs">Schede nelle chat archiviate</string>
+    <string name="mods_archived_tabs_sub">Tutte, Chat, Gruppi e Da leggere</string>
+    <string name="home_nav_style_solid_pill_label">Pillola a tinta unita</string>
 </resources>

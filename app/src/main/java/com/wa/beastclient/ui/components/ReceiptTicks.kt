@@ -3,6 +3,7 @@ package com.wa.beastclient.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -17,6 +18,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wa.beastclient.domain.appearance.ModsOptions
 import com.wa.beastclient.ui.theme.WuppTickStyle
 
 /** Receipt progress, from waiting to send through to read. */
@@ -27,6 +30,16 @@ fun receiptLevelOf(status: String): ReceiptLevel = when (status.uppercase()) {
     "DELIVERED" -> ReceiptLevel.DELIVERED
     "SENT", "LOCAL_SENT" -> ReceiptLevel.SENT
     else -> ReceiptLevel.PENDING
+}
+
+/** The status to show for a message you sent: with blue ticks hidden, a read one stays "delivered". */
+internal fun shownReceipt(status: String, hideReads: Boolean): String =
+    if (hideReads && receiptLevelOf(status) == ReceiptLevel.READ) "DELIVERED" else status
+
+@Composable
+internal fun rememberShownReceipt(status: String): String {
+    val mods by ModsOptions.config.collectAsStateWithLifecycle()
+    return shownReceipt(status, mods.hideIncomingReads)
 }
 
 /**

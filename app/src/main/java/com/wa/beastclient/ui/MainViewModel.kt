@@ -256,6 +256,21 @@ internal fun canPinMoreChats(
 internal fun resolveArchivedGroupFilter(separateGroupsAndChats: Boolean, requested: Boolean?): Boolean? =
     if (separateGroupsAndChats) requested else null
 
+/** The tabs on top of the archived chats when that option is on. */
+internal enum class ArchivedTab(@androidx.annotation.StringRes val labelRes: Int) {
+    ALL(R.string.home_filter_all),
+    CHATS(R.string.nav_chats),
+    GROUPS(R.string.nav_groups),
+    UNREAD(R.string.home_filter_unread);
+
+    fun shows(chat: ChatEntity): Boolean = when (this) {
+        ALL -> true
+        CHATS -> !chat.isGroup
+        GROUPS -> chat.isGroup
+        UNREAD -> chat.unreadCount > 0
+    }
+}
+
 /** Archived threads for one tab: null = all, false = chats only, true = groups only. */
 internal fun archivedThreadsFor(threads: List<ChatEntity>, groupFilter: Boolean?): List<ChatEntity> =
     if (groupFilter == null) threads else threads.filter { it.isGroup == groupFilter }
@@ -895,10 +910,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // drop your own after 24 hours, since they're gone on WhatsApp by then.
     val statuses: StateFlow<List<StatusEntity>> = combine(
         activeDaoFlow.flatMapLatest { it.observeStatuses() },
-        StealthMatrixManager.config.map { it.statusKeepHours }.distinctUntilChanged()
-    ) { list, keepHours ->
+        StealthMatrixManager.config.map { it.statusKeepHours }.distinctUntilChanged(),
+        com.wa.beastclient.domain.accounts.AccountManager.activeAccountId.flatMapLatest {
+            com.wa.beastclient.core.service.HiddenStatuses.ensureLoaded(appContext)
+            com.wa.beastclient.core.service.HiddenStatuses.people
+        }
+    ) { list, keepHours, hidden ->
         val cutoff = System.currentTimeMillis() - StealthMatrixManager.statusKeepWindowMs(keepHours)
-        list.filter { it.timestamp >= cutoff }
+        list.filter { it.timestamp >= cutoff && !com.wa.beastclient.core.service.HiddenStatuses.isHidden(hidden, it.senderJid) }
     }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 

@@ -1134,7 +1134,7 @@ fun ChatScreen(
             prevOutgoingStatusById[m.id] = curr
         }
         // Settings → Notifications → Read Pop-up: chats, groups, both or off.
-        val popupAllowedHere = stealthConfig.readPopupScope.allows(
+        val popupAllowedHere = !com.wa.beastclient.domain.appearance.ModsOptions.config.value.hideIncomingReads && stealthConfig.readPopupScope.allows(
             isGroup = chat?.isGroup == true || chatJid.endsWith("@g.us")
         )
         if (newlyReadMsg != null && popupAllowedHere && (nowMs - lastReadToastAtMs) >= 12_000L) {

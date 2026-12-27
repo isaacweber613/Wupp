@@ -2640,4 +2640,24 @@
     <string name="home_clear_calls_title">Arama geçmişi temizlensin mi?</string>
     <string name="home_clear_calls_text">Aramalar bu telefondaki sohbetlerinizden de silinir.</string>
     <string name="home_clear_calls_confirm">Temizle</string>
+    <string name="app_icon_notes">Notlar</string>
+    <string name="app_icon_calculator">Hesap Makinesi</string>
+    <string name="app_icon_night">Gece</string>
+    <string name="app_icon_blue">Mavi</string>
+    <string name="app_icon_purple">Mor</string>
+    <string name="app_icon_sunset">Gün batımı</string>
+    <string name="app_icon_light">Açık</string>
+    <string name="mods_app_icon">Uygulama simgesi ve adı</string>
+    <string name="mods_app_icon_sub">Başka bir renk, Notlar veya Hesap Makinesi</string>
+    <string name="mods_app_icon_note">Simge ana ekranınızdan kaybolursa uygulama listesinden yeniden ekleyin.</string>
+    <string name="status_hide_completely">Tamamen gizle</string>
+    <string name="status_hidden_toast">%1$s kişisinin durumlarını görmeyeceksiniz. Geri almak için: Tealo ayarları, Durum.</string>
+    <string name="status_show_again">Yeniden göster</string>
+    <string name="mods_hidden_statuses">Gizlenen durumlar</string>
+    <string name="mods_hidden_statuses_how">Gizlemek için birinin durumuna basılı tutun</string>
+    <string name="mods_hide_their_reads">Bana mavi tik gösterme</string>
+    <string name="mods_hide_their_reads_sub">Gönderdiğiniz mesajlar gri tikte kalır. Mesaj bilgisi kimin okuduğunu yine gösterir.</string>
+    <string name="mods_archived_tabs">Arşivlenen sohbetlerde sekmeler</string>
+    <string name="mods_archived_tabs_sub">Tümü, Sohbetler, Gruplar ve Okunmamış</string>
+    <string name="home_nav_style_solid_pill_label">Düz renk kapsül</string>
 </resources>

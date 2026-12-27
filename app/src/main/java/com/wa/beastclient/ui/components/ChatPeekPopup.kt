@@ -582,7 +582,7 @@ private fun ChatPeekMessageBubble(
                     color = colors.textSecondary
                 )
                 if (msg.isFromMe) {
-                    DeliveryTickIcon(status = msg.deliveryStatus, mutedColor = colors.textSecondary)
+                    DeliveryTickIcon(status = rememberShownReceipt(msg.deliveryStatus), mutedColor = colors.textSecondary)
                 }
             }
         }

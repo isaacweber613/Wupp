@@ -124,6 +124,7 @@ fun VoiceNoteBubble(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val holdNote by rememberUpdatedState(onLongPress)
+    val shownStatus = if (msg.isFromMe) rememberShownReceipt(msg.deliveryStatus) else msg.deliveryStatus
 
     // The sender's own waveform (from the message) when there is one. Otherwise build it once
     // from the downloaded audio, the same way WhatsApp does, and save it.
@@ -389,7 +390,7 @@ fun VoiceNoteBubble(
         val thumbColor = when {
             !standard -> activeBarColor
             // Blue once it was played, green while a received one still waits.
-            msg.deliveryStatus.equals("PLAYED", ignoreCase = true) -> colors.blueTick
+            shownStatus.equals("PLAYED", ignoreCase = true) -> colors.blueTick
             msg.isFromMe -> colors.textSecondary
             else -> colors.brightGreen
         }
@@ -491,7 +492,7 @@ fun VoiceNoteBubble(
 
     if (standard) {
         val badgeTint = when {
-            msg.deliveryStatus.equals("PLAYED", ignoreCase = true) -> colors.blueTick
+            shownStatus.equals("PLAYED", ignoreCase = true) -> colors.blueTick
             msg.isFromMe -> colors.textSecondary
             else -> colors.brightGreen
         }

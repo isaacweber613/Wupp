@@ -55,15 +55,11 @@
         android:theme="@style/Theme.WaBeastClient">
 
         <activity
-            android:name=".MainActivity"
+            android:name=".TealoActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- WhatsApp links (#138). Not auto-verified: users turn them on under "Open by default". -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -106,10 +102,145 @@
                 <data android:mimeType="video/*" />
                 <data android:mimeType="*/*" />
             </intent-filter>
+        </activity>
+
+        <!-- One launcher entry per icon; exactly one is on (see AppIcons). The first keeps the old
+             name of the main screen, so icons already on a home screen keep working. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:targetActivity=".TealoActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconNight"
+            android:targetActivity=".TealoActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_night"
+            android:roundIcon="@mipmap/ic_app_night"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconBlue"
+            android:targetActivity=".TealoActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_blue"
+            android:roundIcon="@mipmap/ic_app_blue"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconPurple"
+            android:targetActivity=".TealoActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_purple"
+            android:roundIcon="@mipmap/ic_app_purple"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconSunset"
+            android:targetActivity=".TealoActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_sunset"
+            android:roundIcon="@mipmap/ic_app_sunset"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconLight"
+            android:targetActivity=".TealoActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_light"
+            android:roundIcon="@mipmap/ic_app_light"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconNotes"
+            android:targetActivity=".TealoActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_notes"
+            android:roundIcon="@mipmap/ic_app_notes"
+            android:label="@string/app_icon_notes">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconCalculator"
+            android:targetActivity=".TealoActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_calc"
+            android:roundIcon="@mipmap/ic_app_calc"
+            android:label="@string/app_icon_calculator">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
 
         <activity
             android:name=".BubbleChatActivity"

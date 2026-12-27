@@ -2679,4 +2679,24 @@
     <string name="home_clear_calls_title">هل تريد مسح سجل المكالمات؟</string>
     <string name="home_clear_calls_text">ستختفي المكالمات أيضًا من دردشاتك على هذا الهاتف.</string>
     <string name="home_clear_calls_confirm">مسح</string>
+    <string name="app_icon_notes">ملاحظات</string>
+    <string name="app_icon_calculator">حاسبة</string>
+    <string name="app_icon_night">ليلي</string>
+    <string name="app_icon_blue">أزرق</string>
+    <string name="app_icon_purple">بنفسجي</string>
+    <string name="app_icon_sunset">غروب</string>
+    <string name="app_icon_light">فاتح</string>
+    <string name="mods_app_icon">أيقونة التطبيق واسمه</string>
+    <string name="mods_app_icon_sub">لون آخر، أو ملاحظات أو حاسبة</string>
+    <string name="mods_app_icon_note">إذا اختفت الأيقونة من الشاشة الرئيسية، فأضفها من جديد من قائمة التطبيقات.</string>
+    <string name="status_hide_completely">إخفاء تمامًا</string>
+    <string name="status_hidden_toast">لن ترى تحديثات حالة %1$s. للتراجع: إعدادات Tealo، الحالة.</string>
+    <string name="status_show_again">إظهار مجددًا</string>
+    <string name="mods_hidden_statuses">الحالات المخفية</string>
+    <string name="mods_hidden_statuses_how">اضغط مطولًا على حالة شخص لإخفائه</string>
+    <string name="mods_hide_their_reads">لا تُظهر لي العلامات الزرقاء</string>
+    <string name="mods_hide_their_reads_sub">تبقى رسائلك المرسلة بعلامات رمادية. وتُظهر معلومات الرسالة من قرأها.</string>
+    <string name="mods_archived_tabs">علامات تبويب في الدردشات المؤرشفة</string>
+    <string name="mods_archived_tabs_sub">الكل والدردشات والمجموعات وغير المقروءة</string>
+    <string name="home_nav_style_solid_pill_label">شريط عائم بلون واحد</string>
 </resources>

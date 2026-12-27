@@ -2744,4 +2744,24 @@
     <string name="home_clear_calls_title">Clear call history?</string>
     <string name="home_clear_calls_text">The calls also disappear from your chats on this phone.</string>
     <string name="home_clear_calls_confirm">Clear</string>
+    <string name="app_icon_notes">Notes</string>
+    <string name="app_icon_calculator">Calculator</string>
+    <string name="app_icon_night">Night</string>
+    <string name="app_icon_blue">Blue</string>
+    <string name="app_icon_purple">Purple</string>
+    <string name="app_icon_sunset">Sunset</string>
+    <string name="app_icon_light">Light</string>
+    <string name="mods_app_icon">App icon and name</string>
+    <string name="mods_app_icon_sub">Another color, or Notes or Calculator</string>
+    <string name="mods_app_icon_note">If the icon disappears from your home screen, add it again from the app list.</string>
+    <string name="status_hide_completely">Hide completely</string>
+    <string name="status_hidden_toast">You won\'t see status updates from %1$s. Undo it in Tealo settings, Status.</string>
+    <string name="status_show_again">Show again</string>
+    <string name="mods_hidden_statuses">Hidden statuses</string>
+    <string name="mods_hidden_statuses_how">Hold someone\'s status to hide them</string>
+    <string name="mods_hide_their_reads">Don\'t show me blue ticks</string>
+    <string name="mods_hide_their_reads_sub">Messages you sent stay on grey ticks. Message info still shows who read them.</string>
+    <string name="mods_archived_tabs">Tabs in archived chats</string>
+    <string name="mods_archived_tabs_sub">All, Chats, Groups and Unread</string>
+    <string name="home_nav_style_solid_pill_label">Solid pill</string>
 </resources>

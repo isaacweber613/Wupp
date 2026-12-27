@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -107,10 +108,13 @@ import com.wa.beastclient.core.links.openLinkDefaultsSettings
 import com.wa.beastclient.core.perf.DevicePerformance
 import com.wa.beastclient.core.service.AutoReply
 import com.wa.beastclient.core.service.AutoReplyConfig
+import com.wa.beastclient.core.service.HiddenStatuses
 import com.wa.beastclient.core.service.OnlineAlerts
 import com.wa.beastclient.core.service.OnlineAlertsConfig
 import com.wa.beastclient.core.service.WaRealtimeService
 import com.wa.beastclient.data.db.ChatEntity
+import com.wa.beastclient.domain.appearance.AppIcon
+import com.wa.beastclient.domain.appearance.AppIcons
 import com.wa.beastclient.domain.appearance.HomeAppearanceConfig
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.appearance.ModsConfig
@@ -184,7 +188,8 @@ private enum class ModsPage(@StringRes val title: Int, val parent: ModsPage? = n
 private enum class ModsDialog {
     APP_LOCK, EMOJI, BACKUP, RESTORE, REACTIONS, HOME_LAYOUT, CALLS, NAME, RESET,
     CALL_SETUP, STATUS_KEEP, STATUS_SPEEDS, READ_SCOPE, READ_POSITION, HIDE_BANNER, HOME_WALLPAPER, HIDE_MEDIA,
-    CHAT_BACKUP, CHAT_RESTORE, SAVE_LOOK, ONLINE_PEOPLE, REPLY_TEXT, LOGS, LIMITS, RECORDING, VIEW_ONCE_TRY, VIEW_ONCE_ON, VIEW_ONCE_OFF
+    CHAT_BACKUP, CHAT_RESTORE, SAVE_LOOK, ONLINE_PEOPLE, REPLY_TEXT, LOGS, LIMITS, RECORDING, VIEW_ONCE_TRY, VIEW_ONCE_ON, VIEW_ONCE_OFF,
+    APP_ICON, HIDDEN_STATUSES
 }
 
 /** Screens the Mods pages open that live on Home. */
@@ -286,7 +291,7 @@ internal fun ModsScreen(
                                 context.startActivity(android.content.Intent.createChooser(send, null))
                             }
                         )
-                        ModsPage.PRIVACY -> PrivacyPage(stealth, setStealth, appLock.allowScreenshots, bridge.isAndroidCompanion, viewModel::setOfflineMode) { dialog = it }
+                        ModsPage.PRIVACY -> PrivacyPage(mods, stealth, setStealth, appLock.allowScreenshots, bridge.isAndroidCompanion, viewModel::setOfflineMode) { dialog = it }
                         ModsPage.CALLS -> CallsPage(stealth, setStealth, viewModel) { dialog = it }
                         ModsPage.STATUS -> StatusPage(mods, stealth, setStealth) { dialog = it }
                         ModsPage.SAVED -> SavedPage(stealth, setStealth, links) { dialog = it }
@@ -435,6 +440,8 @@ internal fun ModsScreen(
             AutoReply.update { it.copy(text = text) }
             close()
         }
+        ModsDialog.APP_ICON -> AppIconDialog(onDismiss = close)
+        ModsDialog.HIDDEN_STATUSES -> HiddenStatusesDialog(onDismiss = close)
         ModsDialog.LOGS -> DiagnosticsLogsDialog(onDismiss = close)
         ModsDialog.LIMITS -> CompanionScopeInfoDialog(onDismiss = close)
         ModsDialog.RECORDING -> ExperimentalFeatureDialog(
@@ -532,6 +539,7 @@ private fun HubPage(links: ModsLinks, open: (ModsPage) -> Unit, onShare: () -> U
 
 @Composable
 private fun PrivacyPage(
+    mods: ModsConfig,
     s: GlobalStealthConfig,
     set: ((GlobalStealthConfig) -> GlobalStealthConfig) -> Unit,
     screenshots: Boolean,
@@ -576,6 +584,8 @@ private fun PrivacyPage(
         SwitchRow(R.string.mods_hide_blue_ticks, R.string.mods_hide_blue_ticks_sub, s.hideReadReceipts) { on -> set { it.copy(hideReadReceipts = on) } }
         RowDivider()
         SwitchRow(R.string.mods_hide_blue_mic, R.string.mods_hide_blue_mic_sub, s.hidePlayedReceipts) { on -> set { it.copy(hidePlayedReceipts = on) } }
+        RowDivider()
+        SwitchRow(R.string.mods_hide_their_reads, R.string.mods_hide_their_reads_sub, mods.hideIncomingReads) { on -> ModsOptions.update { it.copy(hideIncomingReads = on) } }
         RowDivider()
         SwitchRow(R.string.mods_hide_typing, R.string.mods_hide_typing_sub, s.hideTypingRecording) { on -> set { it.copy(hideTypingRecording = on) } }
         GroupTitle(R.string.mods_security)
@@ -648,6 +658,14 @@ private fun StatusPage(mods: ModsConfig, s: GlobalStealthConfig, set: ((GlobalSt
         ValueRow(R.string.mods_status_speeds, mods.statusSpeeds.joinToString(", ") { StatusSpeeds.label(it) }) { show(ModsDialog.STATUS_SPEEDS) }
         RowDivider()
         ValueRow(R.string.settings_status_keep_title, statusKeepLabel(s.statusKeepHours)) { show(ModsDialog.STATUS_KEEP) }
+        RowDivider()
+        val context = LocalContext.current
+        remember { HiddenStatuses.ensureLoaded(context) }
+        val hidden by HiddenStatuses.people.collectAsStateWithLifecycle()
+        ValueRow(
+            R.string.mods_hidden_statuses,
+            if (hidden.isEmpty()) stringResource(R.string.mods_hidden_statuses_how) else hidden.size.toString()
+        ) { if (hidden.isNotEmpty()) show(ModsDialog.HIDDEN_STATUSES) }
     }
 }
 
@@ -788,6 +806,7 @@ private fun ThemesPage(s: GlobalStealthConfig, setTheme: (WuppThemeMode) -> Unit
         RowDivider()
         ValueRow(R.string.mods_all_themes, s.themeMode.label, onAllThemes)
     }
+    Card { ValueRow(R.string.mods_app_icon, stringResource(R.string.mods_app_icon_sub)) { show(ModsDialog.APP_ICON) } }
     val looks by SavedLooks.looks.collectAsStateWithLifecycle()
     Card {
         ValueRow(R.string.look_save, stringResource(R.string.look_save_sub)) { show(ModsDialog.SAVE_LOOK) }
@@ -926,6 +945,8 @@ private fun HomePage(
         SwitchRow(R.string.settings_look_compact_rows_title, null, s.compactChatRows) { on -> set { it.copy(compactChatRows = on) } }
         RowDivider()
         SwitchRow(R.string.mods_swipe_chats, R.string.mods_swipe_chats_sub, mods.swipeChats) { on -> ModsOptions.update { it.copy(swipeChats = on) } }
+        RowDivider()
+        SwitchRow(R.string.mods_archived_tabs, R.string.mods_archived_tabs_sub, mods.archivedTabs) { on -> ModsOptions.update { it.copy(archivedTabs = on) } }
         RowDivider()
         SwitchRow(R.string.mods_status_strip, R.string.mods_status_strip_sub, mods.statusStrip) { on -> ModsOptions.update { it.copy(statusStrip = on) } }
         RowDivider()
@@ -1473,6 +1494,68 @@ private fun SpeedsDialog(picked: List<Float>, onToggle: (Float) -> Unit, onDismi
                     ) {
                         Checkbox(checked = on, enabled = canChange, onCheckedChange = { onToggle(speed) })
                         Text(StatusSpeeds.label(speed), color = colors.textPrimary, fontSize = 16.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_done), color = colors.brightGreen) } }
+    )
+}
+
+@Composable
+private fun AppIconDialog(onDismiss: () -> Unit) {
+    val colors = LocalWaColors.current
+    val context = LocalContext.current
+    var current by remember { mutableStateOf(AppIcons.current(context)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.elevatedBar,
+        title = { Text(stringResource(R.string.mods_app_icon), color = colors.textPrimary) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.mods_app_icon_note), color = colors.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
+                AppIcon.entries.forEach { icon ->
+                    val pick = {
+                        AppIcons.use(context, icon)
+                        current = icon
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable(onClick = pick).padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // The launcher crops an icon to the middle two thirds of its picture.
+                        Box(modifier = Modifier.size(44.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                            Image(painterResource(icon.background), null, modifier = Modifier.requiredSize(66.dp))
+                            Image(painterResource(icon.foreground), null, modifier = Modifier.requiredSize(66.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(stringResource(icon.label), color = colors.textPrimary, fontSize = 16.sp)
+                            if (icon.colorName != icon.label) Text(stringResource(icon.colorName), color = colors.textSecondary, fontSize = 13.sp)
+                        }
+                        RadioButton(selected = icon == current, onClick = pick)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_done), color = colors.brightGreen) } }
+    )
+}
+
+@Composable
+private fun HiddenStatusesDialog(onDismiss: () -> Unit) {
+    val colors = LocalWaColors.current
+    val context = LocalContext.current
+    val people by HiddenStatuses.people.collectAsStateWithLifecycle()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.elevatedBar,
+        title = { Text(stringResource(R.string.mods_hidden_statuses), color = colors.textPrimary) },
+        text = {
+            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                items(people.entries.toList(), key = { it.key }) { (user, name) ->
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(name.ifBlank { user }, color = colors.textPrimary, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { HiddenStatuses.show(context, user) }) { Text(stringResource(R.string.status_show_again), color = colors.brightGreen) }
                     }
                 }
             }

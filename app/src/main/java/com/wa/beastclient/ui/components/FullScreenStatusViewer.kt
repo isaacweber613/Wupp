@@ -487,6 +487,7 @@ private fun StatusGroupPage(
             jid = current.senderJid,
             name = group.senderName.ifBlank { current.senderName },
             muted = MutedStatuses.isMuted(mutedPeople, current.senderJid),
+            onHidden = onDismiss,
             onDismiss = { showMute = false }
         )
     }
