@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.3] - 2026-12-26
+
+### 🐛 Fixes
+- The tick now means WhatsApp really has your message. One that WhatsApp refuses is marked not sent, with Retry.
+- A message deleted for everyone stays deleted when the delete arrives first and the app restarts in between. Same for reactions and pins.
+- Switching quickly between Wi-Fi and mobile data no longer leaves the app without a connection for up to a minute.
+
 ## [0.8.2] - 2026-12-26
 
 ### ✨ New
