@@ -679,6 +679,12 @@ interface WaDao {
     @Query("UPDATE chats SET avatar_path = :avatarPath WHERE jid = :jid")
     suspend fun updateChatAvatar(jid: String, avatarPath: String)
 
+    @Query("UPDATE chats SET avatar_path = NULL WHERE jid IN (:jids)")
+    suspend fun clearChatAvatars(jids: List<String>)
+
+    @Query("UPDATE contacts SET avatar_path = NULL WHERE jid IN (:jids)")
+    suspend fun clearContactAvatars(jids: List<String>)
+
     @Query(
         """
         SELECT sender_name FROM messages

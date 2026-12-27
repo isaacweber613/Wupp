@@ -3774,7 +3774,9 @@ private fun navItemColors() = NavigationBarItemDefaults.colors(
 /** A profile picture being loaded: [done] is false until the phone has finished looking for it. */
 internal class AvatarLoad(val key: String, val jid: String, val bitmap: ImageBitmap?, val done: Boolean)
 
-internal fun avatarCacheKey(jid: String, avatarPath: String?): String = "$jid|${avatarPath.orEmpty()}"
+/** [revision] goes up when the photo behind the same path was replaced. */
+internal fun avatarCacheKey(jid: String, avatarPath: String?, revision: Int = 0): String =
+    "$jid|${avatarPath.orEmpty()}" + if (revision > 0) "|$revision" else ""
 
 /** Avatars are drawn at most this many pixels across, so bigger files are shrunk while decoding. */
 internal const val AVATAR_MAX_DECODE_PX = 320
@@ -3896,7 +3898,10 @@ private fun rememberAvatarLoad(jid: String, theirPath: String?): AvatarLoad {
     val own by com.wa.beastclient.domain.chat.PrivateLabels.data.collectAsStateWithLifecycle()
     val avatarPath = remember(own, jid, theirPath) { com.wa.beastclient.domain.chat.PrivateLabels.photo(jid) ?: theirPath }
     val context = LocalContext.current.applicationContext
-    val key = avatarCacheKey(jid, avatarPath)
+    val revision by remember(jid) {
+        androidx.compose.runtime.derivedStateOf { com.wa.beastclient.domain.contacts.AvatarRevisions.of(jid) }
+    }
+    val key = avatarCacheKey(jid, avatarPath, revision)
     val state = androidx.compose.runtime.produceState(
         initialValue = AvatarBitmapCache.get(key).let { AvatarLoad(key, jid, it, it != null) },
         key

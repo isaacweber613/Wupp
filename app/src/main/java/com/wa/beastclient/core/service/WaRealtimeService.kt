@@ -4050,7 +4050,24 @@ class WaRealtimeService : Service() {
         val avatarPath = json.optString("avatarPath")
         val aboutText = json.optString("aboutText")
         val ts = json.optLong("timestamp", System.currentTimeMillis())
+        if (json.optBoolean("removed", false)) {
+            // The person or group took their photo down: go back to the default picture.
+            val jids = listOf(jid, rawJid, altJid).filter { it.isNotBlank() }.distinct()
+            val avatarDir = File(applicationContext.filesDir, "media/avatars").canonicalPath
+            (jids.mapNotNull { dao.getChat(it)?.avatarPath } + jids.mapNotNull { dao.getContact(it)?.avatarPath })
+                .filter { it.isNotBlank() }.distinct().map(::File)
+                .filter { it.canonicalFile.parent == avatarDir }
+                .forEach { runCatching { it.delete() } }
+            dao.clearChatAvatars(jids)
+            dao.clearContactAvatars(jids)
+            com.wa.beastclient.domain.contacts.AvatarRevisions.bump(*jids.toTypedArray())
+            return
+        }
         if (avatarPath.isNotBlank()) {
+            // A picture id means it was just downloaded, maybe over the old file of the same name.
+            if (json.optString("pictureId").isNotBlank()) {
+                com.wa.beastclient.domain.contacts.AvatarRevisions.bump(jid, rawJid, altJid)
+            }
             dao.updateChatAvatar(jid, avatarPath)
             dao.updateContactAvatar(jid, avatarPath)
             if (altJid.isNotBlank()) {
