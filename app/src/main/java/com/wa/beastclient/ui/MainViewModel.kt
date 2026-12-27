@@ -3171,6 +3171,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showToast(appString(R.string.chat_microphone_permission_required_to_record_voice))
             return
         }
+        // Music stops while you record and goes on afterwards, like in WhatsApp.
+        com.wa.beastclient.core.audio.RecordingAudioFocus.request(appContext)
         val mediaDir = EagerMediaVault.mediaDir(appContext)
         val ts = System.currentTimeMillis()
         accumulatedRecordingMs = 0L
@@ -3239,6 +3241,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             activeOpusRecorder = null
             activeRecordingFile = null
             _isRecordingVoice.value = false
+            com.wa.beastclient.core.audio.RecordingAudioFocus.release()
             showToast(appString(R.string.main_view_model_unable_to_access_microphone_to_record))
             return
         }
@@ -3263,6 +3266,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         accumulatedRecordingMs = 0L
         _isVoiceRecordingPaused.value = false
         _isRecordingVoice.value = false
+        com.wa.beastclient.core.audio.RecordingAudioFocus.release()
     }
 
     private fun stopAndSendVoiceRecording(
@@ -3287,6 +3291,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         accumulatedRecordingMs = 0L
         _isVoiceRecordingPaused.value = false
         _isRecordingVoice.value = false
+        com.wa.beastclient.core.audio.RecordingAudioFocus.release()
 
         viewModelScope.launch {
             // Finalizing waits for the encoder to drain (up to 5s), so keep it off the main thread.
