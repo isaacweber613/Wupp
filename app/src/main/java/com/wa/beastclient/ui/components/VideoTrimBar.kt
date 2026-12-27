@@ -26,12 +26,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -98,13 +100,19 @@ internal fun VideoTrimBar(
     val drag by rememberUpdatedState(onDrag)
     val dragEnd by rememberUpdatedState(onDragEnd)
     var movesStart by remember { mutableStateOf(true) }
+    val density = LocalDensity.current
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .systemGestureExclusion()
+                // Up to the edge of the screen too: grabbing a handle a little outside the bar would
+                // otherwise start the back swipe and close the video.
+                .systemGestureExclusion { bar ->
+                    val margin = with(density) { 48.dp.toPx() }
+                    Rect(-margin, 0f, bar.size.width + margin, bar.size.height.toFloat())
+                }
                 .clip(RoundedCornerShape(WuppRadius.Medium))
                 .background(Color(0xFF14171A))
                 .pointerInput(durationMs) {
