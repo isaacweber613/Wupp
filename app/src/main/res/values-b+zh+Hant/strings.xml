@@ -2754,4 +2754,5 @@
     <plurals name="storage_files_and_size">
         <item quantity="other">%1$d 個檔案（%2$s）</item>
     </plurals>
+    <string name="language_chinese_traditional">繁體中文</string>
 </resources>
