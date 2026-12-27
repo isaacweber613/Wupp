@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.8.4] - 2026-12-26
+
+### ✨ New
+- Trim a video or turn off its sound before you send it.
+- Reply privately to a group message: press and hold it.
+- Notifications when someone reacts to your message, with a switch in Settings > Notifications.
+- Photos and stickers show inside notifications. View once never does.
+- "Read all" in the chat menu, and "Clear call history" in the Calls menu. Both only change this phone.
+- Edit history shows when each version was written, and what was added or removed.
+- "Skip this version" on the update window.
+
+### 🐛 Fixes
+- The power and volume buttons silence an incoming call.
+- Music pauses while you record a voice message, then goes on.
+- A new or removed profile photo shows right away.
+- A photo or video sent as a document stays the original file, with its own name.
+- The most used reaction comes first.
+- More apps can share to Tealo.
+- Closing a photo quickly could leave the chat not reacting to taps.
+
 ## [0.8.3] - 2026-12-26
 
 ### 🐛 Fixes
