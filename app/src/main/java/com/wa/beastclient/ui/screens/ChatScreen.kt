@@ -5755,7 +5755,7 @@ fun ChatScreen(
             }
         }
         val groupedCounts = remember(effectiveReactions) {
-            effectiveReactions.groupingBy { it.emoji }.eachCount().entries.toList()
+            effectiveReactions.groupingBy { it.emoji }.eachCount().entries.sortedByDescending { it.value }
         }
         var selectedEmojiFilter by remember(target.id) { mutableStateOf<String?>(null) }
         var showSheetQuickReact by remember(target.id) { mutableStateOf(false) }

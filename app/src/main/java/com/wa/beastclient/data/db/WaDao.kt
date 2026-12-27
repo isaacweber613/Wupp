@@ -1201,7 +1201,7 @@ interface WaDao {
         INNER JOIN messages m ON m.id = mr.message_id
         WHERE m.chat_jid = :chatJid
         GROUP BY mr.message_id, mr.emoji
-        ORDER BY MIN(mr.updated_at) ASC, mr.emoji ASC
+        ORDER BY COUNT(*) DESC, MIN(mr.updated_at) ASC, mr.emoji ASC
         """
     )
     fun observeChatReactionCounts(chatJid: String): Flow<List<ChatReactionCountRow>>
