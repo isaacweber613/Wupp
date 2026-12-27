@@ -848,6 +848,18 @@ fn extract_context_fields(msg: &wa::Message, ephemeral_opt: Option<u32>, chat_ji
     }
 }
 
+/// Says who wrote the quoted message. A private reply to a group message comes as
+/// "sender|group": the other phone then shows which group the quote is from and can open it.
+fn set_quote_source(ctx: &mut wa::ContextInfo, quoted_sender: &str) {
+    let (sender, group) = quoted_sender
+        .split_once('|')
+        .unwrap_or((quoted_sender, ""));
+    ctx.participant = Some(canonical_jid_str(sender));
+    if !group.is_empty() {
+        ctx.remote_jid = Some(canonical_jid_str(group));
+    }
+}
+
 /// The quoted message's type, in the same names `classify_message` uses. Empty for text.
 fn quoted_media_type(qm: &wa::Message) -> &'static str {
     let b = qm.get_base_message();
@@ -2283,7 +2295,7 @@ pub async fn send_contact_message(
         let mut ctx = wa::ContextInfo::default();
         ctx.stanza_id = Some(quoted_id.to_string());
         if !quoted_sender.is_empty() {
-            ctx.participant = Some(canonical_jid_str(quoted_sender));
+            set_quote_source(&mut ctx, quoted_sender);
         }
         ctx.quoted_message =
             MessageField::from_box(Box::new(quoted_content(quoted_type, quoted_body, "Contact")));
@@ -2352,7 +2364,7 @@ pub async fn send_location_message(
         let mut ctx = wa::ContextInfo::default();
         ctx.stanza_id = Some(quoted_id.to_string());
         if !quoted_sender.is_empty() {
-            ctx.participant = Some(canonical_jid_str(quoted_sender));
+            set_quote_source(&mut ctx, quoted_sender);
         }
         ctx.quoted_message =
             MessageField::from_box(Box::new(quoted_content(quoted_type, quoted_body, "Location")));
@@ -2399,7 +2411,7 @@ fn build_text_or_extended_message(
     if !quoted_id.is_empty() {
         ctx.stanza_id = Some(quoted_id.to_string());
         if !quoted_sender.is_empty() {
-            ctx.participant = Some(canonical_jid_str(quoted_sender));
+            set_quote_source(&mut ctx, quoted_sender);
         }
         ctx.quoted_message =
             MessageField::from_box(Box::new(quoted_content(quoted_type, quoted_body, " ")));
@@ -2678,7 +2690,7 @@ pub async fn send_media_message(
         let mut ctx = wa::ContextInfo::default();
         ctx.stanza_id = Some(quoted_id.to_string());
         if !quoted_sender.is_empty() {
-            ctx.participant = Some(canonical_jid_str(quoted_sender));
+            set_quote_source(&mut ctx, quoted_sender);
         }
         ctx.quoted_message =
             MessageField::from_box(Box::new(quoted_content(quoted_type, quoted_body, "Message")));
@@ -3285,6 +3297,19 @@ fn resolve_outbound_media_type(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_private_reply_names_the_group() {
+        let mut ctx = wa::ContextInfo::default();
+        set_quote_source(&mut ctx, "15550001111@s.whatsapp.net|12036304@g.us");
+        assert_eq!(ctx.participant.as_deref(), Some("15550001111@s.whatsapp.net"));
+        assert_eq!(ctx.remote_jid.as_deref(), Some("12036304@g.us"));
+
+        let mut plain = wa::ContextInfo::default();
+        set_quote_source(&mut plain, "998877@lid");
+        assert_eq!(plain.participant.as_deref(), Some("998877@lid"));
+        assert_eq!(plain.remote_jid, None);
+    }
 
     fn album_photo(kind: wa::message_association::AssociationType, parent: &str) -> wa::Message {
         let mut key = wa::MessageKey::default();

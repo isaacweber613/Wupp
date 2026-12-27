@@ -1674,6 +1674,10 @@ fun ChatScreen(
             }
         }
     }
+    // "Reply privately" in a group opened this chat: quote that message here.
+    LaunchedEffect(chatJid) {
+        com.wa.beastclient.domain.chat.PrivateReply.take(chatJid)?.let(startReplyTo)
+    }
 
     var selectTextTarget by remember(chatJid) { mutableStateOf<MessageEntity?>(null) }
     selectTextTarget?.let { target ->
@@ -1814,6 +1818,7 @@ fun ChatScreen(
             SelectionBarAction.EDIT_HISTORY -> Icons.Rounded.History
             SelectionBarAction.OPEN_DOCUMENT -> Icons.Rounded.Description
             SelectionBarAction.SELECT_TEXT -> Icons.Rounded.TextFields
+            SelectionBarAction.REPLY_PRIVATELY -> Icons.AutoMirrored.Rounded.Reply
             SelectionBarAction.DELETE -> Icons.Rounded.Delete
         }
     }
@@ -1838,6 +1843,7 @@ fun ChatScreen(
             SelectionBarAction.EDIT_HISTORY -> appString(R.string.chat_edit_history)
             SelectionBarAction.OPEN_DOCUMENT -> context.getString(R.string.chat_doc_open_with)
             SelectionBarAction.SELECT_TEXT -> appString(R.string.chat_select_text)
+            SelectionBarAction.REPLY_PRIVATELY -> appString(R.string.chat_reply_privately)
             SelectionBarAction.DELETE -> appString(R.string.chat_peek_delete)
         }
     }
@@ -7009,6 +7015,8 @@ internal enum class SelectionBarAction {
     OPEN_DOCUMENT,
     /** Opens the text in a sheet where any part of it can be selected and copied (#465). */
     SELECT_TEXT,
+    /** Answers a group message in the private chat with its sender. */
+    REPLY_PRIVATELY,
     DELETE
 }
 
@@ -7127,6 +7135,7 @@ internal fun resolveFloatingContextActions(
         add(SelectionBarAction.MESSAGE_INFO)
     }
     val secondary = buildList {
+        if (com.wa.beastclient.domain.chat.PrivateReply.isAvailable(msg)) add(SelectionBarAction.REPLY_PRIVATELY)
         add(SelectionBarAction.PIN_UNPIN)
         if (!msg.localMediaPath.isNullOrBlank()) {
             add(SelectionBarAction.SAVE_MEDIA)

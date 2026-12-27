@@ -6818,7 +6818,7 @@ class WaRealtimeService : Service() {
                         chatJid = effectiveChatJid,
                         text = text,
                         quotedId = quoted?.id.orEmpty(),
-                        quotedSender = quoted?.senderJid.orEmpty(),
+                        quotedSender = com.wa.beastclient.domain.chat.PrivateReply.quoteSource(quoted, effectiveChatJid),
                         quotedBody = quoted?.body.orEmpty(),
                         mentionsCsv = mentionsCsv,
                         ghostTyping = !privacy.sendChatPresence,
@@ -6987,7 +6987,7 @@ class WaRealtimeService : Service() {
                         displayName = displayName,
                         vcard = vcard,
                         quotedId = quoted?.id.orEmpty(),
-                        quotedSender = quoted?.senderJid.orEmpty(),
+                        quotedSender = com.wa.beastclient.domain.chat.PrivateReply.quoteSource(quoted, effectiveChatJid),
                         quotedBody = quoted?.body.orEmpty(),
                         forwardingScore = forwardingScore
                     )
@@ -7063,7 +7063,7 @@ class WaRealtimeService : Service() {
                         address = cleanAddr,
                         url = url.trim(),
                         quotedId = quoted?.id.orEmpty(),
-                        quotedSender = quoted?.senderJid.orEmpty(),
+                        quotedSender = com.wa.beastclient.domain.chat.PrivateReply.quoteSource(quoted, effectiveChatJid),
                         quotedBody = quoted?.body.orEmpty(),
                         forwardingScore = forwardingScore
                     )
@@ -7604,7 +7604,7 @@ class WaRealtimeService : Service() {
                         durationSec = effectiveDurationSec.toLong(),
                         waveformCsv = waveformCsv,
                         quotedId = quoted?.id.orEmpty(),
-                        quotedSender = quoted?.senderJid.orEmpty(),
+                        quotedSender = com.wa.beastclient.domain.chat.PrivateReply.quoteSource(quoted, effectiveChatJid),
                         quotedBody = quoted?.body.orEmpty(),
                         width = outMeta?.width ?: 0,
                         height = outMeta?.height ?: 0,
