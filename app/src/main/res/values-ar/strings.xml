@@ -2690,7 +2690,7 @@
     <string name="mods_app_icon_sub">لون آخر، أو ملاحظات أو حاسبة</string>
     <string name="mods_app_icon_note">يُغلق Tealo لإجراء التغيير. إذا اختفت الأيقونة من الشاشة الرئيسية، فأضفها من جديد من قائمة التطبيقات.</string>
     <string name="status_hide_completely">إخفاء تمامًا</string>
-    <string name="status_hidden_toast">لن ترى تحديثات حالة %1$s. للتراجع: إعدادات Tealo، الحالة.</string>
+    <string name="status_hidden_toast">تم إخفاء %1$s. للتراجع: إعدادات Tealo.</string>
     <string name="status_show_again">إظهار مجددًا</string>
     <string name="mods_hidden_statuses">الحالات المخفية</string>
     <string name="mods_hidden_statuses_how">اضغط مطولًا على حالة شخص لإخفائه</string>

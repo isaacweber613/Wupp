@@ -2651,7 +2651,7 @@
     <string name="mods_app_icon_sub">Başka bir renk, Notlar veya Hesap Makinesi</string>
     <string name="mods_app_icon_note">Değişiklik için Tealo kapanır. Simge ana ekranınızdan kaybolursa uygulama listesinden yeniden ekleyin.</string>
     <string name="status_hide_completely">Tamamen gizle</string>
-    <string name="status_hidden_toast">%1$s kişisinin durumlarını görmeyeceksiniz. Geri almak için: Tealo ayarları, Durum.</string>
+    <string name="status_hidden_toast">%1$s gizlendi. Geri al: Tealo ayarları.</string>
     <string name="status_show_again">Yeniden göster</string>
     <string name="mods_hidden_statuses">Gizlenen durumlar</string>
     <string name="mods_hidden_statuses_how">Gizlemek için birinin durumuna basılı tutun</string>

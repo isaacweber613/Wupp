@@ -75,6 +75,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1551,6 +1552,7 @@ private fun HiddenStatusesDialog(onDismiss: () -> Unit) {
     val colors = LocalWaColors.current
     val context = LocalContext.current
     val people by HiddenStatuses.people.collectAsStateWithLifecycle()
+    LaunchedEffect(people.isEmpty()) { if (people.isEmpty()) onDismiss() }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,

@@ -88,6 +88,11 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Message scheduler, app lock, chat lock, call blocking | built |
 | Hide status views | built |
 | Hide the second tick | missing |
+| Not see blue ticks on your own messages | built, off by default; message info still shows them |
+| Hide someone's status updates completely | built, on this phone only |
+| Choose the app icon and name | built, eight own icons |
+| Tabs in archived chats | built, off by default |
+| Floating navigation bar in one solid color | built |
 | Teal theme with top tabs (`#008069`, with `#075E54` as a choice) | done |
 | One options hub: grey page, white cards, live preview | done |
 | Contact online toast | built, for people you pick; needs last seen not frozen |

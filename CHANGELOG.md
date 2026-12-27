@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.5] - 2026-12-26
+
+### ✨ New
+- Choose the app icon: six Tealo colors, Notes or Calculator (Tealo settings > Themes).
+- Hide someone's status updates completely: press and hold their status.
+- "Don't show me blue ticks" for the messages you send.
+- Tabs in archived chats, off by default.
+- A floating navigation bar in one solid color.
+
 ## [0.8.4] - 2026-12-26
 
 ### ✨ New
