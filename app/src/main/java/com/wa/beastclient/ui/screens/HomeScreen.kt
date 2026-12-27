@@ -7848,6 +7848,19 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
+                            icon = Icons.Rounded.AddReaction,
+                            title = stringResource(R.string.settings_notify_reactions_title),
+                            checked = stealth.notifyReactionsEnabled,
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onInfoClick = {
+                                infoDialogContent = context.getString(R.string.settings_notify_reactions_title) to
+                                    context.getString(R.string.settings_notify_reactions_subtitle)
+                            },
+                            onCheckedChange = {
+                                viewModel.updateGlobalStealth { c -> c.copy(notifyReactionsEnabled = it) }
+                            }
+                        )
+                        ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.PreviewBanner,
                             title = stringResource(R.string.settings_notify_preview_title),
                             checked = stealth.notifyShowPreview,

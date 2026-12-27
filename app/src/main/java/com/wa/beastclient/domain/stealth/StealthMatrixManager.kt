@@ -245,6 +245,8 @@ data class GlobalStealthConfig(
     val notifyGroupEnabled: Boolean = true,
     val notifyShowPreview: Boolean = true,
     val notifyVibrateEnabled: Boolean = true,
+    /** A notification when someone reacts to a message of yours. On, like in WhatsApp. */
+    val notifyReactionsEnabled: Boolean = true,
     val defaultDisappearingSec: Int = 0,
     val appLanguage: String = LocaleHelper.LANG_SYSTEM,
     val chatWallpaperUri: String = "",
@@ -508,6 +510,7 @@ object StealthMatrixManager {
     private const val KEY_NOTIFY_GROUP = "notify_group_enabled"
     private const val KEY_NOTIFY_PREVIEW = "notify_show_preview"
     private const val KEY_NOTIFY_VIBRATE = "notify_vibrate_enabled"
+    private const val KEY_NOTIFY_REACTIONS = "notify_reactions_enabled"
     private const val KEY_DEFAULT_DISAPPEARING_SEC = "default_disappearing_sec"
     private const val KEY_APP_LANGUAGE = "app_language"
 
@@ -700,6 +703,7 @@ object StealthMatrixManager {
             notifyGroupEnabled = prefs.getBoolean(KEY_NOTIFY_GROUP, true),
             notifyShowPreview = prefs.getBoolean(KEY_NOTIFY_PREVIEW, true),
             notifyVibrateEnabled = prefs.getBoolean(KEY_NOTIFY_VIBRATE, true),
+            notifyReactionsEnabled = prefs.getBoolean(KEY_NOTIFY_REACTIONS, true),
             defaultDisappearingSec = prefs.getInt(KEY_DEFAULT_DISAPPEARING_SEC, 0).coerceAtLeast(0),
             appLanguage = prefs.getString(KEY_APP_LANGUAGE, LocaleHelper.LANG_SYSTEM) ?: LocaleHelper.LANG_SYSTEM,
             chatWallpaperUri = prefs.getString(KEY_CHAT_WALLPAPER_URI, "") ?: "",
@@ -830,6 +834,7 @@ object StealthMatrixManager {
                 .putBoolean(KEY_NOTIFY_GROUP, updated.notifyGroupEnabled)
                 .putBoolean(KEY_NOTIFY_PREVIEW, updated.notifyShowPreview)
                 .putBoolean(KEY_NOTIFY_VIBRATE, updated.notifyVibrateEnabled)
+                .putBoolean(KEY_NOTIFY_REACTIONS, updated.notifyReactionsEnabled)
                 .putInt(KEY_DEFAULT_DISAPPEARING_SEC, updated.defaultDisappearingSec.coerceAtLeast(0))
                 .putString(KEY_APP_LANGUAGE, updated.appLanguage)
                 .putString(KEY_CHAT_WALLPAPER_URI, updated.chatWallpaperUri)

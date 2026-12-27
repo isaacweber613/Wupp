@@ -1784,6 +1784,16 @@ fun ChatScreen(
                 actionMenuTarget = null
                 showMoreReactionEmojis = false
             }
+            SelectionBarAction.REPLY_PRIVATELY -> {
+                actionMenuTarget = null
+                showMoreReactionEmojis = false
+                scope.launch {
+                    val digits = resolvePhoneDigitsForJid(selectedMsg.senderJid)
+                    val directJid = if (digits.isNotEmpty()) "$digits@s.whatsapp.net" else selectedMsg.senderJid
+                    com.wa.beastclient.domain.chat.PrivateReply.start(directJid, selectedMsg)
+                    onNavigateToChat(directJid)
+                }
+            }
             SelectionBarAction.DELETE -> {
                 deleteConfirmTarget = selectedMsg
                 actionMenuTarget = null

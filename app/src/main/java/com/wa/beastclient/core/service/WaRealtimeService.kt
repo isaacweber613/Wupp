@@ -1842,7 +1842,7 @@ class WaRealtimeService : Service() {
             "MESSAGE_REVOKE" -> handleMessageRevoke(json)
             "MESSAGE_EDIT" -> handleMessageEdit(json)
             "MESSAGE_CARD_UPDATE" -> SocialMessages.onCardUpdate(dao, json)
-            "MESSAGE_REACTION" -> handleReaction(json)
+            "MESSAGE_REACTION" -> handleReaction(json, live = true)
             "POLL_VOTE" -> handlePollVote(json)
             "POLL_OPTIONS" -> handlePollOptions(json)
             "USERNAMES_UPDATE" -> handleUsernamesUpdate(json)
@@ -2729,7 +2729,27 @@ class WaRealtimeService : Service() {
         }
     }
 
-    private suspend fun postIncomingMessageNotification(msg: MessageEntity, isGroup: Boolean) {
+    /** Someone took their reaction back: its line leaves the chat's notification. */
+    private suspend fun withdrawReactionNotification(reaction: MessageEntity) {
+        val key = reactionNotificationKey(reaction.id, reaction.senderJid)
+        val shown = notificationThreads[reaction.chatJid] ?: return
+        if (shown.entries.none { it.reactionKey == key }) return
+        val left = notificationThreads.computeIfPresent(reaction.chatJid) { _, state ->
+            state.copy(entries = state.entries.filter { it.reactionKey != key })
+        } ?: return
+        if (left.entries.isEmpty()) {
+            cancelChatNotification(applicationContext, reaction.chatJid)
+        } else if (isChatNotificationShowing(applicationContext, reaction.chatJid)) {
+            dispatchChatNotification(applicationContext, reaction.chatJid, left, alertOnce = true)
+        }
+    }
+
+    /** With [reactionEmoji], [msg] is your own message, carrying who reacted to it and when. */
+    private suspend fun postIncomingMessageNotification(
+        msg: MessageEntity,
+        isGroup: Boolean,
+        reactionEmoji: String? = null
+    ) {
         if (msg.chatJid == "status@broadcast" || msg.chatJid.endsWith("@newsletter")) return
         val chat = dao.getChat(msg.chatJid)
         if (chat?.isMuted == true || chat?.isArchived == true) return
@@ -2744,13 +2764,14 @@ class WaRealtimeService : Service() {
         val stealthCfg = StealthMatrixManager.config.value
         if (isGroup && !stealthCfg.notifyGroupEnabled) return
         if (!isGroup && !stealthCfg.notifyDmEnabled) return
+        if (reactionEmoji != null && !stealthCfg.notifyReactionsEnabled) return
 
         val alertMode = resolveIncomingAlertMode(
             isUiForeground = isUiForeground,
             activeChatJid = activeChatJid.value,
             messageChatJid = msg.chatJid
         )
-        if (alertMode == IncomingAlertMode.IN_APP_TONE) {
+        if (alertMode == IncomingAlertMode.IN_APP_TONE && reactionEmoji == null) {
             // On the chat list: the list updates in front of you, so just a soft tone (no banner).
             SoundPoolManager.playIncoming()
         }
@@ -2773,7 +2794,7 @@ class WaRealtimeService : Service() {
             msg.chatJid.substringBefore("@")
         }
 
-        val bodyPreview = when {
+        val messagePreview = when {
             msg.isViewOnce -> when (msg.msgType.uppercase()) {
                 "VIDEO" -> appString(R.string.wa_realtime_view_once_video)
                 "PTT", "AUDIO" -> appString(R.string.wa_realtime_view_once_voice_message)
@@ -2789,6 +2810,11 @@ class WaRealtimeService : Service() {
             msg.msgType == "STICKER" -> appString(R.string.ui_chat_sticker)
             msg.msgType == "INTERACTIVE" -> appString(R.string.interactive_message_label)
             else -> appString(R.string.wa_realtime_new_message)
+        }
+        val bodyPreview = if (reactionEmoji == null) {
+            messagePreview
+        } else {
+            appString(R.string.notification_reaction, reactionEmoji, messagePreview.lineSequence().first().take(80))
         }
 
         val senderLabel = if (isGroup) {
@@ -2812,14 +2838,18 @@ class WaRealtimeService : Service() {
             ) ?: senderLabel,
             text = bodyPreview,
             timestamp = msg.timestamp,
-            isSelf = false
+            isSelf = false,
+            messageId = if (reactionEmoji == null) msg.id else "",
+            reactionKey = if (reactionEmoji == null) "" else reactionNotificationKey(msg.id, msg.senderJid)
         )
         val state = notificationThreads.compute(msg.chatJid) { _, existing ->
-            val updated = (existing?.entries.orEmpty() + entry).takeLast(6)
+            // A changed reaction replaces the line of the earlier one.
+            val earlier = existing?.entries.orEmpty().filter { it.reactionKey.isEmpty() || it.reactionKey != entry.reactionKey }
+            val updated = (earlier + entry).takeLast(6)
             NotificationChatState(
                 chatTitle = chatTitle,
                 isGroup = isGroup,
-                lastMessageId = msg.id,
+                lastMessageId = if (reactionEmoji == null) msg.id else existing?.lastMessageId ?: msg.id,
                 entries = updated
             )
         } ?: return
@@ -3078,7 +3108,8 @@ class WaRealtimeService : Service() {
         if (upserts.isNotEmpty()) dao.upsertContactUsernames(upserts)
     }
 
-    private suspend fun handleReaction(json: JSONObject) {
+    /** [live] is false for reactions that come with old messages: those never alert. */
+    private suspend fun handleReaction(json: JSONObject, live: Boolean = false) {
         val targetId = json.optString("targetMessageId")
         if (targetId.isBlank()) return
         val summary = json.optString("reactionSummary").trim()
@@ -3131,7 +3162,22 @@ class WaRealtimeService : Service() {
             } else {
                 senderJid.ifBlank { "unknown" }
             }
+            val alerts = live && existing.isFromMe && !isFromMe
+            val before = if (alerts) dao.getReactionsFor(targetId).firstOrNull { it.actor == actor }?.emoji else null
             dao.applyReaction(targetId, actor, emoji, ts)
+            if (alerts && before.orEmpty() != emoji.trim()) {
+                val reaction = existing.copy(
+                    senderJid = senderJid,
+                    senderName = senderNameHint.ifBlank { pushnameCache[senderJid].orEmpty() },
+                    timestamp = ts,
+                    isFromMe = false
+                )
+                if (emoji.isBlank()) {
+                    withdrawReactionNotification(reaction)
+                } else if (!isChatActivelyVisible(existing.chatJid)) {
+                    postIncomingMessageNotification(reaction, existing.chatJid.endsWith("@g.us"), reactionEmoji = emoji.trim())
+                }
+            }
         }
     }
 
@@ -3376,6 +3422,7 @@ class WaRealtimeService : Service() {
             if (msg.isViewOnce && markOpenedAfterDownloadIds.remove(messageId)) {
                 markViewOnceOpened(applicationContext, msg)
             }
+            showDownloadedPictureInNotification(applicationContext, msg)
         }
     }
 
@@ -5499,8 +5546,21 @@ class WaRealtimeService : Service() {
             val senderName: String,
             val text: String,
             val timestamp: Long,
-            val isSelf: Boolean
+            val isSelf: Boolean,
+            /** The message this line shows, so its photo can be added once it is downloaded. */
+            val messageId: String = "",
+            /** Set for a reaction: which message and who, so a change or removal finds its line. */
+            val reactionKey: String = ""
         )
+
+        private fun reactionNotificationKey(messageId: String, actorJid: String): String = "$messageId|$actorJid"
+
+        /** False once it was swiped away, so a quiet update never brings it back. */
+        private fun isChatNotificationShowing(context: Context, chatJid: String): Boolean {
+            val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
+            val id = notificationIdForChat(chatJid)
+            return runCatching { mgr.activeNotifications.any { it.id == id } }.getOrDefault(false)
+        }
 
         private data class NotificationChatState(
             val chatTitle: String,
@@ -5694,6 +5754,9 @@ class WaRealtimeService : Service() {
                 if (state.isGroup) {
                     style.setConversationTitle(state.chatTitle)
                 }
+                val pictures = entriesSnapshot.takeLast(NOTIFICATION_PICTURE_LINES)
+                    .filter { it.messageId.isNotBlank() }
+                    .associateWith { notificationPicture(appCtx, dao.getMessage(it.messageId)) }
                 entriesSnapshot.forEach { item ->
                     val sender = if (item.isSelf) {
                         null
@@ -5702,7 +5765,15 @@ class WaRealtimeService : Service() {
                     } else {
                         Person.Builder().setName(item.senderName.ifBlank { state.chatTitle }).build()
                     }
-                    style.addMessage(item.text, item.timestamp, sender)
+                    val picture = pictures[item]
+                    if (picture != null) {
+                        style.addMessage(
+                            NotificationCompat.MessagingStyle.Message(item.text, item.timestamp, sender)
+                                .setData(picture.mimeType, picture.uri)
+                        )
+                    }
+                    // The picture takes the place of its text, so a caption gets a line of its own.
+                    if (picture == null || picture.hasCaption) style.addMessage(item.text, item.timestamp, sender)
                 }
                 builder.setStyle(style)
             } else {
@@ -5803,6 +5874,43 @@ class WaRealtimeService : Service() {
             runCatching { mgr.notify(notifId, builder.build()) }
                 .onFailure { Log.w(TAG, "Failed to post message notification: ${it.message}") }
             refreshMessageGroupSummary(mgr)
+        }
+
+        private class NotificationPicture(val uri: android.net.Uri, val mimeType: String, val hasCaption: Boolean)
+
+        /** How many of the newest lines may carry a picture. */
+        private const val NOTIFICATION_PICTURE_LINES = 3
+
+        /** The downloaded photo or sticker of [msg], ready to show in a notification. */
+        private fun notificationPicture(context: Context, msg: MessageEntity?): NotificationPicture? {
+            // Android 8 has no pictures in message notifications.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || msg == null || !isNotificationPicture(msg)) return null
+            val file = msg.localMediaPath?.let(::File)?.takeIf { it.length() > 0L } ?: return null
+            val uri = runCatching {
+                androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            }.getOrNull() ?: return null
+            return NotificationPicture(
+                uri = uri,
+                mimeType = msg.mimeType.substringBefore(";").trim(),
+                hasCaption = msg.msgType.equals("IMAGE", ignoreCase = true) && msg.body.isNotBlank()
+            )
+        }
+
+        /** Photos and still stickers, once downloaded. Never a view-once or deleted one. */
+        internal fun isNotificationPicture(msg: MessageEntity): Boolean =
+            msg.msgType.uppercase() in setOf("IMAGE", "STICKER") &&
+                msg.mimeType.startsWith("image/", ignoreCase = true) &&
+                !msg.isViewOnce &&
+                !msg.isDeletedBySender &&
+                !msg.localMediaPath.isNullOrBlank()
+
+        /** The photo of a message that is still in the notification shade has arrived: show it there. */
+        private suspend fun showDownloadedPictureInNotification(context: Context, msg: MessageEntity) {
+            if (!isNotificationPicture(msg)) return
+            val state = notificationThreads[msg.chatJid] ?: return
+            if (state.entries.takeLast(NOTIFICATION_PICTURE_LINES).none { it.messageId == msg.id }) return
+            if (!isChatNotificationShowing(context, msg.chatJid)) return
+            dispatchChatNotification(context, msg.chatJid, state, alertOnce = true)
         }
 
         private const val MESSAGE_GROUP_KEY = "wupp_messages"
