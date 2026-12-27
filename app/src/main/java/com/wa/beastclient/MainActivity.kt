@@ -682,7 +682,7 @@ open class MainActivity : FragmentActivity() {
                         onDownloadToDevice = { release, apkPath -> vm.downloadUpdateToDevice(release, apkPath) },
                         onInstall = { apkFile -> vm.installDownloadedApk(apkFile) },
                         onInstallExternal = { apkFile -> vm.installExternalApkFallback(apkFile) },
-                        onSkipVersion = { vm.dismissUpdatePrompt(skipVersion = false) },
+                        onSkipVersion = { vm.dismissUpdatePrompt(skipVersion = true) },
                         onDismiss = { vm.dismissUpdatePrompt(skipVersion = false) }
                     )
                 }
