@@ -1338,9 +1338,12 @@ pub async fn fetch_newsletter_messages_inner(
     }
     let nl_user = njid.user.clone();
     let mut auto_dl_used = 0usize;
+    let mut has_polls = false;
 
     for nm in msgs {
         let Some(body) = nm.message else { continue };
+        let votes: Vec<([u8; 32], u64)> = nm.votes.iter().map(|v| (v.option_hash, v.count)).collect();
+        let poll = crate::polls::extract_poll(body.get_base_message());
         let msg_id_str = nm
             .message_id
             .map(|m| m.into_string())
@@ -1383,8 +1386,16 @@ pub async fn fetch_newsletter_messages_inner(
                 payload["reactionSummary"] = json!(reaction_summary);
             }
             payload["isSync"] = json!(is_sync);
+            if let Some(def) = &poll {
+                has_polls = true;
+                payload["pollTotals"] = crate::channel_polls::totals(&def.options, &votes);
+            }
             runtime.emit_json("MESSAGE_UPSERT", payload);
         }
+    }
+    // Only when the user has the channel open and it has a poll: which options did I pick?
+    if has_polls && !is_sync {
+        crate::channel_polls::fetch_my_votes(&runtime, &njid, count).await;
     }
 }
 

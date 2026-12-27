@@ -2067,6 +2067,7 @@
     <string name="poll_state_not_selected">Seçili değil</string>
     <string name="poll_view_votes">Oyları gör</string>
     <string name="poll_no_votes_yet">Henüz oy yok</string>
+    <string name="poll_final_results">Sonuçlar</string>
     <plurals name="poll_voters_count">
         <item quantity="one">%1$d kişi oy verdi</item>
         <item quantity="other">%1$d kişi oy verdi</item>

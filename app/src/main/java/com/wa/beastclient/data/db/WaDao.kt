@@ -7,6 +7,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.wa.beastclient.ui.components.movePollTotals
+import com.wa.beastclient.ui.components.parsePollOptions
 import kotlinx.coroutines.flow.Flow
 
 data class UnreadMessageSenderTuple(
@@ -315,6 +317,22 @@ interface WaDao {
         if (existing == null || existing.updatedAt <= vote.updatedAt) {
             insertPollVote(vote)
         }
+    }
+
+    /**
+     * This account's vote on a channel's poll. WhatsApp only sends totals there, so they move
+     * along with the vote until the next totals arrive. Returns the choice it replaced.
+     */
+    @Transaction
+    suspend fun applyChannelVote(vote: PollVoteEntity): List<String> {
+        val before = parsePollOptions(getPollVote(vote.pollId, PollVoteEntity.ME)?.optionsJson.orEmpty())
+        val after = parsePollOptions(vote.optionsJson)
+        getPollVote(vote.pollId, PollVoteEntity.TOTALS)?.let { totals ->
+            val moved = movePollTotals(totals.optionsJson, before, after)
+            insertPollVote(totals.copy(optionsJson = moved))
+        }
+        insertPollVote(vote)
+        return before
     }
 
     /** New text and card data for an event or a live location that changed. Nothing if it is gone. */

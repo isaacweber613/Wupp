@@ -4,7 +4,9 @@ import android.content.Context
 import com.wa.beastclient.BuildConfig
 import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.data.db.MessageEntity
+import com.wa.beastclient.data.db.PollEntity
 import com.wa.beastclient.data.db.PollVoteEntity
+import com.wa.beastclient.data.db.WaDao
 import com.wa.beastclient.data.db.WaUiDatabase
 import com.wa.beastclient.domain.social.ChatEvent
 import com.wa.beastclient.domain.social.LiveShare
@@ -33,6 +35,34 @@ internal object SocialDemo {
     private fun channel(n: Int, name: String, followers: Long, verified: Boolean = false) = JSONObject()
         .put("jid", "12036390000000010$n@newsletter").put("name", name).put("followers", followers).put("verified", verified)
         .put("description", "News and photos from $name.").put("picture", "")
+
+    private const val TRAIL_NOTES = "120363900000000101@newsletter"
+
+    /** A channel with an open poll and the posted result of an earlier one. Voting needs a real account. */
+    private suspend fun channelPolls(dao: WaDao, now: Long) {
+        dao.upsertChats(
+            listOf(
+                ChatEntity(
+                    jid = TRAIL_NOTES, name = "Trail Notes", lastMessageId = "demo_poll_open", lastMessageType = "POLL",
+                    lastMessagePreview = "📊 Which trail should we map next?", lastMessageTimestamp = now - 30 * 60_000L
+                )
+            )
+        )
+        suspend fun poll(id: String, question: String, minutesAgo: Long, selectable: Int, totals: String) {
+            val options = JSONArray(JSONObject(totals).keys().asSequence().toList()).toString()
+            dao.upsertMessage(
+                MessageEntity(
+                    id = id, chatJid = TRAIL_NOTES, senderJid = TRAIL_NOTES, senderName = "Trail Notes", isFromMe = false,
+                    timestamp = now - minutesAgo * 60_000L, body = question, msgType = "POLL"
+                )
+            )
+            dao.upsertPoll(PollEntity(id, TRAIL_NOTES, options, selectable))
+            dao.applyPollVote(PollVoteEntity(id, PollVoteEntity.TOTALS, "", totals, now))
+        }
+        poll("demo_poll_result", "Best season for the ridge walk?", 26 * 60, 0, """{"Spring":812,"Autumn":1940}""")
+        poll("demo_poll_open", "Which trail should we map next?", 30, 1, """{"North loop":1204,"River path":873,"Old quarry":96}""")
+        dao.applyPollVote(PollVoteEntity("demo_poll_open", PollVoteEntity.ME, "", """["River path"]""", now))
+    }
 
     suspend fun start(context: Context) {
         check(BuildConfig.DEBUG)
@@ -76,6 +106,7 @@ internal object SocialDemo {
         }
 
         val dao = WaUiDatabase.getInstance(context).waDao()
+        channelPolls(dao, now)
         dao.upsertChats(
             listOf(
                 ChatEntity(jid = COMMUNITY, name = "Maple Street", aboutText = "Neighbours on Maple Street", isGroup = true, isCommunityParent = true, lastMessageTimestamp = now - HOUR),

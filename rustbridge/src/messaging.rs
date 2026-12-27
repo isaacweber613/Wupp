@@ -545,6 +545,13 @@ pub async fn normalize_message(
         .await;
     }
 
+    // A channel's poll has no key, only its number in the channel.
+    if let Some(def) = poll_def.as_ref()
+        && let Some(server_id) = info.newsletter_server_id
+    {
+        crate::channel_polls::remember(runtime, &msg_id, &info.source.chat, server_id, def).await;
+    }
+
     // Events: keep the key here, so answers can be read and sent.
     if let Some(ev) = base.event_message.as_option()
         && let Some(secret) = crate::polls::extract_secret(raw_msg, base)
@@ -611,6 +618,15 @@ pub async fn normalize_message(
         };
         payload["pollOptions"] = json!(options);
         payload["pollSelectable"] = json!(def.selectable);
+    }
+    // The posted result of a poll: totals only, nothing to vote on.
+    if msg_type == "POLL"
+        && let Some(snapshot) = crate::channel_polls::result_snapshot(base)
+    {
+        let (options, totals) = crate::channel_polls::snapshot_totals(snapshot);
+        payload["pollOptions"] = json!(options);
+        payload["pollSelectable"] = json!(0);
+        payload["pollTotals"] = totals;
     }
     // Business message (buttons, list, cards): the text and buttons the app draws.
     if msg_type == "INTERACTIVE"
@@ -1404,10 +1420,13 @@ pub(crate) fn classify_message(
             None,
         );
     }
-    if let Some(poll) = crate::polls::poll_creation(base) {
+    let poll_name = crate::polls::poll_creation(base)
+        .map(|poll| poll.name.clone())
+        .or_else(|| crate::channel_polls::result_snapshot(base).map(|result| result.name.clone()));
+    if let Some(name) = poll_name {
         return (
             "POLL".into(),
-            poll.name.clone().unwrap_or_else(|| "Poll".into()),
+            name.unwrap_or_else(|| "Poll".into()),
             String::new(),
             String::new(),
             String::new(),

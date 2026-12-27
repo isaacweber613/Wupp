@@ -2957,7 +2957,7 @@ fun ChatScreen(
                                             ?: vote.voterJid.substringBefore("@")
                                     }
                                 }
-                                val onPollVote: ((List<String>) -> Unit)? = if (isChannel) null else { picked ->
+                                val onPollVote: ((List<String>) -> Unit)? = { picked ->
                                     viewModel.votePoll(msg.id, picked)
                                 }
                                 val isAdminSender = (isGroupChat && isGroupAnnounceLocked && !msg.isFromMe) ||
@@ -8483,6 +8483,7 @@ internal fun MessageBubbleRow(
                                 voterName = pollVoterName,
                                 onVote = { picked -> onPollVote?.invoke(picked) },
                                 onLongClick = onLongPress,
+                                isChannel = isChannel,
                                 onBlockedTap = { if (isSelectionMode) onToggleSelect() }
                             )
                             if (isSelectionMode) {
@@ -8519,7 +8520,7 @@ internal fun MessageBubbleRow(
                     msg.msgType == "EVENT" && !msg.isDeletedBySender -> {
                         com.wa.beastclient.ui.components.EventMessage(
                             msg = msg,
-                            canAnswer = onPollVote != null,
+                            canAnswer = onPollVote != null && !isChannel,
                             isSelectionMode = isSelectionMode,
                             personName = pollVoterName,
                             onToggleSelect = onToggleSelect,

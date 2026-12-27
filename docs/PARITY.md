@@ -65,6 +65,7 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Starred messages that sync | built | Stars set before linking show up only when WhatsApp sends them again |
 | Change your profile photo | built | Same |
 | Follow, leave and find channels | built | Suggestions, search and preview. Only when channels are turned on |
+| Polls in channels: vote, change or take back a vote, totals, posted results | built | Needs a real channel to test. Totals refresh when the channel is opened |
 | Community management | built | Off until you turn on the Communities tab. Create, add, remove and join groups, members, edit, leave, close |
 | Events | built | Create, edit, cancel, answer, call link. A guest count is shown but cannot be set |
 | Receiving live location | built | Shows the position, last update and end. Moves after the first position use a group cipher the engine cannot read yet |

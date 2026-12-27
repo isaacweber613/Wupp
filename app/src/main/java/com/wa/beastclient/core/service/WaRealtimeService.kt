@@ -3008,9 +3008,12 @@ class WaRealtimeService : Service() {
                 messageId = id,
                 chatJid = chatJid,
                 optionsJson = JSONArray(merged).toString(),
-                selectableCount = json.optInt("pollSelectable", 1).coerceIn(1, merged.size)
+                selectableCount = json.optInt("pollSelectable", 1).coerceIn(0, merged.size)
             )
         )
+        // Channels: WhatsApp counts the votes and sends the totals with the poll.
+        val totals = json.optJSONObject("pollTotals") ?: return
+        dao.applyPollVote(PollVoteEntity(id, PollVoteEntity.TOTALS, "", totals.toString(), System.currentTimeMillis()))
     }
 
     /** Someone added an option to a poll; the bridge sends the full list. */
@@ -6886,16 +6889,24 @@ class WaRealtimeService : Service() {
                     if (!runCatching { Whatsbridge.isLoggedIn() }.getOrDefault(false)) {
                         error(appString(R.string.wa_realtime_open_wupp_and_reconnect_before_replying))
                     }
-                    Whatsbridge.votePoll(pollId, JSONArray(options).toString())
-                    WaUiDatabase.getInstance(context).waDao().applyPollVote(
-                        PollVoteEntity(
-                            pollId = pollId,
-                            voter = PollVoteEntity.ME,
-                            voterJid = _bridgeStatus.value.ownJid,
-                            optionsJson = JSONArray(options).toString(),
-                            updatedAt = System.currentTimeMillis()
-                        )
+                    val dao = WaUiDatabase.getInstance(context).waDao()
+                    fun mine(picked: List<String>) = PollVoteEntity(
+                        pollId = pollId,
+                        voter = PollVoteEntity.ME,
+                        voterJid = _bridgeStatus.value.ownJid,
+                        optionsJson = JSONArray(picked).toString(),
+                        updatedAt = System.currentTimeMillis()
                     )
+                    val voteId = Whatsbridge.votePoll(pollId, JSONArray(options).toString())
+                    if (dao.getPoll(pollId)?.chatJid?.endsWith("@newsletter") == true) {
+                        val before = dao.applyChannelVote(mine(options))
+                        MessageOutbox.refusal(voteId)?.let { code ->
+                            dao.applyChannelVote(mine(before))
+                            error("vote failed: refused by WhatsApp ($code)")
+                        }
+                    } else {
+                        dao.applyPollVote(mine(options))
+                    }
                     Unit
                 }
             }

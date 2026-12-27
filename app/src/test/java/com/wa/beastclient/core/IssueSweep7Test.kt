@@ -11,6 +11,8 @@ import com.wa.beastclient.domain.stealth.HistorySessionCleaner
 import com.wa.beastclient.ui.HomeFilterChip
 import com.wa.beastclient.ui.components.cleanUsernameQuery
 import com.wa.beastclient.ui.components.nextPollChoice
+import com.wa.beastclient.ui.components.channelPollTotals
+import com.wa.beastclient.ui.components.movePollTotals
 import com.wa.beastclient.ui.components.parsePollOptions
 import com.wa.beastclient.ui.components.readyPollOptions
 import com.wa.beastclient.ui.components.tallyPoll
@@ -112,6 +114,24 @@ class IssueSweep7Test {
         assertEquals(1, tally.votersByOption.getValue("Sushi").size)
         assertEquals(1, tally.votersByOption.getValue("Tacos").size)
         assertEquals(setOf("Sushi"), tally.myChoices)
+    }
+
+    @Test
+    fun channelTotalsMoveWithYourVoteAndNeverCountAsAVoter() {
+        val totals = PollVoteEntity("p1", PollVoteEntity.TOTALS, "", """{"Pizza":12,"Sushi":4}""", 1L)
+        val votes = listOf(totals, vote(PollVoteEntity.ME, "Sushi"))
+        assertEquals(mapOf("Pizza" to 12, "Sushi" to 4), channelPollTotals(votes))
+        val tally = tallyPoll(listOf("Pizza", "Sushi"), votes)
+        assertEquals(1, tally.totalVoters)
+        assertEquals(setOf("Sushi"), tally.myChoices)
+        // Chats and groups have no totals: every vote is known there.
+        assertNull(channelPollTotals(listOf(vote("a@lid", "Pizza"))))
+
+        fun moved(before: List<String>, after: List<String>) =
+            channelPollTotals(listOf(totals.copy(optionsJson = movePollTotals(totals.optionsJson, before, after))))
+        assertEquals(mapOf("Pizza" to 13, "Sushi" to 3), moved(listOf("Sushi"), listOf("Pizza")))
+        assertEquals(mapOf("Pizza" to 12, "Sushi" to 3), moved(listOf("Sushi"), emptyList()))
+        assertEquals(mapOf("Pizza" to 13, "Sushi" to 5), moved(emptyList(), listOf("Pizza", "Sushi")))
     }
 
     @Test

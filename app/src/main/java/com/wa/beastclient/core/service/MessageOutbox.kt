@@ -412,6 +412,17 @@ object MessageOutbox {
         serverAnswers.remove(messageId)?.complete(error.ifBlank { null })
     }
 
+    /** Waits for the server's answer to something just sent: its error code, or null when accepted or silent. */
+    suspend fun refusal(messageId: String): String? {
+        val answer = CompletableDeferred<String?>()
+        serverAnswers[messageId] = answer
+        return try {
+            withTimeoutOrNull(SERVER_ANSWER_MS) { answer.await() }
+        } finally {
+            serverAnswers.remove(messageId)
+        }
+    }
+
     /**
      * Sends and waits until WhatsApp's server has it, so the tick means what it says. The engine
      * reports success as soon as the message leaves the phone, also when the server refuses it.

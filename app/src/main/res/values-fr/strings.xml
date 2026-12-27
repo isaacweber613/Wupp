@@ -2071,6 +2071,7 @@
     <string name="poll_state_not_selected">Non sélectionnée</string>
     <string name="poll_view_votes">Voir les votes</string>
     <string name="poll_no_votes_yet">Aucun vote pour l’instant</string>
+    <string name="poll_final_results">Résultats</string>
     <plurals name="poll_voters_count">
         <item quantity="one">%1$d personne a voté</item>
         <item quantity="many">%1$d personnes ont voté</item>

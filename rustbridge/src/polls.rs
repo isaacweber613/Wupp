@@ -555,11 +555,14 @@ pub async fn vote_poll(
 ) -> Result<String, String> {
     let client = runtime.client_arc().ok_or_else(|| "client not connected".to_string())?;
     let shared = runtime.shared_db_arc().ok_or_else(|| "storage not ready".to_string())?;
+    let wanted: Vec<String> = serde_json::from_str(options_json).map_err(|e| format!("bad vote: {e}"))?;
+    if let Some(sent) = crate::channel_polls::vote(runtime, poll_id, &wanted).await {
+        return sent;
+    }
     let meta = load_meta(&shared, poll_id)
         .await
         .ok_or_else(|| "this poll can't be voted on from Wupp (its key was not received)".to_string())?;
     let all_options: Vec<String> = serde_json::from_str(&meta.options_json).unwrap_or_default();
-    let wanted: Vec<String> = serde_json::from_str(options_json).map_err(|e| format!("bad vote: {e}"))?;
     let picked: Vec<String> = all_options.iter().filter(|o| wanted.contains(o)).cloned().collect();
     if picked.len() != wanted.len() {
         return Err("vote names an option that isn't in the poll".into());

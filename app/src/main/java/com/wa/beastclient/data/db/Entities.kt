@@ -369,7 +369,7 @@ data class PollEntity(
     /** JSON array of option names, in the order the creator wrote them. */
     @ColumnInfo(name = "options_json")
     val optionsJson: String,
-    /** 1 = one answer; more = several answers allowed. */
+    /** 1 = one answer; more = several answers allowed; 0 = a posted result, nothing to vote on. */
     @ColumnInfo(name = "selectable_count")
     val selectableCount: Int = 1
 )
@@ -398,6 +398,9 @@ data class PollVoteEntity(
 ) {
     companion object {
         const val ME = "me"
+
+        /** A channel's poll: `options_json` is WhatsApp's own count per option, `{"Yes":12}`. */
+        const val TOTALS = "totals"
     }
 }
 
