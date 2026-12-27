@@ -188,10 +188,15 @@ fun FullScreenMediaViewer(
         if (!closing) {
             closing = true
             zoomScope.launch {
-                if (zoomFromBubble && currentId == msg.id && originBounds != null) {
-                    openProgress.animateTo(0f, androidx.compose.animation.core.tween(MEDIA_ZOOM_CLOSE_MS, easing = WuppMotion.ScreenEasing))
+                try {
+                    if (zoomFromBubble && currentId == msg.id && originBounds != null) {
+                        openProgress.animateTo(0f, androidx.compose.animation.core.tween(MEDIA_ZOOM_CLOSE_MS, easing = WuppMotion.ScreenEasing))
+                    }
+                } finally {
+                    // Also when the animation is cut short: an invisible viewer left open would
+                    // swallow every tap meant for the chat.
+                    onDismiss()
                 }
-                onDismiss()
             }
         }
     }
