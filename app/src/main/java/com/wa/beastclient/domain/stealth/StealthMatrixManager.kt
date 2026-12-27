@@ -1087,9 +1087,12 @@ object StealthMatrixManager {
         cfg: GlobalStealthConfig = _config.value,
         chatJid: String = ""
     ): Boolean {
+        val upperType = msgType.uppercase()
+        // Voice messages always download, like WhatsApp: "Audio" is for sound files. Only turning
+        // auto-download off, or a chat's own rule, stops them.
+        if (upperType == "PTT" && cfg.autoDownloadEnabled && chatJid !in cfg.perChatAutoDownload) return true
         val mask = activeAutoDownloadMask(context, cfg, chatJid)
         if (mask == MEDIA_NONE) return false
-        val upperType = msgType.uppercase()
         val bit = when {
             upperType == "PTT" || upperType == "AUDIO" || mimeType.startsWith(
                 "audio/",

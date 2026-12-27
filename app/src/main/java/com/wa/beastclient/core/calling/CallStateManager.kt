@@ -286,7 +286,7 @@ object CallStateManager {
                 mainScope.launch {
                     failCall(
                         if (notAllowed) GROUP_CALL_NOT_ALLOWED_MESSAGE
-                        else err.message?.ifBlank { null } ?: appString(R.string.call_state_couldn_t_place_call)
+                        else appString(R.string.call_state_couldn_t_place_call)
                     )
                 }
             }
@@ -462,12 +462,19 @@ object CallStateManager {
                 }
             }.onFailure { err ->
                 Log.w(TAG, "acceptIncomingCall failed: ${err.message}", err)
+                AppLogManager.log("WARN", TAG, "acceptIncomingCall failed: ${err.message}", err)
                 mainScope.launch {
-                    failCall(err.message?.ifBlank { null } ?: appString(R.string.call_state_couldn_t_answer_call))
+                    failCall(answerErrorText(err.message))
                 }
             }
         }
     }
+
+    /** The engine's own words are for the log. "Ended" means they hung up or another device took it. */
+    private fun answerErrorText(error: String?): String = appString(
+        if (error?.contains("call ended", ignoreCase = true) == true) R.string.call_state_call_ended
+        else R.string.call_state_couldn_t_answer_call
+    )
 
     fun declineOrEndCall() {
         val cur = _uiState.value

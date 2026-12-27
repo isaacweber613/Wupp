@@ -94,6 +94,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -1277,6 +1279,12 @@ private fun StatusVideoPlayer(
     val context = LocalContext.current
     val player = remember(file.absolutePath) {
         ExoPlayer.Builder(context).build().apply {
+            // Pauses music, and stops when a call comes in or headphones are pulled out.
+            setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                true
+            )
+            setHandleAudioBecomingNoisy(true)
             setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
             prepare()
             playWhenReady = !isPaused
@@ -1292,6 +1300,7 @@ private fun StatusVideoPlayer(
         }
     }
     LaunchedEffect(player, speed) { player.setPlaybackSpeed(speed) }
+    KeepScreenOnWhile(!isPaused)
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {

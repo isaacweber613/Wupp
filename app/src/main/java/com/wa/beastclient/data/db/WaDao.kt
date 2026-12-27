@@ -1014,14 +1014,23 @@ interface WaDao {
     suspend fun markIncomingLocallyRead(chatJid: String)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertMessagesIgnore(messages: List<MessageEntity>)
+    suspend fun insertMessageRowsIgnore(messages: List<MessageEntity>)
+
+    suspend fun insertMessagesIgnore(messages: List<MessageEntity>) = insertMessageRowsIgnore(messages.map { it.fitForDatabase() })
 
     /** WhatsApp also sent an HD copy of these photos/videos; the copy itself is hidden (#412). */
     @Query("UPDATE messages SET has_hd_copy = 1 WHERE id IN (:messageIds) AND has_hd_copy = 0")
     suspend fun markHasHdCopy(messageIds: List<String>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertMessage(message: MessageEntity)
+    suspend fun upsertMessageRow(message: MessageEntity)
+
+    /** The only way to save a message: see [fitForDatabase]. */
+    suspend fun upsertMessage(message: MessageEntity) = upsertMessageRow(message.fitForDatabase())
+
+    /** Shortens messages saved before [fitForDatabase] existed. */
+    @Query("UPDATE messages SET body = substr(body, 1, :max) WHERE length(body) > :max")
+    suspend fun shortenHugeMessages(max: Int = MAX_MESSAGE_CHARS): Int
 
     @Query(
         """
@@ -1362,10 +1371,14 @@ interface WaDao {
     suspend fun insertMessageEdit(edit: MessageEditEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertStatus(status: StatusEntity)
+    suspend fun upsertStatusRow(status: StatusEntity)
+
+    suspend fun upsertStatus(status: StatusEntity) = upsertStatusRow(status.fitForDatabase())
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertStatuses(statuses: List<StatusEntity>)
+    suspend fun upsertStatusRows(statuses: List<StatusEntity>)
+
+    suspend fun upsertStatuses(statuses: List<StatusEntity>) = upsertStatusRows(statuses.map { it.fitForDatabase() })
 
     @Query("SELECT * FROM statuses WHERE id IN (:statusIds)")
     suspend fun getStatusesByIds(statusIds: List<String>): List<StatusEntity>
@@ -1988,6 +2001,8 @@ interface WaDao {
             }
         }
         if (existing != null) {
+            // Saved again (echo, history, resend): ticks and their times only ever move forward.
+            effectiveMessage = keepFurthestStatus(existing, effectiveMessage)
             val existingHasFile = !existing.localMediaPath.isNullOrBlank() &&
                 java.io.File(existing.localMediaPath).let { it.exists() && it.length() > 0L }
             val resolvedVo = effectiveMessage.isViewOnce || existing.isViewOnce
@@ -2318,7 +2333,9 @@ interface WaDao {
             return ""
         }
 
-        fun previewTextFor(msg: MessageEntity): String {
+        fun previewTextFor(msg: MessageEntity): String = fullPreviewTextFor(msg).startOf(MAX_PREVIEW_CHARS)
+
+        private fun fullPreviewTextFor(msg: MessageEntity): String {
             val voStripped = (msg.isViewOnce && msg.viewOnceState == "STRIPPED") ||
                 msg.msgType == "VIEW_ONCE_STRIPPED"
             return when {

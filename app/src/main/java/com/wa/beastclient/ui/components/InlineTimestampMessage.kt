@@ -149,7 +149,8 @@ fun DeletedTimestampBadge(
  */
 @androidx.compose.runtime.Stable
 class ReadMoreState(
-    val isExpanded: (messageId: String) -> Boolean,
+    /** 1 until "Read more" is tapped; each tap shows one more part. */
+    val partsShown: (messageId: String) -> Int,
     val expand: (messageId: String) -> Unit,
     val canCollapse: (MessageEntity) -> Boolean
 )
@@ -159,6 +160,10 @@ val LocalReadMore = androidx.compose.runtime.staticCompositionLocalOf<ReadMoreSt
 /** Texts longer than this show their start and "Read more", like WhatsApp. */
 internal const val READ_MORE_CHARS = 700
 
+/** What each "Read more" adds, so one tap on a huge message doesn't open all of it. */
+private const val READ_MORE_STEP_CHARS = 2_500
+private const val READ_MORE_STEP_LINES = 60
+
 /** Only collapse when it hides a real amount of text. */
 private const val READ_MORE_MIN_HIDDEN = 120
 
@@ -166,13 +171,14 @@ private const val READ_MORE_MIN_HIDDEN = 120
 internal const val READ_MORE_LINK = "wupp:read_more"
 
 /**
- * The start of [text] to show before "Read more", cut at a space near [limit] and never inside
- * an emoji, or null when the text is short enough to show whole.
+ * The start of [text] to show before "Read more", cut at a space near the limit and never inside
+ * an emoji, or null when the text is short enough to show whole. [parts] is how much is open.
  */
-internal fun readMoreCut(text: String, limit: Int = READ_MORE_CHARS): String? {
+internal fun readMoreCut(text: String, parts: Int = 1): String? {
+    val limit = READ_MORE_CHARS + (parts - 1) * READ_MORE_STEP_CHARS
     // #558: a message of many short lines (lists, forwards) is tall long before it's 700
     // characters, so it folds after a set number of lines too, like WhatsApp.
-    readMoreLineCut(text)?.let { return it }
+    readMoreLineCut(text, (parts - 1) * READ_MORE_STEP_LINES)?.let { if (it.length <= limit) return it }
     if (text.length <= limit + READ_MORE_MIN_HIDDEN) return null
     var cut = (limit downTo (limit - 80).coerceAtLeast(1)).firstOrNull { text[it].isWhitespace() } ?: limit
     if (Character.isHighSurrogate(text[cut - 1])) cut -= 1
@@ -185,15 +191,15 @@ internal const val READ_MORE_MAX_LINES = 24
 /** Lines shown above "Read more" when a message folds by line count. */
 internal const val READ_MORE_SHOWN_LINES = 18
 
-/** The first [READ_MORE_SHOWN_LINES] lines of [text] when it has more than [READ_MORE_MAX_LINES], else null. */
-private fun readMoreLineCut(text: String): String? {
+/** The first [READ_MORE_SHOWN_LINES] lines of [text] when it has more than [READ_MORE_MAX_LINES], both plus [more], else null. */
+private fun readMoreLineCut(text: String, more: Int): String? {
     var breaks = 0
     var cutAt = -1
     for (i in text.indices) {
         if (text[i] != '\n') continue
         breaks++
-        if (breaks == READ_MORE_SHOWN_LINES) cutAt = i
-        if (breaks >= READ_MORE_MAX_LINES) {
+        if (breaks == READ_MORE_SHOWN_LINES + more) cutAt = i
+        if (breaks >= READ_MORE_MAX_LINES + more) {
             // Only fold when what's left is still worth hiding.
             return text.substring(0, cutAt).trimEnd().takeIf { it.isNotEmpty() }
         }
@@ -233,8 +239,8 @@ fun InlineTimestampMessage(
     val emojiFamily = LocalWuppEmojiFontFamily.current
     // Long texts in the chat show their start and "Read more", like WhatsApp.
     val readMore = LocalReadMore.current
-    val shortText = if (readMore != null && readMore.canCollapse(msg) && !readMore.isExpanded(msg.id)) {
-        readMoreCut(displayText)
+    val shortText = if (readMore != null && readMore.canCollapse(msg)) {
+        readMoreCut(displayText, readMore.partsShown(msg.id))
     } else {
         null
     }

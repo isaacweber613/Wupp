@@ -344,7 +344,9 @@ class WaRealtimeService : Service() {
     private var lastLidHealElapsedMs: Long = 0L
     @Volatile
     private var lastStatusSweepElapsedMs: Long = 0L
+    /** By chat and person, like [typingPeople]. */
     private val typingExpiryJobs = ConcurrentHashMap<String, Job>()
+    private val typingPeople = TypingPeople()
     private var postConnectSyncJob: Job? = null
     private var missingAvatarSyncJob: Job? = null
     private val pendingReactions by lazy { EarlyEvents(getSharedPreferences("early_reactions", MODE_PRIVATE), perMessage = 16) }
@@ -821,6 +823,7 @@ class WaRealtimeService : Service() {
         }
         typingExpiryJobs.values.forEach { it.cancel() }
         typingExpiryJobs.clear()
+        typingPeople.clear()
         _typingSenderNames.value = emptyMap()
         if (drainEventChannels) {
             while (callChannel.tryReceive().isSuccess) {}
@@ -2645,7 +2648,7 @@ class WaRealtimeService : Service() {
         drainPendingPins(msg.id)
         drainPendingRevokes(msg.id)
         if (!isSync && !msg.isFromMe) {
-            clearTypingOnIncomingMessage(msg.chatJid)
+            clearTypingOnIncomingMessage(msg.chatJid, msg.senderJid)
         }
         if (dao.getChat(msg.chatJid)?.avatarPath.isNullOrBlank()) {
             requestSingleAvatarIfNeeded(msg.chatJid)
@@ -2796,7 +2799,7 @@ class WaRealtimeService : Service() {
             RoundVideo.isRound(msg) -> "🎥 " + appString(R.string.round_video_label)
             msg.body.isNotBlank() -> msg.body
             msg.msgType == "IMAGE" -> appString(R.string.chat_photo)
-            msg.msgType == "VIDEO" -> "Video"
+            msg.msgType == "VIDEO" -> appString(R.string.info_video)
             msg.msgType == "PTT" || msg.msgType == "AUDIO" -> appString(R.string.full_screen_media_viewer_voice_message)
             msg.msgType == "DOCUMENT" -> appString(R.string.contact_info_document)
             msg.msgType == "STICKER" -> appString(R.string.ui_chat_sticker)
@@ -3644,36 +3647,44 @@ class WaRealtimeService : Service() {
             state == "composing" -> TYPING_STATE_TYPING
             else -> ""
         }
-        typingExpiryJobs.remove(chatJid)?.cancel()
-        dao.updateChatTypingState(chatJid, text)
         // Groups: remember who is typing, so the typing bubble can show their name.
         val isGroupChat = chatJid.endsWith("@g.us")
-        if (isGroupChat && text.isNotBlank() && rawSender.isNotBlank()) {
-            val sender = canonicalizeAndMergeAlias(rawSender, altSender).ifBlank { rawSender }
-            val name = resolveSenderNameLocally(sender, altSender, "", chatJid).trim()
-            setTypingSenderName(chatJid, name.takeIf {
-                DeviceContactFallbackResolver.isUsableDisplayName(it, sender, altSender)
-            }.orEmpty())
+        val sender = if (isGroupChat) typingSender(rawSender, altSender) else ""
+        val name = if (isGroupChat && text.isNotBlank() && rawSender.isNotBlank()) {
+            resolveSenderNameLocally(sender, altSender, "", chatJid).trim()
+                .takeIf { DeviceContactFallbackResolver.isUsableDisplayName(it, sender, altSender) }.orEmpty()
         } else {
-            setTypingSenderName(chatJid, "")
+            ""
         }
+        setTyping(chatJid, sender, text, name)
         if (text.isNotBlank()) {
             // Shown until they stop ("paused"), their message arrives, or this safety timeout
             // passes without a fresh "typing" (they closed the app mid-sentence).
-            typingExpiryJobs[chatJid] = serviceScope.launch {
+            typingExpiryJobs[typingKey(chatJid, sender)] = serviceScope.launch {
                 delay(TYPING_SAFETY_TIMEOUT_MS)
-                dao.updateChatTypingState(chatJid, "")
-                setTypingSenderName(chatJid, "")
-                typingExpiryJobs.remove(chatJid)
+                typingExpiryJobs.remove(typingKey(chatJid, sender))
+                setTyping(chatJid, sender, "", "")
             }
         }
     }
 
+    private fun typingKey(chatJid: String, sender: String) = "$chatJid|$sender"
+
+    private suspend fun typingSender(sender: String, altSender: String): String =
+        if (sender.isBlank()) "" else canonicalizeAndMergeAlias(sender, altSender).ifBlank { sender }
+
+    /** Saves one person's state and shows whoever is still typing in that chat. */
+    private suspend fun setTyping(chatJid: String, sender: String, state: String, name: String) {
+        typingExpiryJobs.remove(typingKey(chatJid, sender))?.cancel()
+        val shown = typingPeople.update(chatJid, sender, state, name)
+        dao.updateChatTypingState(chatJid, shown?.state.orEmpty())
+        setTypingSenderName(chatJid, shown?.name.orEmpty())
+    }
+
     /** Their message arrived, so they're done typing it: drop the typing state right away. */
-    private suspend fun clearTypingOnIncomingMessage(chatJid: String) {
-        if (typingExpiryJobs.remove(chatJid)?.also { it.cancel() } == null) return
-        dao.updateChatTypingState(chatJid, "")
-        setTypingSenderName(chatJid, "")
+    private suspend fun clearTypingOnIncomingMessage(chatJid: String, senderJid: String) {
+        val sender = if (chatJid.endsWith("@g.us")) typingSender(stripJidDevice(senderJid), "") else ""
+        if (typingPeople.isTyping(chatJid, sender)) setTyping(chatJid, sender, "", "")
     }
 
     private suspend fun handleContactsSyncBatch(json: JSONObject) {
@@ -5768,30 +5779,6 @@ class WaRealtimeService : Service() {
             }
 
             // #557: Mute to the left of Reply. Same mute as in the chat menu, synced to WhatsApp.
-            if (policy.showMarkReadAction) {
-                val muteIntent = Intent(appCtx, NotificationActionReceiver::class.java).apply {
-                    action = NotificationActionReceiver.ACTION_MUTE
-                    data = android.net.Uri.parse("wupp://notif/mute/$notifId")
-                    putExtra(NotificationActionReceiver.EXTRA_CHAT_JID, chatJid)
-                    putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notifId)
-                }
-                val mutePendingIntent = PendingIntent.getBroadcast(
-                    appCtx,
-                    notifId,
-                    muteIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                val muteAction = NotificationCompat.Action.Builder(
-                    R.drawable.ic_stat_wupp,
-                    appString(R.string.notification_action_mute),
-                    mutePendingIntent
-                )
-                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MUTE)
-                    .setShowsUserInterface(false)
-                    .build()
-                builder.addAction(muteAction)
-            }
-
             if (policy.showReplyAction) {
                 val remoteInput = RemoteInput.Builder(NotificationActionReceiver.KEY_REPLY_TEXT)
                     .setLabel(appString(R.string.ui_full_screen_media_viewer_reply))
@@ -5846,6 +5833,30 @@ class WaRealtimeService : Service() {
                     .setShowsUserInterface(false)
                     .build()
                 builder.addAction(readAction)
+            }
+
+            if (policy.showMarkReadAction) {
+                val muteIntent = Intent(appCtx, NotificationActionReceiver::class.java).apply {
+                    action = NotificationActionReceiver.ACTION_MUTE
+                    data = android.net.Uri.parse("wupp://notif/mute/$notifId")
+                    putExtra(NotificationActionReceiver.EXTRA_CHAT_JID, chatJid)
+                    putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notifId)
+                }
+                val mutePendingIntent = PendingIntent.getBroadcast(
+                    appCtx,
+                    notifId,
+                    muteIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val muteAction = NotificationCompat.Action.Builder(
+                    R.drawable.ic_stat_wupp,
+                    appString(R.string.notification_action_mute),
+                    mutePendingIntent
+                )
+                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MUTE)
+                    .setShowsUserInterface(false)
+                    .build()
+                builder.addAction(muteAction)
             }
 
             if (!stealthCfg.notifyVibrateEnabled) {
