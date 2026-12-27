@@ -416,6 +416,14 @@ pub async fn handle_sdk_event(runtime: Arc<BridgeRuntime>, event: Arc<Event>, cl
         Event::HistorySync(lazy) => {
             process_history_sync(runtime, (**lazy).clone()).await;
         }
+        Event::ServerAck(ack) => {
+            if ack.class.as_deref().is_none_or(|c| c == "message") {
+                runtime.emit_json(
+                    "SERVER_ACK",
+                    json!({ "id": ack.id, "error": ack.error.as_deref().unwrap_or("") }),
+                );
+            }
+        }
         Event::Receipt(receipt) => {
             let rtype = match receipt.r#type {
                 ReceiptType::Delivered => "DELIVERED",

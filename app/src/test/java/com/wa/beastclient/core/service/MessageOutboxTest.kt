@@ -108,6 +108,9 @@ class MessageOutboxTest {
     @Test
     fun turnedDownWhileConnectedGivesUpOnTheThirdTry() {
         assertEquals(SendFailure.Rejected(1, giveUp = false), classifySendFailure(0, stillConnected = true))
+        // Not allowed to write to new people: never tried again on its own.
+        assertEquals(SendFailure.Rejected(1, giveUp = true), classifySendFailure(0, stillConnected = true, RefusedByServer("463")))
+        assertEquals(SendFailure.Rejected(1, giveUp = false), classifySendFailure(0, stillConnected = true, RefusedByServer("421")))
         assertEquals(SendFailure.Rejected(2, giveUp = false), classifySendFailure(1, stillConnected = true))
         assertEquals(SendFailure.Rejected(3, giveUp = true), classifySendFailure(2, stillConnected = true))
     }

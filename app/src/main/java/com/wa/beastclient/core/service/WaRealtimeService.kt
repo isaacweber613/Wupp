@@ -345,9 +345,10 @@ class WaRealtimeService : Service() {
     private val typingExpiryJobs = ConcurrentHashMap<String, Job>()
     private var postConnectSyncJob: Job? = null
     private var missingAvatarSyncJob: Job? = null
-    private val pendingReactions = ConcurrentHashMap<String, MutableList<JSONObject>>()
-    private val pendingPins = ConcurrentHashMap<String, JSONObject>()
-    private val pendingRevokes = ConcurrentHashMap<String, JSONObject>()
+    private val pendingReactions by lazy { EarlyEvents(getSharedPreferences("early_reactions", MODE_PRIVATE), perMessage = 16) }
+    private val pendingPins by lazy { EarlyEvents(getSharedPreferences("early_pins", MODE_PRIVATE)) }
+    private val pendingRevokes by lazy { EarlyEvents(getSharedPreferences("early_deletes", MODE_PRIVATE)) }
+    private var networkFollowUpJob: Job? = null
     private val chatAliasToCanonical = ConcurrentHashMap<String, String>()
     private val verifiedCleanDuplicateLids = ConcurrentHashMap.newKeySet<String>()
 
@@ -618,20 +619,15 @@ class WaRealtimeService : Service() {
     }
 
     private suspend fun drainPendingReactions(messageId: String) {
-        val queued = pendingReactions.remove(messageId) ?: return
-        for (rx in queued) {
-            handleReaction(rx)
-        }
+        pendingReactions.take(messageId).forEach { handleReaction(it) }
     }
 
     private suspend fun drainPendingPins(messageId: String) {
-        val queued = pendingPins.remove(messageId) ?: return
-        handleMessagePinInChat(queued)
+        pendingPins.take(messageId).forEach { handleMessagePinInChat(it) }
     }
 
     private suspend fun drainPendingRevokes(messageId: String) {
-        val queued = pendingRevokes.remove(messageId) ?: return
-        handleMessageRevoke(queued)
+        pendingRevokes.take(messageId).forEach { handleMessageRevoke(it) }
     }
 
     private suspend fun purgeExpiredEphemeralIfNeeded() {
@@ -1369,6 +1365,17 @@ class WaRealtimeService : Service() {
     private fun onDefaultNetworkAvailable(switched: Boolean) {
         val elapsed = SystemClock.elapsedRealtime()
         val connected = runCatching { Whatsbridge.isConnected() }.getOrDefault(false)
+        // A second switch right after the first (Wi-Fi, mobile data, Wi-Fi) used to be ignored, and
+        // the link then stayed on a dead network. Look again once the pause is over.
+        val wait = NETWORK_REACTION_GAP_MS - (elapsed - lastNetworkResetMs)
+        if (switched && lastNetworkResetMs > 0L && wait > 0L) {
+            networkFollowUpJob?.cancel()
+            networkFollowUpJob = serviceScope.launch {
+                delay(wait)
+                onDefaultNetworkAvailable(switched = true)
+            }
+            return
+        }
         val reaction = decideNetworkReaction(
             switched = switched,
             connected = connected,
@@ -1429,6 +1436,14 @@ class WaRealtimeService : Service() {
                             Log.i("WaBridgeRs", "[$mod] $msg")
                         }
                         com.wa.beastclient.core.logging.AppLogManager.log(lvl, "Bridge/$mod", msg)
+                    }
+                    return@NativeBridgeCallback
+                }
+                if (eventType == "SERVER_ACK") {
+                    // Not queued: a message being sent is waiting for it right now.
+                    runCatching {
+                        val json = JSONObject(payloadJson)
+                        MessageOutbox.onServerAnswer(json.optString("id"), json.optString("error"))
                     }
                     return@NativeBridgeCallback
                 }
@@ -2178,13 +2193,13 @@ class WaRealtimeService : Service() {
                 }
             }
             for (entity in msgList) {
-                if (pendingReactions.containsKey(entity.id)) {
+                if (entity.id in pendingReactions) {
                     drainPendingReactions(entity.id)
                 }
-                if (pendingPins.containsKey(entity.id)) {
+                if (entity.id in pendingPins) {
                     drainPendingPins(entity.id)
                 }
-                if (pendingRevokes.containsKey(entity.id)) {
+                if (entity.id in pendingRevokes) {
                     drainPendingRevokes(entity.id)
                 }
                 if (entity.isEphemeral && entity.ephemeralDuration > 0) {
@@ -2930,10 +2945,7 @@ class WaRealtimeService : Service() {
         }
         val existing = dao.getMessage(targetId)
         if (existing == null) {
-            if (pendingRevokes.size > 500) {
-                pendingRevokes.clear()
-            }
-            pendingRevokes[targetId] = json
+            pendingRevokes.add(targetId, json)
             return
         }
         if (StealthMatrixManager.config.value.keepsHistoryFor(existing.chatJid)) {
@@ -3100,14 +3112,7 @@ class WaRealtimeService : Service() {
         }
         val existing = dao.getMessage(targetId)
         if (existing == null) {
-            if (pendingReactions.size > 500) {
-                pendingReactions.clear()
-            }
-            pendingReactions.compute(targetId) { _, list ->
-                (list ?: mutableListOf()).apply {
-                    if (size < 16) add(json)
-                }
-            }
+            pendingReactions.add(targetId, json)
             return
         }
         if (summary.isNotBlank() || existing.chatJid.endsWith("@newsletter")) {
@@ -3140,10 +3145,7 @@ class WaRealtimeService : Service() {
 
         val existing = dao.getMessage(targetId)
         if (existing == null) {
-            if (pendingPins.size > 500) {
-                pendingPins.clear()
-            }
-            pendingPins[targetId] = json
+            pendingPins.add(targetId, json)
             return
         }
         dao.updateMessagePinnedStatus(

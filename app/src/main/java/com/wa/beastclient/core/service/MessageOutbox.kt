@@ -1,6 +1,7 @@
 package com.wa.beastclient.core.service
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import com.wa.beastclient.core.logging.AppLogManager
 import com.wa.beastclient.data.db.MessageEntity
@@ -9,6 +10,7 @@ import com.wa.beastclient.data.db.WaDao
 import com.wa.beastclient.data.db.WaUiDatabase
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.bridge.whatsbridge.Whatsbridge
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.File
 import kotlin.random.Random
@@ -359,7 +362,7 @@ object MessageOutbox {
                 }
                 // A backlog goes out a little apart rather than in one burst.
                 if (sentThisRound > 0) delay(backlogGapMs(Random.Default))
-                val error = runCatching { sendNow(context, dao, row.messageId, send) }.exceptionOrNull()
+                val error = runCatching { sendAndConfirm(context, dao, row.messageId, send) }.exceptionOrNull()
                 if (error == null) {
                     dao.markOutboxSent(row.messageId)
                     cleanUp(row)
@@ -367,7 +370,7 @@ object MessageOutbox {
                     continue
                 }
                 val stillConnected = canSendNow()
-                when (val outcome = classifySendFailure(row.attempts, stillConnected)) {
+                when (val outcome = classifySendFailure(row.attempts, stillConnected, error)) {
                     is SendFailure.ConnectionLost -> {
                         Log.i(TAG, "connection dropped while sending ${row.messageId}; will resend under the same id")
                         return@withLock
@@ -395,6 +398,44 @@ object MessageOutbox {
         retryJob = scope.launch {
             delay(delayMs)
             flush(context)
+        }
+    }
+
+    /** The server's answers we're waiting for, by message id: null = accepted, else its error code. */
+    private val serverAnswers = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<String?>>()
+
+    /** The engine itself waits this long for the same answer. */
+    private const val SERVER_ANSWER_MS = 30_000L
+
+    /** WhatsApp's server accepted ([error] blank) or refused a message. Called straight from the engine. */
+    fun onServerAnswer(messageId: String, error: String) {
+        serverAnswers.remove(messageId)?.complete(error.ifBlank { null })
+    }
+
+    /**
+     * Sends and waits until WhatsApp's server has it, so the tick means what it says. The engine
+     * reports success as soon as the message leaves the phone, also when the server refuses it.
+     */
+    private suspend fun sendAndConfirm(context: Context, dao: WaDao, messageId: String, send: OutboxSend) {
+        if (send.chatJid.endsWith("@newsletter")) return sendNow(context, dao, messageId, send)
+        val answer = CompletableDeferred<String?>()
+        serverAnswers[messageId] = answer
+        try {
+            sendNow(context, dao, messageId, send)
+            // Look at the connection while waiting: when it drops, no answer is coming.
+            val deadline = SystemClock.elapsedRealtime() + SERVER_ANSWER_MS
+            while (!answer.isCompleted && SystemClock.elapsedRealtime() < deadline) {
+                if (withTimeoutOrNull(1_000L) { answer.join() } == null) {
+                    check(canSendNow()) { "connection lost before WhatsApp confirmed it" }
+                }
+            }
+            if (answer.isCompleted) {
+                answer.await()?.let { throw RefusedByServer(it) }
+            } else {
+                AppLogManager.log("WARN", TAG, "no answer from WhatsApp for $messageId; counting it as sent")
+            }
+        } finally {
+            serverAnswers.remove(messageId)
         }
     }
 
@@ -497,7 +538,16 @@ internal sealed class SendFailure {
     data class Rejected(val attempts: Int, val giveUp: Boolean) : SendFailure()
 }
 
-internal fun classifySendFailure(previousAttempts: Int, stillConnected: Boolean): SendFailure {
+/** WhatsApp's server answered that it won't deliver the message. */
+internal class RefusedByServer(val code: String) : Exception("WhatsApp refused it (code $code)")
+
+/** 463: this account may not start chats with new people right now. Trying again only makes it worse. */
+private const val CODE_NO_NEW_CHATS = "463"
+
+internal fun classifySendFailure(previousAttempts: Int, stillConnected: Boolean, error: Throwable? = null): SendFailure {
+    if (error is RefusedByServer && error.code == CODE_NO_NEW_CHATS) {
+        return SendFailure.Rejected(previousAttempts + 1, giveUp = true)
+    }
     if (!stillConnected) return SendFailure.ConnectionLost
     val attempts = previousAttempts + 1
     return SendFailure.Rejected(attempts, giveUp = attempts >= MessageOutbox.MAX_ATTEMPTS)
