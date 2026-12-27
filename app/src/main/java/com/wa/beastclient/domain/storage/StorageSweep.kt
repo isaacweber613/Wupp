@@ -107,7 +107,7 @@ object StorageSweep {
     }
 
     /** A favourite normally has its own copy, but points at the chat's file if copying failed. */
-    private fun favoriteStickerFiles(dataDir: File): List<String> {
+    internal fun favoriteStickerFiles(dataDir: File): List<String> {
         val text = File(dataDir, "stickers/favorites/manifest.json").takeIf { it.isFile }?.readText()?.trim().orEmpty()
         val paths = ArrayList<String>()
         fun collect(value: Any?) {
@@ -182,6 +182,12 @@ internal suspend fun deleteWithFiles(context: Context, dao: WaDao, paths: List<S
     delete()
     if (paths.isEmpty()) return
     val stillUsed = dao.getAllMediaPaths().mapTo(HashSet(), ::storageKey)
+    // A favorite sticker whose own copy failed still points at the chat's file.
+    // When that list can't be read, nothing is deleted.
+    val favorites = runCatching {
+        AccountManager.accounts.value.flatMap { StorageSweep.favoriteStickerFiles(AccountManager.dataDir(context, it.id)) }
+    }.getOrElse { return }
+    stillUsed += favorites
     paths.distinct().filter { storageKey(it) !in stillUsed && !isVaultPath(it) }.forEach { path ->
         runCatching { ownedFile(context, path)?.delete() }
     }

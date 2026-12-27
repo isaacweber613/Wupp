@@ -6901,14 +6901,15 @@ class WaRealtimeService : Service() {
                         optionsJson = JSONArray(picked).toString(),
                         updatedAt = System.currentTimeMillis()
                     )
-                    val voteId = Whatsbridge.votePoll(pollId, JSONArray(options).toString())
+                    val vote = { Whatsbridge.votePoll(pollId, JSONArray(options).toString()) }
                     if (dao.getPoll(pollId)?.chatJid?.endsWith("@newsletter") == true) {
-                        val before = dao.applyChannelVote(mine(options))
-                        MessageOutbox.refusal(voteId)?.let { code ->
+                        var before = emptyList<String>()
+                        MessageOutbox.sendForRefusal(send = { vote() }, sent = { before = dao.applyChannelVote(mine(options)) })?.let { code ->
                             dao.applyChannelVote(mine(before))
                             error("vote failed: refused by WhatsApp ($code)")
                         }
                     } else {
+                        vote()
                         dao.applyPollVote(mine(options))
                     }
                     Unit

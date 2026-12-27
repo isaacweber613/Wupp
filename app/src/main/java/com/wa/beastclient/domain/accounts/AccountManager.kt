@@ -224,24 +224,25 @@ object AccountManager {
         init(context)
         val cleanId = sanitizeAccountId(accountId)
         if (cleanId == _activeAccountId.value || cleanId == DEFAULT_ACCOUNT_ID) return false
+        val appCtx = context.applicationContext
         synchronized(this) {
             val filtered = _accounts.value.filterNot { it.id == cleanId }
             if (filtered.size == _accounts.value.size || filtered.isEmpty()) return false
             _accounts.value = filtered
             persistLocked(registryPrefs(context), filtered, _activeAccountId.value)
+            // Still under the lock, because the next new account may get this id again. The files are
+            // only moved aside here: deleting gigabytes takes long and can be cut off halfway.
+            // Whatever is left in the removed folder is finished by the next cleanup.
+            val dir = File(appCtx.filesDir, "accounts/$cleanId")
+            val aside = File(removedAccountsDir(appCtx).apply { mkdirs() }, "${cleanId}_${System.currentTimeMillis()}")
+            if (dir.exists() && !dir.renameTo(aside)) runCatching { dir.deleteRecursively() }
+            // Every setting kept per account, by the ending [scopedPrefsName] gives it.
+            val ending = "${scopedPrefsName("", cleanId)}.xml"
+            File(appCtx.filesDir.parentFile, "shared_prefs").list().orEmpty().filter { it.endsWith(ending) }.forEach { name ->
+                runCatching { appCtx.deleteSharedPreferences(name.removeSuffix(".xml")) }
+            }
         }
-        val appCtx = context.applicationContext
-        // Moved aside first: deleting gigabytes can be cut off halfway, and the next new account may
-        // get this id again. Whatever is left in the removed folder is finished by the next cleanup.
-        val dir = File(appCtx.filesDir, "accounts/$cleanId")
-        val aside = File(removedAccountsDir(appCtx).apply { mkdirs() }, "${cleanId}_${System.currentTimeMillis()}")
-        if (dir.exists() && !dir.renameTo(aside)) runCatching { dir.deleteRecursively() }
         deleteRemovedAccounts(appCtx)
-        // Every setting kept per account, by the ending [scopedPrefsName] gives it.
-        val ending = "${scopedPrefsName("", cleanId)}.xml"
-        File(appCtx.filesDir.parentFile, "shared_prefs").list().orEmpty().filter { it.endsWith(ending) }.forEach { name ->
-            runCatching { appCtx.deleteSharedPreferences(name.removeSuffix(".xml")) }
-        }
         return true
     }
 

@@ -140,4 +140,21 @@ class MessageOutboxTest {
     fun callNetworkEventsTravelOnTheCallChannel() {
         assertEquals(RealtimeEventRoute.CALL, resolveEventChannelRoute("CALL_NETWORK"))
     }
+
+    @Test
+    fun aRefusalFasterThanTheSendItselfStillCounts() = kotlinx.coroutines.runBlocking {
+        var kept = false
+        val code = MessageOutbox.sendForRefusal(
+            send = { MessageOutbox.onServerAnswer("vote1", "479"); "vote1" },
+            sent = { kept = true }
+        )
+        assertEquals("479", code)
+        assertTrue(kept)
+    }
+
+    @Test
+    fun aRefusalAfterTheSendCountsAndAnAcceptedOneIsNull() = kotlinx.coroutines.runBlocking {
+        assertEquals("400", MessageOutbox.sendForRefusal({ "vote2" }) { MessageOutbox.onServerAnswer("vote2", "400") })
+        assertNull(MessageOutbox.sendForRefusal({ "vote3" }) { MessageOutbox.onServerAnswer("vote3", "") })
+    }
 }
