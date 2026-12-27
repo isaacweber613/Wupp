@@ -2627,4 +2627,12 @@
         <item quantity="many">%d miembros</item>
         <item quantity="other">%d miembros</item>
     </plurals>
+    <string name="mods_status_speeds">Velocidades de video</string>
+    <string name="status_video_speed">Velocidad de reproducción</string>
+    <string name="status_muted_updates">Actualizaciones silenciadas</string>
+    <string name="status_mute_title">¿Silenciar los estados de %1$s?</string>
+    <string name="status_mute_text">Pasarán a Actualizaciones silenciadas.</string>
+    <string name="status_unmute_title">¿Dejar de silenciar los estados de %1$s?</string>
+    <string name="status_unmute_text">Volverán a verse con los demás.</string>
+    <string name="mods_show_communities">Mostrar la pestaña Comunidades</string>
 </resources>

@@ -976,7 +976,7 @@ impl VoipRegistry {
             // Sleep briefly when video playout isn't attached yet so JVM decoder threads don't busy-spin.
             runtime
                 .rt
-                .block_on(tokio::time::sleep(Duration::from_millis(25)));
+                .block_on(async { tokio::time::sleep(Duration::from_millis(25)).await });
             return None;
         };
 

@@ -2653,4 +2653,12 @@
         <item quantity="many">%d عضوًا</item>
         <item quantity="other">%d عضو</item>
     </plurals>
+    <string name="mods_status_speeds">سرعات الفيديو</string>
+    <string name="status_video_speed">سرعة التشغيل</string>
+    <string name="status_muted_updates">التحديثات المكتومة</string>
+    <string name="status_mute_title">كتم تحديثات حالة %1$s؟</string>
+    <string name="status_mute_text">ستنتقل إلى التحديثات المكتومة.</string>
+    <string name="status_unmute_title">إلغاء كتم تحديثات حالة %1$s؟</string>
+    <string name="status_unmute_text">ستظهر مع التحديثات الأخرى مجددًا.</string>
+    <string name="mods_show_communities">إظهار تبويب المجتمعات</string>
 </resources>

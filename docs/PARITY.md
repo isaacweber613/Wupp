@@ -47,15 +47,16 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Select, save or share many voice notes, photos and files at once | built | In a chat or on the media page of a contact; view-once is left out |
 | Replies, reactions, edits, delete for everyone, forwards, polls, pins | built | |
 | Voice and video calls | built | |
-| Post, view and reply to statuses | built | |
+| Post, view and reply to statuses | built | Swipe up to reply |
 | Disappearing messages, archive, mute, block, privacy settings | built | |
 | Chat lists, drafts, chat lock, app lock | built | |
 | Open and save view-once media | built | Works only when WhatsApp sends this device the keys. It often sends a notice without them, and then the photo opens only in the official app. Needs a real test. |
 | Create a group, add or remove people, admin rights, name, photo, description, leave | built | Tested with made-up chats only; needs a try on a real account |
+| Mute status updates, synced with the phone | built | Earlier mutes are fetched once |
 | Starred messages that sync | built | Stars set before linking show up only when WhatsApp sends them again |
 | Change your profile photo | built | Same |
 | Follow, leave and find channels | built | Suggestions, search and preview. Only when channels are turned on |
-| Community management | built | Create, add, remove and join groups, members, edit, leave, close |
+| Community management | built | Off until you turn on the Communities tab. Create, add, remove and join groups, members, edit, leave, close |
 | Events | built | Create, edit, cancel, answer, call link. A guest count is shown but cannot be set |
 | Receiving live location | built | Shows the position, last update and end. Moves after the first position use a group cipher the engine cannot read yet |
 | Sharing your live location | not possible | The engine has no live location cipher, and WhatsApp lists it as unsupported on linked devices of the Business app |
@@ -85,6 +86,7 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Your own name in the header | built |
 | Hidden chats opened from the title | built |
 | Photo corners slider | built |
+| Pause and speed buttons on video statuses | built, pick the speeds in settings |
 | Status splitter | built, 90 seconds per part |
 | Auto reply | built, once per person while it is on |
 | Back up and restore chats and media in one locked file | built, without the login |

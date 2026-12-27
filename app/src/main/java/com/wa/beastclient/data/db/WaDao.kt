@@ -242,8 +242,11 @@ interface WaDao {
     @Query("DELETE FROM messages WHERE chat_jid = :chatJid")
     suspend fun deleteMessagesForChat(chatJid: String)
 
-    @Query("DELETE FROM messages WHERE chat_jid = :chatJid AND timestamp <= :maxTimestamp")
-    suspend fun deleteMessagesForChatUpTo(chatJid: String, maxTimestamp: Long)
+    @Query(
+        "DELETE FROM messages WHERE chat_jid = :chatJid AND timestamp <= :maxTimestamp " +
+            "AND (:keepStarred = 0 OR id NOT IN (SELECT message_id FROM starred_messages))"
+    )
+    suspend fun deleteMessagesForChatUpTo(chatJid: String, maxTimestamp: Long, keepStarred: Boolean)
 
     @Query("DELETE FROM messages WHERE id = :messageId")
     suspend fun deleteMessageById(messageId: String)

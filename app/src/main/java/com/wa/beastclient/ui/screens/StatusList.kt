@@ -2,8 +2,10 @@ package com.wa.beastclient.ui.screens
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,10 +23,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +42,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,9 +50,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.wa.beastclient.R
+import com.wa.beastclient.core.service.WaRealtimeService
 import com.wa.beastclient.data.db.StatusEntity
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.contrastingContentColor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /** One piece of the ring around a status photo. */
 internal enum class RingPart { NEW, SEEN, DELETED }
@@ -95,16 +106,47 @@ internal fun StatusListHeader(onPrivacy: () -> Unit) {
 }
 
 @Composable
-internal fun StatusListLabel(@StringRes label: Int) {
-    Box(modifier = Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-        Text(stringResource(label), color = LocalWaColors.current.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+internal fun StatusListLabel(@StringRes label: Int, open: Boolean = true, onToggle: (() -> Unit)? = null) {
+    val color = LocalWaColors.current.textSecondary
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .then(if (onToggle != null) Modifier.clickable(onClick = onToggle).height(48.dp) else Modifier.height(40.dp))
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(stringResource(label), color = color, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        if (onToggle != null) {
+            Icon(if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = color)
+        }
     }
+}
+
+/** Asks before muting or unmuting someone's status updates. */
+@Composable
+internal fun StatusMuteDialog(jid: String, name: String, muted: Boolean, onDismiss: () -> Unit) {
+    val colors = LocalWaColors.current
+    val context = LocalContext.current.applicationContext
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.elevatedBar,
+        title = { Text(stringResource(if (muted) R.string.status_unmute_title else R.string.status_mute_title, name), color = colors.textPrimary, fontSize = 20.sp) },
+        text = { Text(stringResource(if (muted) R.string.status_unmute_text else R.string.status_mute_text), color = colors.textSecondary, fontSize = 15.sp) },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                // Outlives the dialog, so closing it doesn't cancel the change.
+                CoroutineScope(Dispatchers.IO).launch { WaRealtimeService.setStatusMuted(context, jid, !muted) }
+            }) { Text(stringResource(if (muted) R.string.call_unmute else R.string.per_chat_quick_controls_mute), color = colors.brightGreen) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel), color = colors.textSecondary) } }
+    )
 }
 
 /**
  * A row of the status list: the newest update as a round picture, a ring with one piece per
  * update, the name and the time. [fallback] draws the profile photo when an update has no picture.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun StatusListRow(
     name: String,
@@ -113,13 +155,14 @@ internal fun StatusListRow(
     ring: List<RingPart>,
     picture: StatusEntity?,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     onAdd: (() -> Unit)? = null,
     fallback: @Composable () -> Unit
 ) {
     val colors = LocalWaColors.current
     val image = rememberStatusCardImage(picture)
     Row(
-        modifier = Modifier.fillMaxWidth().height(77.dp).clickable(onClick = onClick).padding(start = 12.dp, end = 16.dp),
+        modifier = Modifier.fillMaxWidth().height(77.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(start = 12.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(modifier = Modifier.size(56.dp), contentAlignment = Alignment.Center) {

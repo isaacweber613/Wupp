@@ -653,6 +653,34 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeMuteChat
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeMuteStatus<'a>(
+    mut env: JNIEnv<'a>,
+    _cls: JClass<'a>,
+    jid: JString<'a>,
+    muted: jboolean,
+) {
+    let j = jstr(&mut env, &jid);
+    let Some(rt) = get_rt(&mut env) else { return };
+    if let Err(e) = rt
+        .rt
+        .block_on(messaging::set_status_mute_remote(&rt, &j, muted != JNI_FALSE))
+    {
+        throw_rt(&mut env, &e);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeImportStatusMutes<'a>(
+    mut env: JNIEnv<'a>,
+    _cls: JClass<'a>,
+) {
+    let Some(rt) = get_rt(&mut env) else { return };
+    if let Err(e) = rt.rt.block_on(messaging::import_status_mutes(&rt)) {
+        throw_rt(&mut env, &e);
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeArchiveChat<'a>(
     mut env: JNIEnv<'a>,
     _cls: JClass<'a>,
@@ -1076,20 +1104,24 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSendStat
     author_jid: JString<'a>,
     status_id: JString<'a>,
     reply_text: JString<'a>,
-    _orig_type: JString<'a>,
     orig_body: JString<'a>,
-    _is_from_me: jboolean,
-) {
+) -> jstring {
     let a = jstr(&mut env, &author_jid);
     let sid = jstr(&mut env, &status_id);
     let txt = jstr(&mut env, &reply_text);
     let ob = jstr(&mut env, &orig_body);
-    let Some(rt) = get_rt(&mut env) else { return };
-    if let Err(e) = rt
+    let Some(rt) = get_rt(&mut env) else {
+        return std::ptr::null_mut();
+    };
+    match rt
         .rt
         .block_on(messaging::send_status_reply(&rt, &a, &sid, &txt, &ob))
     {
-        throw_rt(&mut env, &e);
+        Ok(id) => new_jstr(&mut env, &id),
+        Err(e) => {
+            throw_rt(&mut env, &e);
+            std::ptr::null_mut()
+        }
     }
 }
 

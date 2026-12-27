@@ -321,6 +321,12 @@ object Whatsbridge {
     fun muteChat(chatJid: String, muted: Boolean) = nativeMuteChat(chatJid, muted)
 
     @JvmStatic
+    fun muteStatus(jid: String, muted: Boolean) = nativeMuteStatus(jid, muted)
+
+    @JvmStatic
+    fun importStatusMutes() = nativeImportStatusMutes()
+
+    @JvmStatic
     fun archiveChat(chatJid: String, archived: Boolean) = nativeArchiveChat(chatJid, archived)
 
     @JvmStatic
@@ -454,10 +460,8 @@ object Whatsbridge {
         authorJid: String,
         statusId: String,
         replyText: String,
-        origType: String,
-        origBody: String,
-        isFromMe: Boolean
-    ) = nativeSendStatusReply(authorJid, statusId, replyText, origType, origBody, isFromMe)
+        origBody: String
+    ): String = nativeSendStatusReply(authorJid, statusId, replyText, origBody)
 
     @JvmStatic
     fun sendStatusReaction(authorJid: String, statusId: String, emoji: String) =
@@ -666,6 +670,8 @@ object Whatsbridge {
     )
     private external fun nativePinChat(chatJid: String, pinned: Boolean)
     private external fun nativeMuteChat(chatJid: String, muted: Boolean)
+    private external fun nativeMuteStatus(jid: String, muted: Boolean)
+    private external fun nativeImportStatusMutes()
     private external fun nativeArchiveChat(chatJid: String, archived: Boolean)
     private external fun nativeMarkReadManual(
         chatJid: String,
@@ -740,10 +746,8 @@ object Whatsbridge {
         authorJid: String,
         statusId: String,
         replyText: String,
-        origType: String,
-        origBody: String,
-        isFromMe: Boolean
-    )
+        origBody: String
+    ): String
     private external fun nativeSendStatusReaction(
         authorJid: String,
         statusId: String,

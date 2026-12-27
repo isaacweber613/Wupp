@@ -2631,4 +2631,12 @@
         <item quantity="many">%d membres</item>
         <item quantity="other">%d membres</item>
     </plurals>
+    <string name="mods_status_speeds">Vitesses des vidéos</string>
+    <string name="status_video_speed">Vitesse de lecture</string>
+    <string name="status_muted_updates">Mises à jour en sourdine</string>
+    <string name="status_mute_title">Mettre en sourdine les statuts de %1$s ?</string>
+    <string name="status_mute_text">Ils passent dans Mises à jour en sourdine.</string>
+    <string name="status_unmute_title">Réactiver les statuts de %1$s ?</string>
+    <string name="status_unmute_text">Ils réapparaissent avec les autres.</string>
+    <string name="mods_show_communities">Afficher l\'onglet Communautés</string>
 </resources>

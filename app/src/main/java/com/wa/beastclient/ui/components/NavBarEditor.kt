@@ -57,8 +57,10 @@ import androidx.compose.ui.unit.sp
 import sh.calvin.reorderable.ReorderableColumn
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
+import com.wa.beastclient.domain.appearance.ModsOptions
 import com.wa.beastclient.domain.appearance.mergeNavTabSubset
 import com.wa.beastclient.domain.appearance.sanitizeNavTabOrder
+import com.wa.beastclient.ui.COMMUNITIES_TAB_ID
 import com.wa.beastclient.ui.theme.LocalWaColors
 
 /** Icon shown for a bottom bar tab, shared by the bar and its editor. */
@@ -112,7 +114,9 @@ fun NavBarEditorDialog(
     val haptics = LocalHapticFeedback.current
     val appearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
 
-    val savedRows = sanitizeNavTabOrder(appearance.navTabOrder).filter { it != 6 || channelsAvailable }
+    val showCommunities = ModsOptions.config.collectAsStateWithLifecycle().value.showCommunities
+    val savedRows = sanitizeNavTabOrder(appearance.navTabOrder)
+        .filter { (it != 6 || channelsAvailable) && (it != COMMUNITIES_TAB_ID || showCommunities) }
     var rows by remember { mutableStateOf(savedRows) }
     var dragging by remember { mutableStateOf(false) }
     LaunchedEffect(savedRows) {

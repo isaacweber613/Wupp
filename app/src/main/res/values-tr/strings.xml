@@ -2614,4 +2614,12 @@
         <item quantity="one">%d üye</item>
         <item quantity="other">%d üye</item>
     </plurals>
+    <string name="mods_status_speeds">Video hızları</string>
+    <string name="status_video_speed">Oynatma hızı</string>
+    <string name="status_muted_updates">Sessize alınan güncellemeler</string>
+    <string name="status_mute_title">%1$s kişisinin durum güncellemeleri sessize alınsın mı?</string>
+    <string name="status_mute_text">Sessize alınan güncellemelere taşınır.</string>
+    <string name="status_unmute_title">%1$s kişisinin durum güncellemelerinin sesi açılsın mı?</string>
+    <string name="status_unmute_text">Yeniden diğer güncellemelerle birlikte görünür.</string>
+    <string name="mods_show_communities">Topluluklar sekmesini göster</string>
 </resources>

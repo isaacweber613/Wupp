@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.8.1] - 2026-12-26
+
+### ✨ New
+- Swipe up on a status to reply. The keyboard opens right away.
+- Video statuses have a pause button and a speed button. Pick the speeds in Tealo settings > Status.
+- Mute someone's status updates: press and hold them in the list, or use the menu while watching. People you muted in WhatsApp are muted here too.
+- The Communities tab is now hidden. Turn it on in Tealo settings > Home screen.
+
+### 🐛 Fixes
+- A status stops when you leave the app.
+- Replying to a status sends only your reply. Before, an extra message with an internal ID went out too.
+- Clearing or deleting a chat on the phone keeps messages that came after it, and starred ones when you chose to keep them.
+- A video call could close the app before the first picture arrived.
+- When WhatsApp resends old account actions, an old "clear chat" can no longer delete newer messages.
+
 ## [0.8.0] - 2026-12-25
 
 ### ✨ New

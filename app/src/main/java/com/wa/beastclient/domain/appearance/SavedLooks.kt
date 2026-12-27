@@ -44,7 +44,7 @@ object SavedLooks {
         StealthMatrixManager.applyLook(look.settings)
         HomeAppearanceManager.importPortable(look.home)
         // Opening locked chats from the title is a choice about privacy, not about looks.
-        ModsOptions.update { now -> modsFromMap(look.mods).copy(titleOpensLocked = now.titleOpensLocked) }
+        ModsOptions.update { now -> modsFromMap(look.mods).copy(titleOpensLocked = now.titleOpensLocked, statusSpeeds = now.statusSpeeds, showCommunities = now.showCommunities) }
     }
 
     fun delete(look: SavedLook) = set(_looks.value - look)
