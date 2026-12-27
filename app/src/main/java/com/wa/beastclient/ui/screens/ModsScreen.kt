@@ -115,6 +115,9 @@ import com.wa.beastclient.domain.appearance.HomeAppearanceConfig
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.appearance.ModsConfig
 import com.wa.beastclient.domain.appearance.ModsOptions
+import com.wa.beastclient.ui.COMMUNITIES_TAB_ID
+import com.wa.beastclient.ui.components.setNavTabVisible
+import com.wa.beastclient.domain.appearance.StatusSpeeds
 import com.wa.beastclient.domain.appearance.SavedLooks
 import com.wa.beastclient.domain.contacts.DeviceContactFallbackResolver
 import com.wa.beastclient.domain.security.AppLockManager
@@ -180,7 +183,7 @@ private enum class ModsPage(@StringRes val title: Int, val parent: ModsPage? = n
 
 private enum class ModsDialog {
     APP_LOCK, EMOJI, BACKUP, RESTORE, REACTIONS, HOME_LAYOUT, CALLS, NAME, RESET,
-    CALL_SETUP, STATUS_KEEP, READ_SCOPE, READ_POSITION, HIDE_BANNER, HOME_WALLPAPER, HIDE_MEDIA,
+    CALL_SETUP, STATUS_KEEP, STATUS_SPEEDS, READ_SCOPE, READ_POSITION, HIDE_BANNER, HOME_WALLPAPER, HIDE_MEDIA,
     CHAT_BACKUP, CHAT_RESTORE, SAVE_LOOK, ONLINE_PEOPLE, REPLY_TEXT, LOGS, LIMITS, RECORDING, VIEW_ONCE_TRY, VIEW_ONCE_ON, VIEW_ONCE_OFF
 }
 
@@ -285,7 +288,7 @@ internal fun ModsScreen(
                         )
                         ModsPage.PRIVACY -> PrivacyPage(stealth, setStealth, appLock.allowScreenshots, bridge.isAndroidCompanion, viewModel::setOfflineMode) { dialog = it }
                         ModsPage.CALLS -> CallsPage(stealth, setStealth, viewModel) { dialog = it }
-                        ModsPage.STATUS -> StatusPage(stealth, setStealth) { dialog = it }
+                        ModsPage.STATUS -> StatusPage(mods, stealth, setStealth) { dialog = it }
                         ModsPage.SAVED -> SavedPage(stealth, setStealth, links) { dialog = it }
                         ModsPage.NOTIFY -> NotifyPage(stealth, setStealth) { dialog = it }
                         ModsPage.AUTO_REPLY -> AutoReplyPage(autoReply) { dialog = it }
@@ -377,6 +380,11 @@ internal fun ModsScreen(
             options = StealthMatrixManager.STATUS_KEEP_HOURS_OPTIONS.map { it to statusKeepLabel(it) },
             selected = stealth.statusKeepHours,
             onSelect = { hours -> setStealth { it.copy(statusKeepHours = hours) } },
+            onDismiss = close
+        )
+        ModsDialog.STATUS_SPEEDS -> SpeedsDialog(
+            picked = mods.statusSpeeds,
+            onToggle = { speed -> ModsOptions.update { it.copy(statusSpeeds = StatusSpeeds.toggle(speed, it.statusSpeeds)) } },
             onDismiss = close
         )
         ModsDialog.READ_SCOPE -> SettingsChoiceDialog(
@@ -623,7 +631,7 @@ private fun CallsPage(
 }
 
 @Composable
-private fun StatusPage(s: GlobalStealthConfig, set: ((GlobalStealthConfig) -> GlobalStealthConfig) -> Unit, show: (ModsDialog) -> Unit) {
+private fun StatusPage(mods: ModsConfig, s: GlobalStealthConfig, set: ((GlobalStealthConfig) -> GlobalStealthConfig) -> Unit, show: (ModsDialog) -> Unit) {
     Card {
         SwitchRow(R.string.mods_status_cards, R.string.mods_status_cards_sub, !s.statusVerticalLayout) { on -> set { it.copy(statusVerticalLayout = !on) } }
         RowDivider()
@@ -636,6 +644,8 @@ private fun StatusPage(s: GlobalStealthConfig, set: ((GlobalStealthConfig) -> Gl
         }
         RowDivider()
         SwitchRow(R.string.settings_status_auto_advance_title, null, s.statusAutoAdvance) { on -> set { it.copy(statusAutoAdvance = on) } }
+        RowDivider()
+        ValueRow(R.string.mods_status_speeds, mods.statusSpeeds.joinToString(", ") { StatusSpeeds.label(it) }) { show(ModsDialog.STATUS_SPEEDS) }
         RowDivider()
         ValueRow(R.string.settings_status_keep_title, statusKeepLabel(s.statusKeepHours)) { show(ModsDialog.STATUS_KEEP) }
     }
@@ -908,6 +918,11 @@ private fun HomePage(
     Card {
         SwitchRow(R.string.mods_separate_groups, R.string.mods_separate_groups_sub, s.separateGroupsAndChats) { on -> set { it.copy(separateGroupsAndChats = on) } }
         RowDivider()
+        SwitchRow(R.string.mods_show_communities, null, mods.showCommunities) { on ->
+            ModsOptions.update { it.copy(showCommunities = on) }
+            if (on) setNavTabVisible(COMMUNITIES_TAB_ID, visible = true) {}
+        }
+        RowDivider()
         SwitchRow(R.string.settings_look_compact_rows_title, null, s.compactChatRows) { on -> set { it.copy(compactChatRows = on) } }
         RowDivider()
         SwitchRow(R.string.mods_swipe_chats, R.string.mods_swipe_chats_sub, mods.swipeChats) { on -> ModsOptions.update { it.copy(swipeChats = on) } }
@@ -1083,7 +1098,7 @@ internal fun homeHeaderTitle(mods: ModsConfig, ownName: String): String {
 private fun HeaderPreview(mods: ModsConfig, s: GlobalStealthConfig, home: HomeAppearanceConfig, ownName: String) {
     TopTabsHomeHeader(
         title = homeHeaderTitle(mods, ownName),
-        tabs = resolveHomeTabOrder(s.separateGroupsAndChats, false, home.hiddenNavTabs, home.navTabOrder),
+        tabs = resolveHomeTabOrder(s.separateGroupsAndChats, false, if (mods.showCommunities) home.hiddenNavTabs else home.hiddenNavTabs + COMMUNITIES_TAB_ID, home.navTabOrder),
         currentTab = 0,
         livePosition = null,
         unreadChats = 7,
@@ -1435,6 +1450,34 @@ private fun TextDialog(title: String, current: String, onDismiss: () -> Unit, on
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel), color = colors.textSecondary) } }
+    )
+}
+
+/** Tick the speeds the button on a video status steps through. */
+@Composable
+private fun SpeedsDialog(picked: List<Float>, onToggle: (Float) -> Unit, onDismiss: () -> Unit) {
+    val colors = LocalWaColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.elevatedBar,
+        title = { Text(stringResource(R.string.mods_status_speeds), color = colors.textPrimary) },
+        text = {
+            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                items(StatusSpeeds.ALL) { speed ->
+                    val on = speed in picked
+                    // The last one can't be turned off.
+                    val canChange = !on || picked.size > 1
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = canChange) { onToggle(speed) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = on, enabled = canChange, onCheckedChange = { onToggle(speed) })
+                        Text(StatusSpeeds.label(speed), color = colors.textPrimary, fontSize = 16.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_done), color = colors.brightGreen) } }
     )
 }
 

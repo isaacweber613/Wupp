@@ -261,6 +261,8 @@ import com.wa.beastclient.domain.drafts.ChatDraftManager
 import com.wa.beastclient.domain.mentions.UnreadMentionManager
 import com.wa.beastclient.domain.appearance.HomeAppearanceConfig
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
+import com.wa.beastclient.core.service.MutedStatuses
+import com.wa.beastclient.ui.COMMUNITIES_TAB_ID
 import com.wa.beastclient.domain.appearance.ModsOptions
 import com.wa.beastclient.ui.icons.StockIcons
 import com.wa.beastclient.ui.theme.LocalTealLook
@@ -815,7 +817,9 @@ fun HomeScreen(
     val backdropState = rememberWuppBackdropState()
     val homeAppearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
     // Tabs on top have no You tab; Settings opens from the menu there.
-    val hiddenHomeTabs = if (homeAppearance.layoutPreset == HomeLayoutPreset.TOP_TABS) homeAppearance.hiddenNavTabs + 3 else homeAppearance.hiddenNavTabs
+    val showCommunities = ModsOptions.config.collectAsStateWithLifecycle().value.showCommunities
+    val hiddenNavTabs = if (showCommunities) homeAppearance.hiddenNavTabs else homeAppearance.hiddenNavTabs + COMMUNITIES_TAB_ID
+    val hiddenHomeTabs = if (homeAppearance.layoutPreset == HomeLayoutPreset.TOP_TABS) hiddenNavTabs + 3 else hiddenNavTabs
     val activeTabOrder = remember(
         stealth.separateGroupsAndChats,
         showChannelsTab,
@@ -938,8 +942,11 @@ fun HomeScreen(
         }?.avatarPath
     }
     val ownPhotoPath = ownChatPhotoPath ?: rememberOwnPhotoFile(bridgeStatus.ownJid, bridgeStatus.isLoggedIn)
-    val hasNewStatus = remember(statuses, bridgeStatus.ownJid) {
-        statuses.any { !it.isViewed && !isOwnStatusSender(it.senderJid, bridgeStatus.ownJid) }
+    val newStatusContext = LocalContext.current
+    remember(newStatusContext) { MutedStatuses.ensureLoaded(newStatusContext) }
+    val mutedPeople by MutedStatuses.people.collectAsStateWithLifecycle()
+    val hasNewStatus = remember(statuses, bridgeStatus.ownJid, mutedPeople) {
+        statuses.any { !it.isViewed && !isOwnStatusSender(it.senderJid, bridgeStatus.ownJid) && !MutedStatuses.isMuted(mutedPeople, it.senderJid) }
     }
     com.wa.beastclient.ui.theme.WhiteStatusBarIcons(topTabsHome && LocalTealLook.current && !modsOpen)
     // With a Home wallpaper the picture runs under the top bar too, so the bar goes see-through (#461).
@@ -1896,7 +1903,7 @@ fun HomeScreen(
                 classicMode = stealth.classicFlatLook || homeAppearance.navBarStyle == HomeNavStyle.DOCKED_BAR,
                 showLabels = homeAppearance.showNavLabels && homeAppearance.navBarStyle != HomeNavStyle.COMPACT_ICONS,
                 compactIcons = homeAppearance.navBarStyle == HomeNavStyle.COMPACT_ICONS,
-                hiddenNavTabs = homeAppearance.hiddenNavTabs,
+                hiddenNavTabs = hiddenNavTabs,
                 navTabOrder = homeAppearance.navTabOrder,
                 onMoveTab = { tabId, step ->
                     HomeAppearanceManager.update { cfg ->
@@ -2974,6 +2981,8 @@ fun HomeScreen(
             buildContactStatusSummaries(initialContacts, com.wa.beastclient.core.service.LocallySeenStatuses.ids.value).map { it.senderKey }
         }
         val preferPhonebookStatusNames = stealth.preferPhonebookContactNames
+        // Only muted people play after a muted one, and only the others after the rest.
+        val mutedAtOpen = remember(st.id) { MutedStatuses.people.value }
         val statusGroups = remember(statuses, allChats, allContacts, preferPhonebookStatusNames, bridgeStatus.ownJid, myStatusLabel, st.id, lockedSenderOrder) {
             val (chatsByJid, chatsByUser) = buildStatusChatLookup(allChats)
             val (contactsByJid, contactsByUser) = buildStatusContactLookup(allContacts)
@@ -3011,7 +3020,10 @@ fun HomeScreen(
                 val ownItems = ownStatuses.ifEmpty { listOf(st) }
                 listOf(toStatusGroup(normalizeStatusSenderJid(st.senderJid), ownItems, isOwn = true))
             } else {
-                val bySender = contactStatuses.groupBy { normalizeStatusSenderJid(it.senderJid) }
+                val openedMuted = MutedStatuses.isMuted(mutedAtOpen, st.senderJid)
+                val bySender = contactStatuses
+                    .filter { MutedStatuses.isMuted(mutedAtOpen, it.senderJid) == openedMuted }
+                    .groupBy { normalizeStatusSenderJid(it.senderJid) }
                 val rankBySender = lockedSenderOrder.withIndex().associate { it.value to it.index }
                 val groupsList = bySender.entries
                     .sortedBy { (senderJid, _) -> rankBySender[senderJid] ?: Int.MAX_VALUE }
@@ -4223,7 +4235,8 @@ private fun ChatsTabContent(
                     if (homeAppearance.showFilterChips && searchQuery.isBlank()) {
                         item(key = "filter_chips") {
                             val standardHome = homeAppearance.layoutPreset == HomeLayoutPreset.STANDARD
-                            val hasCommunityChats = standardHome && groupFilterMode == null &&
+                            val showCommunities = ModsOptions.config.collectAsStateWithLifecycle().value.showCommunities
+                            val hasCommunityChats = showCommunities && standardHome && groupFilterMode == null &&
                                 remember(allChats) { allChats.any { it.parentGroupJid.isNotBlank() } }
                             val hasLockedChats = remember(nonCommunityChats, hideLockedCurrently) {
                                 !hideLockedCurrently && nonCommunityChats.any { it.isLocked }
@@ -5668,6 +5681,13 @@ private fun UpdatesStatusTab(
     val statusContext = LocalContext.current
     remember(statusContext) { com.wa.beastclient.core.service.LocallySeenStatuses.ensureLoaded(statusContext) }
     val locallySeenStatuses by com.wa.beastclient.core.service.LocallySeenStatuses.ids.collectAsStateWithLifecycle()
+    remember(statusContext) { MutedStatuses.ensureLoaded(statusContext) }
+    val mutedPeople by MutedStatuses.people.collectAsStateWithLifecycle()
+    var showMuted by rememberSaveable { mutableStateOf(false) }
+    var muteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    muteTarget?.let { (jid, name) ->
+        StatusMuteDialog(jid = jid, name = name, muted = MutedStatuses.isMuted(mutedPeople, jid), onDismiss = { muteTarget = null })
+    }
     val (ownStatuses, contactStatuses) = remember(statuses, ownJid) {
         partitionOwnAndContactStatuses(
             statuses,
@@ -5805,25 +5825,34 @@ private fun UpdatesStatusTab(
                     ContactAvatar(jid = ownJid, avatarPath = ownAvatarPath, isGroup = false, size = 48.dp)
                 }
             }
-            val sections = groupedStatuses.partition { it.hasUnviewed }
+            val (mutedStatuses, otherStatuses) = groupedStatuses.partition { MutedStatuses.isMuted(mutedPeople, it.senderKey) }
+            val sections = otherStatuses.partition { it.hasUnviewed }
             listOf(
                 R.string.status_recent_updates to sections.first,
-                R.string.status_viewed_updates to sections.second
+                R.string.status_viewed_updates to sections.second,
+                R.string.status_muted_updates to mutedStatuses
             ).forEach { (label, people) ->
                 if (people.isEmpty()) return@forEach
-                item(key = "status_label_$label") { StatusListLabel(label) }
+                val foldable = label == R.string.status_muted_updates
+                val open = !foldable || showMuted || searchQuery.isNotBlank()
+                item(key = "status_label_$label") {
+                    if (foldable) StatusListLabel(label, open = open) { showMuted = !showMuted } else StatusListLabel(label)
+                }
+                if (!open) return@forEach
                 items(people, key = { "status_vert_${it.senderKey}" }) { summary ->
                     val st = summary.representativeStatus
                     val senderChat = resolveStatusSenderChat(st.senderJid, chatsByJid, chatsByUser)
                     val norm = normalizeStatusSenderJid(st.senderJid)
                     val senderContact = contactsByJid[st.senderJid] ?: contactsByJid[norm] ?: contactsByUser[norm.substringBefore("@").trim()]
+                    val name = resolveStatusDisplayName(st.senderJid, st.senderName, senderChat, senderContact, preferPhonebookNames)
                     StatusListRow(
-                        name = resolveStatusDisplayName(st.senderJid, st.senderName, senderChat, senderContact, preferPhonebookNames),
+                        name = name,
                         detail = detailOf(st, summary.latestTimestamp),
                         detailIsWarning = st.isRevoked,
                         ring = statusRingParts(summary.items) { it.isViewed || it.id in locallySeenStatuses },
                         picture = summary.items.last(),
-                        onClick = { onOpenStatus(st) }
+                        onClick = { onOpenStatus(st) },
+                        onLongClick = { muteTarget = st.senderJid to name }
                     ) {
                         ContactAvatar(jid = senderChat?.jid ?: st.senderJid, avatarPath = senderChat?.avatarPath, isGroup = false, size = 48.dp)
                     }
@@ -5896,7 +5925,7 @@ private fun UpdatesStatusTab(
                             videoRunning = cardVideosRunning
                         )
                     }
-                    items(groupedStatuses, key = { "status_card_${it.senderKey}" }) { summary ->
+                    items(groupedStatuses.sortedBy { MutedStatuses.isMuted(mutedPeople, it.senderKey) }, key = { "status_card_${it.senderKey}" }) { summary ->
                         val st = summary.representativeStatus
                         val senderChat = resolveStatusSenderChat(st.senderJid, chatsByJid, chatsByUser)
                         val norm = normalizeStatusSenderJid(st.senderJid)

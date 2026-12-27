@@ -111,4 +111,19 @@ class OutboxDaoTest {
         dao.enqueueOutgoingMessage(queued("3EB0C", 3_000), row("3EB0C", 3_000))
         assertEquals(listOf("3EB0A", "3EB0B", "3EB0C"), dao.getOutbox().map { it.messageId })
     }
+
+    @Test
+    fun clearingUpToAMomentKeepsNewerAndStarredMessages() = runBlocking {
+        listOf("old" to 1_000L, "star" to 2_000L, "new" to 9_000L).forEach { (id, ts) ->
+            dao.enqueueOutgoingMessage(queued(id, ts), row(id, ts))
+        }
+        dao.addStars(listOf(StarredMessageEntity("star", 1L)))
+        dao.deleteMessagesForChatUpTo(chat, 5_000L, keepStarred = true)
+        assertNull(dao.getMessage("old"))
+        assertNotNull(dao.getMessage("star"))
+        assertNotNull(dao.getMessage("new"))
+        dao.deleteMessagesForChatUpTo(chat, 5_000L, keepStarred = false)
+        assertNull(dao.getMessage("star"))
+        assertNotNull(dao.getMessage("new"))
+    }
 }

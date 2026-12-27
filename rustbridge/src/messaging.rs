@@ -2902,6 +2902,40 @@ pub async fn set_chat_mute_remote(
     }
 }
 
+/// Mutes or unmutes someone's status updates on all of the account's devices.
+pub async fn set_status_mute_remote(
+    runtime: &BridgeRuntime,
+    jid_str: &str,
+    muted: bool,
+) -> Result<(), String> {
+    let client = runtime
+        .client_arc()
+        .ok_or_else(|| "client not connected".to_string())?;
+    let jid = parse_jid_flexible(jid_str)?;
+    client
+        .chat_actions()
+        .set_user_status_mute(&jid, muted)
+        .await
+        .map_err(|e| format!("status mute failed: {e}"))
+}
+
+/// Asks once for everything saved under mutes and stars, for choices made before linking.
+/// The entries arrive as normal events; `events.rs` drops the replayed deletions.
+pub async fn import_status_mutes(runtime: &BridgeRuntime) -> Result<(), String> {
+    let client = runtime
+        .client_arc()
+        .ok_or_else(|| "client not connected".to_string())?;
+    let report = client
+        .resync_app_state_collection(whatsapp_rust::WAPatchName::RegularHigh)
+        .await
+        .map_err(|e| format!("status mute import failed: {e}"))?;
+    if report.all_synced() {
+        Ok(())
+    } else {
+        Err("status mute import did not finish".to_string())
+    }
+}
+
 pub async fn set_chat_archive_remote(
     runtime: &BridgeRuntime,
     chat_jid_str: &str,
@@ -3051,7 +3085,7 @@ pub async fn send_status_reply(
     status_id: &str,
     reply_text: &str,
     orig_body: &str,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let client = runtime
         .client_arc()
         .ok_or_else(|| "client not connected".to_string())?;
@@ -3072,11 +3106,11 @@ pub async fn send_status_reply(
 
     let mut msg = wa::Message::default();
     msg.extended_text_message = MessageField::some(ext);
-    client
+    let sent = client
         .send_message(author, msg)
         .await
         .map_err(|e| format!("status reply failed: {e}"))?;
-    Ok(())
+    Ok(sent.message_id.to_string())
 }
 
 pub async fn send_status_reaction(

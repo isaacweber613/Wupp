@@ -818,9 +818,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val hideLocked: Boolean
     )
 
-    /** True when the Communities tab is hidden, so communities join the chat/group lists. */
-    private val communitiesTabHidden = com.wa.beastclient.domain.appearance.HomeAppearanceManager.config
-        .map { COMMUNITIES_TAB_ID in it.hiddenNavTabs }
+    /**
+     * True when communities are on but their tab was taken off the bar, so they join the chat and
+     * group lists. With communities off (the default) they show nowhere.
+     */
+    private val communitiesTabHidden = combine(
+        com.wa.beastclient.domain.appearance.HomeAppearanceManager.config,
+        com.wa.beastclient.domain.appearance.ModsOptions.config
+    ) { home, mods -> mods.showCommunities && COMMUNITIES_TAB_ID in home.hiddenNavTabs }
         .distinctUntilChanged()
 
     /** The chats of the selected list, or null when no list is selected (or it was deleted). */

@@ -44,6 +44,8 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,10 +64,13 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -79,6 +84,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,11 +97,17 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.wa.beastclient.R
+import com.wa.beastclient.core.service.MutedStatuses
 import com.wa.beastclient.data.db.StatusEntity
+import com.wa.beastclient.domain.appearance.ModsOptions
+import com.wa.beastclient.domain.appearance.StatusSpeeds
 import com.wa.beastclient.ui.screens.ContactAvatar
+import com.wa.beastclient.ui.screens.StatusMuteDialog
 import com.wa.beastclient.ui.theme.LocalWuppShowSeconds
 import com.wa.beastclient.ui.theme.LocalWuppUse24Hour
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
@@ -246,6 +259,10 @@ fun FullScreenStatusViewer(
     val density = LocalDensity.current
     val dismissThresholdPx = remember(density) { with(density) { 120.dp.toPx() } }
     val verticalDragOffset = remember { Animatable(0f) }
+    val swipeUpPx = remember(density) { with(density) { 48.dp.toPx() } }
+    val swipeUps = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+    // Kept from one status to the next until the viewer closes.
+    var videoSpeed by remember { mutableStateOf(StatusSpeeds.start(ModsOptions.config.value.statusSpeeds)) }
 
     val storyIndices = remember(clampedInitialGroup, initialStoryIndex) {
         mutableStateMapOf<String, Int>().apply {
@@ -278,11 +295,13 @@ fun FullScreenStatusViewer(
                         var totalDx = 0f
                         var totalDy = 0f
                         var isDismissDrag = false
+                        var isSwipeUp = false
+                        var swipeUpSent = false
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                             if (!change.pressed) {
-                                if (isDismissDrag) {
+                                if (isDismissDrag || isSwipeUp) {
                                     change.consume()
                                 }
                                 break
@@ -290,12 +309,21 @@ fun FullScreenStatusViewer(
                             val delta = change.positionChange()
                             totalDx += delta.x
                             totalDy += delta.y
-                            if (!isDismissDrag) {
+                            if (!isDismissDrag && !isSwipeUp) {
                                 if (totalDy > touchSlop && totalDy > abs(totalDx) * 1.25f) {
                                     isDismissDrag = true
+                                } else if (-totalDy > touchSlop && -totalDy > abs(totalDx) * 1.25f) {
+                                    isSwipeUp = true
                                 } else if (abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy)) {
                                     // Horizontal swipe owns the gesture (pager/tap zones)
                                     break
+                                }
+                            }
+                            if (isSwipeUp) {
+                                change.consume()
+                                if (!swipeUpSent && -totalDy >= swipeUpPx) {
+                                    swipeUpSent = true
+                                    swipeUps.tryEmit(Unit)
                                 }
                             }
                             if (isDismissDrag) {
@@ -348,6 +376,9 @@ fun FullScreenStatusViewer(
                     group = group,
                     storyIndex = storyIndex,
                     isPageActive = isPageActive,
+                    swipeUps = swipeUps,
+                    videoSpeed = videoSpeed,
+                    onVideoSpeed = { videoSpeed = it },
                     allowSingleGroupHorizontalSwipe = nonEmptyGroups.size == 1 && group.items.size > 1,
                     downloadingStatusIds = downloadingStatusIds,
                     failedStatusIds = failedStatusIds,
@@ -397,6 +428,9 @@ private fun StatusGroupPage(
     group: StatusGroup,
     storyIndex: Int,
     isPageActive: Boolean,
+    swipeUps: Flow<Unit>,
+    videoSpeed: Float,
+    onVideoSpeed: (Float) -> Unit,
     allowSingleGroupHorizontalSwipe: Boolean,
     downloadingStatusIds: Set<String>,
     failedStatusIds: Map<String, String>,
@@ -422,6 +456,7 @@ private fun StatusGroupPage(
     var showOverflow by remember { mutableStateOf(false) }
     var isReplying by remember(current.id) { mutableStateOf(false) }
     var replyText by remember(current.id) { mutableStateOf("") }
+    var pausedByButton by remember(current.id) { mutableStateOf(false) }
     var liked by remember(current.id) { mutableStateOf(false) }
 
     var showViewers by remember(current.id) { mutableStateOf(false) }
@@ -430,7 +465,31 @@ private fun StatusGroupPage(
         else kotlinx.coroutines.flow.flowOf(emptyList())
     }.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    val isPaused = !isPageActive || isPressed || showOverflow || isReplying || showViewers
+    // Swipe up: reply, or on your own status see who viewed it.
+    val onSwipeUp by rememberUpdatedState {
+        when {
+            !isPageActive -> Unit
+            !group.isOwn -> isReplying = true
+            viewersFor != null -> showViewers = true
+        }
+    }
+    LaunchedEffect(swipeUps) { swipeUps.collect { onSwipeUp() } }
+
+    // Leaving the app stops the status; coming back goes on where it was.
+    val lifecycleState by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+        .currentStateFlow.collectAsStateWithLifecycle()
+    val inFront = lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    val mutedPeople by MutedStatuses.people.collectAsStateWithLifecycle()
+    var showMute by remember(current.id) { mutableStateOf(false) }
+    if (showMute) {
+        StatusMuteDialog(
+            jid = current.senderJid,
+            name = group.senderName.ifBlank { current.senderName },
+            muted = MutedStatuses.isMuted(mutedPeople, current.senderJid),
+            onDismiss = { showMute = false }
+        )
+    }
+    val isPaused = !isPageActive || !inFront || showMute || isPressed || pausedByButton || showOverflow || isReplying || showViewers
     // #363: with auto-advance off, a status stays on screen until you tap or swipe.
     val autoAdvance by remember {
         com.wa.beastclient.domain.stealth.StealthMatrixManager.config
@@ -539,6 +598,11 @@ private fun StatusGroupPage(
                             isPressed = false
                         },
                         onTap = { offset ->
+                            // Tapping next to an open reply closes it and keeps what was typed.
+                            if (isReplying) {
+                                isReplying = false
+                                return@detectTapGestures
+                            }
                             val width = size.width.toFloat().coerceAtLeast(1f)
                             if (offset.x < width * 0.30f) {
                                 onStepPrevious { progress = 0f }
@@ -555,8 +619,9 @@ private fun StatusGroupPage(
                     StatusVideoPlayer(
                         file = mediaFile,
                         isPaused = isPaused,
+                        speed = videoSpeed,
                         onProgress = { progress = it },
-                        onEnded = { if (advanceWhenDone) onAdvanceNext() }
+                        onEnded = { if (advanceWhenDone) onAdvanceNext() else pausedByButton = true }
                     )
                 }
             } else if (bitmap != null) {
@@ -833,6 +898,23 @@ private fun StatusGroupPage(
                                 }
                             )
                         }
+                        if (!group.isOwn) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (MutedStatuses.isMuted(mutedPeople, current.senderJid)) R.string.call_unmute
+                                            else R.string.per_chat_quick_controls_mute
+                                        ),
+                                        color = Color.White
+                                    )
+                                },
+                                onClick = {
+                                    showOverflow = false
+                                    showMute = true
+                                }
+                            )
+                        }
                         if (!group.isOwn && onReply != null) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.ui_full_screen_status_viewer_open_chat), color = Color.White) },
@@ -888,6 +970,15 @@ private fun StatusGroupPage(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (isVideo && mediaFile != null && !isReplying) {
+                StatusVideoControls(
+                    paused = pausedByButton,
+                    speed = videoSpeed,
+                    onPause = { pausedByButton = !pausedByButton },
+                    onSpeed = { onVideoSpeed(StatusSpeeds.next(videoSpeed, ModsOptions.config.value.statusSpeeds)) },
+                    modifier = Modifier.align(Alignment.End)
+                )
+            }
             if (isMediaStatus && current.caption.isNotBlank()) {
                 Text(
                     text = current.caption,
@@ -944,6 +1035,8 @@ private fun StatusGroupPage(
                 }
             } else {
                 if (isReplying) {
+                    val replyFocus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { replyFocus.requestFocus() }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -980,6 +1073,7 @@ private fun StatusGroupPage(
                             singleLine = true,
                             modifier = Modifier
                                 .weight(1f)
+                                .focusRequester(replyFocus)
                                 .height(46.dp)
                                 .clip(RoundedCornerShape(WuppRadius.XXLarge))
                                 .background(Color(0xFF212A30).copy(alpha = 0.92f))
@@ -1096,10 +1190,61 @@ private fun StatusGroupPage(
     }
 }
 
+/** Pause and speed, in the bottom corner of a video status. */
+@Composable
+private fun StatusVideoControls(
+    paused: Boolean,
+    speed: Float,
+    onPause: () -> Unit,
+    onSpeed: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val speedName = stringResource(R.string.status_video_speed)
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF212A30).copy(alpha = 0.92f))
+                .clickable(onClick = onPause),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                contentDescription = stringResource(
+                    if (paused) R.string.full_screen_media_viewer_play else R.string.full_screen_media_viewer_pause
+                ),
+                tint = Color.White,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .height(40.dp)
+                .width(62.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF212A30).copy(alpha = 0.92f))
+                .clickable(onClick = onSpeed)
+                .semantics { contentDescription = speedName },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = StatusSpeeds.label(speed),
+                color = Color.White,
+                fontSize = WuppTextSize.Body,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
 @Composable
 private fun StatusVideoPlayer(
     file: File,
     isPaused: Boolean,
+    speed: Float,
     onProgress: (Float) -> Unit,
     onEnded: () -> Unit
 ) {
@@ -1112,8 +1257,15 @@ private fun StatusVideoPlayer(
         }
     }
     LaunchedEffect(isPaused) {
-        if (isPaused) player.pause() else player.play()
+        if (isPaused) {
+            player.pause()
+        } else {
+            // Play after the end starts over.
+            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
+            player.play()
+        }
     }
+    LaunchedEffect(player, speed) { player.setPlaybackSpeed(speed) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {

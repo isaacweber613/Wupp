@@ -25,7 +25,11 @@ data class ModsConfig(
     /** Swipe a chat to pin or archive it. */
     val swipeChats: Boolean = false,
     /** Connection and unread count above the chats. */
-    val statusStrip: Boolean = false
+    val statusStrip: Boolean = false,
+    /** Speeds the button on a video status steps through. */
+    val statusSpeeds: List<Float> = StatusSpeeds.DEFAULT,
+    /** The Communities tab and filter. Groups inside a community always show with the other chats. */
+    val showCommunities: Boolean = false
 ) {
     companion object {
         const val HEADER_TEAL = 0xFF008069L
@@ -48,7 +52,9 @@ internal fun modsToMap(c: ModsConfig): Map<String, String> = linkedMapOf(
     "hideCallButtons" to c.hideCallButtons.toString(),
     "hideStatusLine" to c.hideStatusLine.toString(),
     "swipeChats" to c.swipeChats.toString(),
-    "statusStrip" to c.statusStrip.toString()
+    "statusStrip" to c.statusStrip.toString(),
+    "statusSpeeds" to StatusSpeeds.toText(c.statusSpeeds),
+    "showCommunities" to c.showCommunities.toString()
 )
 
 /** Missing or broken values fall back to the defaults. */
@@ -67,7 +73,9 @@ internal fun modsFromMap(m: Map<String, String>): ModsConfig {
         hideCallButtons = flag("hideCallButtons", d.hideCallButtons),
         hideStatusLine = flag("hideStatusLine", d.hideStatusLine),
         swipeChats = flag("swipeChats", d.swipeChats),
-        statusStrip = flag("statusStrip", d.statusStrip)
+        statusStrip = flag("statusStrip", d.statusStrip),
+        statusSpeeds = StatusSpeeds.fromText(m["statusSpeeds"]),
+        showCommunities = flag("showCommunities", d.showCommunities)
     )
 }
 

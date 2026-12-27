@@ -2718,4 +2718,12 @@
         <item quantity="one">%d member</item>
         <item quantity="other">%d members</item>
     </plurals>
+    <string name="mods_status_speeds">Video speeds</string>
+    <string name="status_video_speed">Playback speed</string>
+    <string name="status_muted_updates">Muted updates</string>
+    <string name="status_mute_title">Mute %1$s\'s status updates?</string>
+    <string name="status_mute_text">They move to Muted updates.</string>
+    <string name="status_unmute_title">Unmute %1$s\'s status updates?</string>
+    <string name="status_unmute_text">They show with the other updates again.</string>
+    <string name="mods_show_communities">Show Communities tab</string>
 </resources>

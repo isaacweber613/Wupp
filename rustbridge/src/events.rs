@@ -31,9 +31,41 @@ async fn resolve_chat_alt_jid(client: &Client, jid: &Jid) -> String {
     }
 }
 
+/// Up to which moment a "clear" or "delete" made on the phone reaches, in milliseconds. Messages
+/// after it stay. Without a stated range it is the moment the action was made.
+fn cleared_up_to_ms(range: Option<&whatsapp_rust::waproto::whatsapp::sync_action_value::SyncActionMessageRange>, made_at_ms: i64) -> i64 {
+    let newest_secs = range
+        .map(|r| {
+            r.messages
+                .iter()
+                .filter_map(|m| m.timestamp)
+                .chain(r.last_message_timestamp)
+                .chain(r.last_system_message_timestamp)
+                .max()
+                .unwrap_or(0)
+        })
+        .unwrap_or(0);
+    if newest_secs > 0 {
+        newest_secs * 1000 + 999
+    } else {
+        made_at_ms
+    }
+}
+
 /// Translates `whatsapp-rust` SDK events into Wupp's JSON event stream.
 pub async fn handle_sdk_event(runtime: Arc<BridgeRuntime>, event: Arc<Event>, client: Arc<Client>) {
     if runtime.shutting_down.load(Ordering::Acquire) || !runtime.is_current_client(&client) {
+        return;
+    }
+    // A full replay of the account's saved actions also carries old "clear chat" and "delete"
+    // entries. Those were done long ago, so obeying them again would wipe newer messages.
+    let replayed_delete = match &*event {
+        Event::DeleteChatUpdate(u) => u.from_full_sync,
+        Event::ClearChatUpdate(u) => u.from_full_sync,
+        Event::DeleteMessageForMeUpdate(u) => u.from_full_sync,
+        _ => false,
+    };
+    if replayed_delete {
         return;
     }
     match &*event {
@@ -654,6 +686,18 @@ pub async fn handle_sdk_event(runtime: Arc<BridgeRuntime>, event: Arc<Event>, cl
                 }),
             );
         }
+        Event::UserStatusMuteUpdate(mute) => {
+            let alt_jid = resolve_chat_alt_jid(&client, &mute.jid).await;
+            runtime.emit_json(
+                "CHAT_META_UPDATE",
+                json!({
+                    "kind": "STATUS_MUTE",
+                    "jid": canonical_jid_str(&mute.jid.to_string()),
+                    "altJid": alt_jid,
+                    "muted": mute.muted,
+                }),
+            );
+        }
         Event::MuteUpdate(mute) => {
             let alt_jid = resolve_chat_alt_jid(&client, &mute.jid).await;
             let muted = mute.action.muted.unwrap_or(false);
@@ -701,6 +745,7 @@ pub async fn handle_sdk_event(runtime: Arc<BridgeRuntime>, event: Arc<Event>, cl
                 "CHAT_META_UPDATE",
                 json!({
                     "kind": "DELETE_CHAT",
+                    "lastMessageTimestampMs": cleared_up_to_ms(del.action.message_range.as_option(), del.timestamp.as_millis()),
                     "jid": canonical_jid_str(&del.jid.to_string()),
                     "altJid": alt_jid,
                     "timestamp": del.timestamp.as_millis(),
@@ -713,6 +758,8 @@ pub async fn handle_sdk_event(runtime: Arc<BridgeRuntime>, event: Arc<Event>, cl
                 "CHAT_META_UPDATE",
                 json!({
                     "kind": "CLEAR_CHAT",
+                    "lastMessageTimestampMs": cleared_up_to_ms(clr.action.message_range.as_option(), clr.timestamp.as_millis()),
+                    "keepStarred": !clr.delete_starred,
                     "jid": canonical_jid_str(&clr.jid.to_string()),
                     "altJid": alt_jid,
                     "timestamp": clr.timestamp.as_millis(),

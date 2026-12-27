@@ -1791,6 +1791,7 @@ class WaRealtimeService : Service() {
                         scheduleMissingAvatarSync()
                         applyPendingPinsIfAny()
                         flushPendingPinUploads(applicationContext)
+                        importStatusMutesOnce(applicationContext)
                     }
                 }
             }
@@ -3840,6 +3841,14 @@ class WaRealtimeService : Service() {
         val rawJid = json.optString("jid")
         val altJid = json.optString("altJid")
         if (rawJid.isBlank()) return
+        if (kind == "STATUS_MUTE") {
+            MutedStatuses.set(
+                applicationContext,
+                listOf(rawJid, altJid, chatAliasToCanonical[rawJid].orEmpty()).filter { it.isNotBlank() },
+                json.optBoolean("muted")
+            )
+            return
+        }
         val jid = if (altJid.isNotBlank()) canonicalizeAndMergeAlias(rawJid, altJid) else (chatAliasToCanonical[rawJid] ?: rawJid)
         val preferPhonebook = DeviceContactFallbackResolver.isPreferPhonebookEnabled()
         when (kind) {
@@ -3984,7 +3993,10 @@ class WaRealtimeService : Service() {
                 }
             }
             "DELETE_CHAT", "CLEAR_CHAT" -> {
+                // Only messages up to this moment were on the phone when it was cleared there.
                 val lastMsgTsMs = json.optLong("lastMessageTimestampMs", 0L)
+                if (lastMsgTsMs <= 0L) return
+                val keepStarred = json.optBoolean("keepStarred")
                 val targets = listOfNotNull(
                     jid.takeIf { it.isNotBlank() },
                     altJid.takeIf { it.isNotBlank() && it != jid }
@@ -3992,26 +4004,18 @@ class WaRealtimeService : Service() {
                 val latestTs = targets.mapNotNull { dao.getLatestMessageForChat(it)?.timestamp }.maxOrNull() ?: 0L
                 val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 targets.forEach { t ->
-                    if (lastMsgTsMs > 0L) {
-                        UnreadMentionManager.markMentionsSeenUpTo(t, lastMsgTsMs)
-                    } else {
-                        UnreadMentionManager.clearChatMentions(t)
-                    }
+                    UnreadMentionManager.markMentionsSeenUpTo(t, lastMsgTsMs)
                     runCatching { mgr?.cancel(notificationIdForChat(t)) }; refreshMessageGroupSummary(mgr)
                 }
 
-                if (kind == "DELETE_CHAT" && !(lastMsgTsMs > 0L && latestTs > lastMsgTsMs + 1000L)) {
+                if (kind == "DELETE_CHAT" && latestTs <= lastMsgTsMs) {
                     targets.forEach { t ->
                         dao.deleteMessagesForChat(t)
                         dao.deleteChatRow(t)
                     }
                 } else {
                     targets.forEach { t ->
-                        if (lastMsgTsMs > 0L) {
-                            dao.deleteMessagesForChatUpTo(t, lastMsgTsMs)
-                        } else {
-                            dao.deleteMessagesForChat(t)
-                        }
+                        dao.deleteMessagesForChatUpTo(t, lastMsgTsMs, keepStarred)
                         val remainingLatest = dao.getLatestMessageForChat(t)
                         if (remainingLatest != null) {
                             dao.updateChatPreviewAfterClear(
@@ -6953,36 +6957,8 @@ class WaRealtimeService : Service() {
                 val statusCaption = com.wa.beastclient.ui.components.resolveStatusQuoteFallback(status)
 
                 val stanzaId = if (runCatching { Whatsbridge.isLoggedIn() }.getOrDefault(false)) {
-                    runCatching {
-                        val method = Whatsbridge::class.java.getMethod(
-                            "sendStatusReply",
-                            String::class.java,
-                            String::class.java,
-                            String::class.java,
-                            String::class.java,
-                            String::class.java,
-                            Boolean::class.javaPrimitiveType
-                        )
-                        method.invoke(
-                            null,
-                            targetChatJid,
-                            status.id,
-                            status.senderJid,
-                            statusCaption,
-                            text,
-                            !privacy.sendChatPresence
-                        ) as String
-                    }.getOrElse {
-                        Whatsbridge.sendTextMessage(
-                            targetChatJid,
-                            text,
-                            status.id,
-                            status.senderJid,
-                            statusCaption,
-                            "",
-                            !privacy.sendChatPresence
-                        )
-                    }
+                    // One attempt only: a second try could send the reply twice.
+                    Whatsbridge.sendStatusReply(targetChatJid, status.id, text, statusCaption)
                 } else {
                     "LOCAL_${UUID.randomUUID().toString().take(12).uppercase()}"
                 }
@@ -7821,6 +7797,30 @@ class WaRealtimeService : Service() {
                 if (!runCatching { Whatsbridge.isLoggedIn() }.getOrDefault(false)) return@runCatching
                 Whatsbridge.muteChat(chatJid, muted)
             }
+        }
+
+        /** Mutes someone's status updates here and on the account's other devices. */
+        suspend fun setStatusMuted(context: Context, jid: String, muted: Boolean) = withContext(Dispatchers.IO) {
+            MutedStatuses.ensureLoaded(context)
+            // Unmute under the same address the phone muted it with.
+            val address = MutedStatuses.people.value[MutedStatuses.user(jid)] ?: jid
+            MutedStatuses.set(context, listOf(address, jid), muted)
+            runCatching {
+                if (StealthMatrixManager.config.value.offlineMode) return@runCatching
+                if (!runCatching { Whatsbridge.isLoggedIn() }.getOrDefault(false)) return@runCatching
+                Whatsbridge.muteStatus(address, muted)
+            }.onFailure { Log.w(TAG, "status mute not sent: ${it.message}") }
+        }
+
+        /** Gets the statuses muted on the phone before linking. Once per account; retried on the next connect if it fails. */
+        private suspend fun importStatusMutesOnce(context: Context) = withContext(Dispatchers.IO) {
+            if (!MutedStatuses.needsImport(context)) return@withContext
+            runCatching { Whatsbridge.importStatusMutes() }
+                .onSuccess {
+                    MutedStatuses.markImported(context)
+                    Log.i(TAG, "[DIAG] STATUS_MUTES_IMPORTED")
+                }
+                .onFailure { Log.w(TAG, "[DIAG] STATUS_MUTES_IMPORT_FAILED ${it.message}") }
         }
 
         suspend fun syncChatArchive(chatJid: String, archived: Boolean) = withContext(Dispatchers.IO) {
