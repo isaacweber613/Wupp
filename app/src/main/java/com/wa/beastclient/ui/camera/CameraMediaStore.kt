@@ -56,9 +56,12 @@ internal data class RecentMediaItem(
     val durationMs: Long
 )
 
+/** A folder of photos and videos, named like in the phone's gallery. */
+internal data class MediaAlbum(val id: Long, val name: String)
+
 /** Reads the newest photos and videos on the phone for the strip above the shutter. */
 internal object RecentMediaStore {
-    private val thumbCache = object : LruCache<Long, Bitmap>(8 * 1024 * 1024) {
+    private val thumbCache = object : LruCache<Long, Bitmap>(32 * 1024 * 1024) {
         override fun sizeOf(key: Long, value: Bitmap): Int = value.byteCount
     }
 
@@ -83,12 +86,36 @@ internal object RecentMediaStore {
         return readPermissions(includeVideo).any(granted)
     }
 
-    suspend fun loadRecent(context: Context, includeVideo: Boolean, limit: Int = 40): List<RecentMediaItem> =
+    /** [albumId] narrows it to one album from [loadAlbums]. */
+    suspend fun loadRecent(context: Context, includeVideo: Boolean, limit: Int = 40, albumId: Long? = null): List<RecentMediaItem> =
         withContext(Dispatchers.IO) {
-            runCatching { query(context.contentResolver, includeVideo, limit) }.getOrDefault(emptyList())
+            runCatching { query(context.contentResolver, includeVideo, limit, albumId) }.getOrDefault(emptyList())
         }
 
-    private fun query(resolver: ContentResolver, includeVideo: Boolean, limit: Int): List<RecentMediaItem> {
+    /** Albums that hold photos or videos, the one with the newest item first. */
+    suspend fun loadAlbums(context: Context): List<MediaAlbum> = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext emptyList()
+        runCatching {
+            val columns = MediaStore.Files.FileColumns.BUCKET_ID to MediaStore.Files.FileColumns.BUCKET_DISPLAY_NAME
+            val found = LinkedHashMap<Long, MediaAlbum>()
+            context.contentResolver.query(
+                MediaStore.Files.getContentUri("external"),
+                arrayOf(columns.first, columns.second),
+                "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)",
+                arrayOf(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(), MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString()),
+                "${MediaStore.Files.FileColumns.DATE_ADDED} DESC"
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getLong(0)
+                    val name = c.getString(1)?.takeIf { it.isNotBlank() } ?: continue
+                    found.getOrPut(id) { MediaAlbum(id, name) }
+                }
+            }
+            found.values.toList()
+        }.getOrDefault(emptyList())
+    }
+
+    private fun query(resolver: ContentResolver, includeVideo: Boolean, limit: Int, albumId: Long?): List<RecentMediaItem> {
         val filesUri = MediaStore.Files.getContentUri("external")
         val hasDurationColumn = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         val projection = buildList {
@@ -102,8 +129,9 @@ internal object RecentMediaStore {
             if (includeVideo) add(MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
         }
         val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${types.joinToString(",") { "?" }})" +
-            " AND ${MediaStore.Files.FileColumns.SIZE} > 0"
-        val args = types.map { it.toString() }.toTypedArray()
+            " AND ${MediaStore.Files.FileColumns.SIZE} > 0" +
+            if (albumId != null) " AND ${MediaStore.Files.FileColumns.BUCKET_ID} = ?" else ""
+        val args = (types.map { it.toString() } + listOfNotNull(albumId?.toString())).toTypedArray()
         val queryArgs = Bundle().apply {
             putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
             putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args)
@@ -132,7 +160,9 @@ internal object RecentMediaStore {
     /** Small square thumbnail, cached in memory while the app runs. */
     @Suppress("DEPRECATION")
     suspend fun thumbnail(context: Context, item: RecentMediaItem, sizePx: Int): Bitmap? {
-        thumbCache.get(item.id)?.let { return it }
+        // The camera strip and the status grid use different sizes, so each keeps its own copy.
+        val key = item.id * 2 + if (sizePx >= 300) 1 else 0
+        thumbCache.get(key)?.let { return it }
         val bitmap = withContext(Dispatchers.IO) {
             runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -148,7 +178,7 @@ internal object RecentMediaStore {
                 }
             }.getOrNull()
         }
-        if (bitmap != null) thumbCache.put(item.id, bitmap)
+        if (bitmap != null) thumbCache.put(key, bitmap)
         return bitmap
     }
 }

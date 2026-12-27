@@ -98,6 +98,9 @@ object VoiceNotePlaybackManager {
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             val player = exoPlayer ?: return
+            // Switching to the ear speaker rewinds and buffers for a moment. That is not a pause:
+            // treating it as one sent the sound back to the loudspeaker and started over.
+            if (!isPlaying && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING) return
             val dur = resolveDurationMs(player)
             val pos = player.currentPosition.coerceAtLeast(0L)
             _state.value = _state.value.copy(
@@ -426,7 +429,7 @@ object VoiceNotePlaybackManager {
 
     private fun handleProximityChanged(context: Context, near: Boolean) {
         val player = exoPlayer ?: return
-        if (!player.isPlaying || isVoipCallActive()) return
+        if (!player.playWhenReady || isVoipCallActive()) return
         if (hasExternalAudioOutput(context)) {
             if (isEarpieceRouted) {
                 restoreSpeakerAudioRouting(context)

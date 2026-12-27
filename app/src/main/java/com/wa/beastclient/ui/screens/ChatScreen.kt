@@ -47,6 +47,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -7234,6 +7235,7 @@ internal fun MessageBubbleRow(
         msg.linkUrl.isBlank() &&
         msg.mentionsCsv.isBlank() &&
         remember(msg.body) { jumboEmojiCount(msg.body) > 0 }
+    val bubbleTouch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val bubbleStyle = com.wa.beastclient.ui.theme.LocalWuppBubbleStyle.current
     val standardLook = com.wa.beastclient.ui.theme.LocalStandardLook.current
     val classicBubbles = bubbleStyle == com.wa.beastclient.ui.theme.WuppBubbleStyle.CLASSIC ||
@@ -7467,10 +7469,11 @@ internal fun MessageBubbleRow(
                 .onGloballyPositioned { coords ->
                     onBubbleBoundsChanged?.invoke(coords.boundsInRoot())
                 }
-                .clip(shape)
-                .background(bubbleColor)
-                .then(if (outlineBubbles && !isBareMedia) Modifier.border(1.2.dp, bubbleBorderColor, shape) else Modifier)
+                // Touch is caught before the rounded clip: on a very tall bubble the clip's outline
+                // stopped presses near the bottom.
                 .combinedClickable(
+                    interactionSource = bubbleTouch,
+                    indication = null,
                     onClick = {
                         if (isSelectionMode) {
                             onToggleSelect()
@@ -7488,6 +7491,10 @@ internal fun MessageBubbleRow(
                 },
                 onLongClick = if (album.isNotEmpty()) onLongPressAlbum else onLongPress
             )
+            .clip(shape)
+            .background(bubbleColor)
+            .then(if (outlineBubbles && !isBareMedia) Modifier.border(1.2.dp, bubbleBorderColor, shape) else Modifier)
+            .indication(bubbleTouch, androidx.compose.foundation.LocalIndication.current)
             .padding(start = sideStartPad, end = sideEndPad, top = topBottomPad, bottom = topBottomPad)
         ) {
             val useTightIntrinsicWidth = !msg.quotedId.isNullOrBlank() &&

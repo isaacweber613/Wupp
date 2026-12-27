@@ -126,6 +126,8 @@ fun OutboundMediaPreviewDialog(
     initialCaption: String,
     initialQualityMode: OutboundQualityMode,
     onDismiss: () -> Unit,
+    /** Off for a status, which can't be view once. */
+    allowViewOnce: Boolean = true,
     onSendBatch: (items: List<Pair<StagedOutboundMedia, String>>, qualityMode: OutboundQualityMode, isViewOnce: Boolean) -> Unit
 ) {
     if (stagedItems.isEmpty()) return
@@ -186,7 +188,7 @@ fun OutboundMediaPreviewDialog(
 
     val previewBitmap = remember(staged.file.absolutePath, staged.isVideo) {
         if (!staged.isVideo) {
-            runCatching { BitmapFactory.decodeFile(staged.file.absolutePath)?.asImageBitmap() }.getOrNull()
+            runCatching { com.wa.beastclient.data.media.ScreenBitmap.decode(staged.file.absolutePath)?.asImageBitmap() }.getOrNull()
         } else {
             null
         }
@@ -794,6 +796,7 @@ fun OutboundMediaPreviewDialog(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
 
+                    if (allowViewOnce) {
                     // Integrated View-Once (1) button inside right end of caption capsule
                     val voInteraction = remember { MutableInteractionSource() }
                     val voBg by animateColorAsState(
@@ -836,6 +839,7 @@ fun OutboundMediaPreviewDialog(
                                 modifier = Modifier.size(22.dp)
                             )
                         }
+                    }
                     }
                 }
 

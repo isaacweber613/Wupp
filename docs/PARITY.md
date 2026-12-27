@@ -47,6 +47,7 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Select, save or share many voice notes, photos and files at once | built | In a chat or on the media page of a contact; view-once is left out |
 | Replies, reactions, edits, delete for everyone, forwards, polls, pins | built | |
 | Voice and video calls | built | |
+| Add status screen: recent photos, albums, camera, text, layout, voice | built | No Music: needs WhatsApp's licensed songs |
 | Post, view and reply to statuses | built | Swipe up to reply |
 | Disappearing messages, archive, mute, block, privacy settings | built | |
 | Chat lists, drafts, chat lock, app lock | built | |

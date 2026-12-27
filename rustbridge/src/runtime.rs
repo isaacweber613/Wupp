@@ -27,7 +27,7 @@ pub struct BridgeRuntime {
     jvm: JavaVM,
     callback: RwLock<Option<GlobalRef>>,
     http_bridge_class: RwLock<Option<GlobalRef>>,
-    event_tx: mpsc::Sender<(Cow<'static, str>, String)>,
+    event_tx: mpsc::UnboundedSender<(Cow<'static, str>, String)>,
 
     pub files_dir: RwLock<String>,
     pub client: RwLock<Option<Arc<Client>>>,
@@ -89,7 +89,8 @@ impl BridgeRuntime {
             .build()
             .map_err(|e| format!("failed to build tokio runtime: {e}"))?;
 
-        let (event_tx, event_rx) = mpsc::channel::<(Cow<'static, str>, String)>(2048);
+        // No size limit: a full queue used to drop messages while the app was catching up.
+        let (event_tx, event_rx) = mpsc::unbounded_channel::<(Cow<'static, str>, String)>();
 
         let runtime = Arc::new(Self {
             rt,
@@ -381,8 +382,8 @@ impl BridgeRuntime {
     /// Enqueues a JSON event onto the JVM callback thread without blocking async tasks.
     pub fn emit_json(&self, event_type: &'static str, payload: serde_json::Value) {
         if let Ok(json_str) = serde_json::to_string(&payload) {
-            if let Err(err) = self.event_tx.try_send((Cow::Borrowed(event_type), json_str)) {
-                log::warn!("Dropping event {event_type} (queue full/closed): {err}");
+            if let Err(err) = self.event_tx.send((Cow::Borrowed(event_type), json_str)) {
+                log::warn!("Dropping event {event_type} (queue closed): {err}");
             }
         }
     }
@@ -390,8 +391,8 @@ impl BridgeRuntime {
     /// Sends a pre-serialized JSON string to the Kotlin service callback.
     #[allow(dead_code)]
     pub fn emit_raw_json(&self, event_type: &'static str, json_str: String) {
-        if let Err(err) = self.event_tx.try_send((Cow::Borrowed(event_type), json_str)) {
-            log::warn!("Dropping event {event_type} (queue full/closed): {err}");
+        if let Err(err) = self.event_tx.send((Cow::Borrowed(event_type), json_str)) {
+            log::warn!("Dropping event {event_type} (queue closed): {err}");
         }
     }
 
@@ -560,7 +561,7 @@ pub fn now_millis() -> i64 {
         .unwrap_or(0)
 }
 
-fn pump_events(runtime: Arc<BridgeRuntime>, mut rx: mpsc::Receiver<(Cow<'static, str>, String)>) {
+fn pump_events(runtime: Arc<BridgeRuntime>, mut rx: mpsc::UnboundedReceiver<(Cow<'static, str>, String)>) {
     let mut env = match runtime.jvm.attach_current_thread_permanently() {
         Ok(env) => env,
         Err(e) => {

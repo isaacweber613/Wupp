@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.8.2] - 2026-12-26
+
+### ✨ New
+- Adding a status looks like WhatsApp: your recent photos and videos, albums, the camera, and buttons for text, layout and voice.
+- Voice statuses: record one, or listen to one.
+- Put 2 to 6 photos in one status with Layout.
+
+### 🐛 Fixes
+- Newer WhatsApp engine: group messages could fail to send when WhatsApp refused a request about one member.
+- A scheduled message can no longer go out twice.
+- Messages could get lost while a lot of them arrived at once.
+- Messages people send you through a broadcast list now show in your chat with them.
+- Replying to a photo, video, voice note or file shows as such to the other person, not as plain text.
+- Press and hold works on the whole of a very long message.
+- Chats with people who only have a username no longer mix with the chat with yourself.
+- Files keep their own name when you send them.
+- Very large photos no longer close the app.
+- Voice notes no longer start over at your ear.
+- After a call, the volume keys go back to normal. A call that comes in while you use another app shows as a notification.
+- Calls start more reliably, and link codes wait for the connection.
+- The heart and quick emojis on a status now arrive the way WhatsApp sends them.
+- Opening a chat only reports messages that are new. Forwarding to several chats is slower, to look less automated.
+
 ## [0.8.1] - 2026-12-26
 
 ### ✨ New

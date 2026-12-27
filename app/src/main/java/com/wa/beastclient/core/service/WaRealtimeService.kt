@@ -6015,7 +6015,7 @@ class WaRealtimeService : Service() {
                 val offline = StealthMatrixManager.config.value.offlineMode
                 val privacy = StealthMatrixManager.getEffectivePrivacy(dao, chatJid)
                 if (privacy.sendReadReceipts && !offline) {
-                    markChatReadExplicitly(appCtx, chatJid, clearUnreadMentions = false)
+                    markChatReadExplicitly(appCtx, chatJid, clearUnreadMentions = false, onlyNew = true)
                 } else {
                     dao.clearLocalUnread(chatJid)
                 }
@@ -7040,7 +7040,10 @@ class WaRealtimeService : Service() {
             backgroundArgb: Int,
             sourceFile: File?,
             mimeType: String,
-            caption: String
+            caption: String,
+            /** Set for a voice status: its length and its wave. */
+            voiceSeconds: Int = 0,
+            voiceWave: String = ""
         ): Result<Int> = withContext(Dispatchers.IO) {
             runCatching {
                 ensureOnlineForOutbound()
@@ -7052,7 +7055,12 @@ class WaRealtimeService : Service() {
                 var filePath = ""
                 var outMime = ""
                 var durationSec = 0
-                if (sourceFile != null) {
+                if (sourceFile != null && voiceSeconds > 0) {
+                    kind = "voice"
+                    outMime = "audio/ogg; codecs=opus"
+                    durationSec = voiceSeconds
+                    filePath = sourceFile.absolutePath
+                } else if (sourceFile != null) {
                     val prepared = EagerMediaVault.prepareOutboundMedia(context, sourceFile, mimeType, OutboundQualityMode.HD)
                     if (!com.wa.beastclient.data.media.StatusMemoryGuard.fits(context, prepared.file)) {
                         error(appString(R.string.status_post_too_big))
@@ -7071,7 +7079,7 @@ class WaRealtimeService : Service() {
                         }
                 }
                 val raw = try {
-                    Whatsbridge.postStatus(kind, text.trim(), backgroundArgb, filePath, caption.trim(), durationSec)
+                    Whatsbridge.postStatus(kind, if (kind == "voice") voiceWave else text.trim(), backgroundArgb, filePath, caption.trim(), durationSec)
                 } catch (_: UnsatisfiedLinkError) {
                     error(appString(R.string.status_post_needs_update))
                 } catch (e: Exception) {
@@ -7086,7 +7094,7 @@ class WaRealtimeService : Service() {
                         id = id,
                         senderJid = _bridgeStatus.value.ownJid,
                         caption = if (kind == "text") text.trim() else caption.trim(),
-                        msgType = kind.uppercase(java.util.Locale.ROOT),
+                        msgType = if (kind == "voice") "PTT" else kind.uppercase(java.util.Locale.ROOT),
                         mimeType = outMime,
                         localMediaPath = filePath.ifBlank { null },
                         timestamp = now,
@@ -7175,6 +7183,9 @@ class WaRealtimeService : Service() {
         fun forwardRecipientLimit(msgs: Collection<MessageEntity>): Int =
             if (msgs.any { isFrequentlyForwarded(it) }) 1 else MAX_FORWARD_RECIPIENTS
 
+        /** Between two forwarded copies, uneven like a person tapping, so many at once don't look automated. */
+        internal fun forwardPause(): Long = (2_000L..3_500L).random()
+
         suspend fun forwardMessageToChats(
             context: Context,
             msg: MessageEntity,
@@ -7220,7 +7231,7 @@ class WaRealtimeService : Service() {
                 var forwardedCount = 0
                 var firstErr: Throwable? = null
                 targets.forEachIndexed { idx, targetJid ->
-                    if (idx > 0) delay(1_200L)
+                    if (idx > 0) delay(forwardPause())
                     val res = when (upper) {
                         "TEXT" -> sendTextMessage(
                             context = context,
@@ -7666,7 +7677,9 @@ class WaRealtimeService : Service() {
         suspend fun markChatReadExplicitly(
             context: Context,
             chatJid: String,
-            clearUnreadMentions: Boolean = true
+            clearUnreadMentions: Boolean = true,
+            /** Opening a chat tells only about messages not reported yet; "Mark as read" repeats the recent ones. */
+            onlyNew: Boolean = false
         ): Result<Int> =
             withContext(Dispatchers.IO) {
                 runCatching {
@@ -7674,7 +7687,7 @@ class WaRealtimeService : Service() {
                     val chat = dao.getChat(chatJid)
                     val recentLimit = maxOf(chat?.unreadCount ?: 0, 10).coerceIn(5, 25)
                     val unreadTuples = dao.getUnreadIncomingTuples(chatJid)
-                    val recentTuples = dao.getRecentIncomingTuplesForRead(chatJid, recentLimit)
+                    val recentTuples = if (onlyNew) emptyList() else dao.getRecentIncomingTuplesForRead(chatJid, recentLimit)
                     val combinedTuples = (recentTuples + unreadTuples).distinctBy { it.id }.take(25)
                     dao.markIncomingLocallyRead(chatJid)
                     dao.clearLocalUnread(chatJid)

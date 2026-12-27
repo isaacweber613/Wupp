@@ -243,18 +243,13 @@
     <string name="status_add_update">Tap to add status update</string>
     <string name="status_composer_title">Post Status Update</string>
     <string name="status_composer_text_tab">Text</string>
-    <string name="status_composer_media_tab">Photo / Video</string>
     <string name="status_composer_placeholder">Type a status…</string>
-    <string name="status_composer_pick_media">Choose photo or video</string>
-    <string name="status_composer_no_wa_fallback">WhatsApp could not be opened directly; choose it from the share sheet.</string>
-    <string name="status_post_button">Post status</string>
-    <string name="status_post_share_instead">Share via WhatsApp instead</string>
     <string name="status_post_audience_note">Goes to the people you picked on your phone in Settings › Privacy › Status.</string>
     <string name="status_post_too_fast">Wait a few seconds before posting again</string>
     <string name="status_post_needs_update">Update Tealo to post statuses from here</string>
     <string name="status_post_failed">Couldn’t post your status. Try again.</string>
     <string name="status_post_audience_unknown">Open Settings › Privacy › Status on your phone once, then try again.</string>
-    <string name="status_post_audience_unsupported">Your status privacy is set to Close friends. Pick My contacts or a list on your phone, or share via WhatsApp.</string>
+    <string name="status_post_audience_unsupported">Your status privacy is set to Close friends. Pick My contacts or a list on your phone.</string>
     <string name="status_post_no_recipients">No one to send it to yet. Check your status privacy on your phone.</string>
     <plurals name="status_posted_to">
         <item quantity="one">Status posted to %d person</item>
@@ -848,7 +843,6 @@
     <string name="full_screen_status_viewer_just_now">Just now</string>
     <string name="full_screen_status_viewer_like_status">Like status</string>
     <string name="full_screen_status_viewer_reacted_to_status">Reacted ❤️ to status</string>
-    <string name="full_screen_status_viewer_reacted_to_status_2">Reacted %1$s to status</string>
     <string name="full_screen_status_viewer_send_status_reply">Send status reply</string>
     <string name="full_screen_status_viewer_cancel_reply">Cancel reply</string>
     <string name="full_screen_status_viewer_more">More</string>
@@ -2726,4 +2720,15 @@
     <string name="status_unmute_title">Unmute %1$s\'s status updates?</string>
     <string name="status_unmute_text">They show with the other updates again.</string>
     <string name="mods_show_communities">Show Communities tab</string>
+    <string name="status_add_title">Add status</string>
+    <string name="status_add_layout">Layout</string>
+    <string name="status_add_voice">Voice</string>
+    <string name="status_add_recents">Recents</string>
+    <string name="status_add_all_files">Browse all albums</string>
+    <string name="status_change_color">Change color</string>
+    <string name="status_layout_pick_more">Pick 2 to 6 photos</string>
+    <string name="status_layout_change">Change layout</string>
+    <string name="status_voice_hint">Tap to record, up to 1 minute</string>
+    <string name="status_voice_stop">Stop recording</string>
+    <string name="status_voice_again">Record again</string>
 </resources>

@@ -242,18 +242,13 @@
     <string name="status_add_update">Touchez pour ajouter un statut</string>
     <string name="status_composer_title">Publier un statut</string>
     <string name="status_composer_text_tab">Texte</string>
-    <string name="status_composer_media_tab">Photo / vidéo</string>
     <string name="status_composer_placeholder">Écrivez un statut…</string>
-    <string name="status_composer_pick_media">Choisir une photo ou une vidéo</string>
-    <string name="status_composer_no_wa_fallback">Impossible d’ouvrir WhatsApp directement. Choisissez-le dans le menu de partage.</string>
-    <string name="status_post_button">Publier le statut</string>
-    <string name="status_post_share_instead">Partager via WhatsApp à la place</string>
     <string name="status_post_audience_note">Visible par les personnes choisies sur votre téléphone dans Paramètres › Confidentialité › Statut.</string>
     <string name="status_post_too_fast">Attendez quelques secondes avant de republier</string>
     <string name="status_post_needs_update">Mettez Tealo à jour pour publier des statuts d’ici</string>
     <string name="status_post_failed">Impossible de publier votre statut. Réessayez.</string>
     <string name="status_post_audience_unknown">Ouvrez une fois Paramètres › Confidentialité › Statut sur votre téléphone, puis réessayez.</string>
-    <string name="status_post_audience_unsupported">La confidentialité de votre statut est réglée sur Amis proches. Choisissez Mes contacts ou une liste sur votre téléphone, ou partagez via WhatsApp.</string>
+    <string name="status_post_audience_unsupported">La confidentialité de votre statut est réglée sur Amis proches. Choisissez Mes contacts ou une liste sur votre téléphone.</string>
     <string name="status_post_no_recipients">Personne à qui l’envoyer pour l’instant. Vérifiez la confidentialité de votre statut sur le téléphone.</string>
     <plurals name="status_posted_to">
         <item quantity="one">Statut publié pour %d personne</item>
@@ -825,7 +820,6 @@
     <string name="full_screen_status_viewer_just_now">À l’instant</string>
     <string name="full_screen_status_viewer_like_status">J’aime ce statut</string>
     <string name="full_screen_status_viewer_reacted_to_status">Vous avez réagi ❤️ au statut</string>
-    <string name="full_screen_status_viewer_reacted_to_status_2">Vous avez réagi %1$s au statut</string>
     <string name="full_screen_status_viewer_send_status_reply">Envoyer une réponse au statut</string>
     <string name="full_screen_status_viewer_cancel_reply">Annuler la réponse</string>
     <string name="full_screen_status_viewer_more">Plus</string>
@@ -2639,4 +2633,15 @@
     <string name="status_unmute_title">Réactiver les statuts de %1$s ?</string>
     <string name="status_unmute_text">Ils réapparaissent avec les autres.</string>
     <string name="mods_show_communities">Afficher l\'onglet Communautés</string>
+    <string name="status_add_title">Ajouter un statut</string>
+    <string name="status_add_layout">Mise en page</string>
+    <string name="status_add_voice">Vocal</string>
+    <string name="status_add_recents">Récents</string>
+    <string name="status_add_all_files">Parcourir tous les albums</string>
+    <string name="status_change_color">Changer de couleur</string>
+    <string name="status_layout_pick_more">Choisissez 2 à 6 photos</string>
+    <string name="status_layout_change">Changer la mise en page</string>
+    <string name="status_voice_hint">Appuyez pour enregistrer, 1 minute maximum</string>
+    <string name="status_voice_stop">Arrêter l\'enregistrement</string>
+    <string name="status_voice_again">Réenregistrer</string>
 </resources>

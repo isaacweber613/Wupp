@@ -724,6 +724,11 @@ pub async fn pair_with_phone_number(runtime: &BridgeRuntime, phone: &str) -> Res
         custom_code: None,
         ..Default::default()
     };
+    // A code asked for before the connection is up is refused.
+    client
+        .wait_for_socket_ready(std::time::Duration::from_secs(20))
+        .await
+        .map_err(|e| format!("not connected yet: {e}"))?;
     client
         .pair_with_code(opts)
         .await

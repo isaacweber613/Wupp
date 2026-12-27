@@ -51,6 +51,17 @@ pub async fn normalize_message(
     raw_msg: &wa::Message,
     from_history: bool,
 ) -> NormalizedItem {
+    // Something a contact sent through a broadcast list belongs in the chat with that contact.
+    let from_list;
+    let info = if info.source.chat.is_broadcast_list() && !info.source.is_from_me {
+        let mut moved = info.clone();
+        moved.source.chat = moved.source.sender.to_non_ad();
+        moved.source.is_group = false;
+        from_list = moved;
+        &from_list
+    } else {
+        info
+    };
     let base = raw_msg.get_base_message();
     let raw_chat_jid = canonical_jid_str(&info.source.chat.to_string());
     let rec_alt_hint = info
@@ -853,6 +864,59 @@ fn quoted_media_type(qm: &wa::Message) -> &'static str {
     } else {
         ""
     }
+}
+
+/// What kind of media the quoted message was, as stored when it arrived ("" for text).
+async fn stored_media_type(runtime: &BridgeRuntime, message_id: &str) -> String {
+    if message_id.is_empty() {
+        return String::new();
+    }
+    match runtime.shared_db_arc() {
+        Some(shared) => get_media_meta(&shared, message_id).await.map(|m| m.msg_type).unwrap_or_default(),
+        None => String::new(),
+    }
+}
+
+/// The copy of the original that goes inside a reply. A photo is quoted as a photo, so the other
+/// side shows "Photo" with its icon instead of plain text. No media keys are included: everyone
+/// in the chat already has the original.
+fn quoted_content(media_type: &str, body: &str, empty_label: &str) -> wa::Message {
+    let mut msg = wa::Message::default();
+    let caption = (!body.is_empty()).then(|| body.to_string());
+    match media_type {
+        "IMAGE" => {
+            let mut m = wa::message::ImageMessage::default();
+            m.mimetype = Some("image/jpeg".into());
+            m.caption = caption;
+            msg.image_message = MessageField::some(m);
+        }
+        "VIDEO" | "GIF" => {
+            let mut m = wa::message::VideoMessage::default();
+            m.mimetype = Some("video/mp4".into());
+            m.gif_playback = Some(media_type == "GIF");
+            m.caption = caption;
+            msg.video_message = MessageField::some(m);
+        }
+        "AUDIO" | "PTT" => {
+            let mut m = wa::message::AudioMessage::default();
+            m.mimetype = Some("audio/ogg; codecs=opus".into());
+            m.ptt = Some(media_type == "PTT");
+            msg.audio_message = MessageField::some(m);
+        }
+        "STICKER" => {
+            let mut m = wa::message::StickerMessage::default();
+            m.mimetype = Some("image/webp".into());
+            msg.sticker_message = MessageField::some(m);
+        }
+        "DOCUMENT" => {
+            let mut m = wa::message::DocumentMessage::default();
+            m.file_name = caption.clone();
+            m.title = caption;
+            msg.document_message = MessageField::some(m);
+        }
+        _ => msg.conversation = Some(caption.unwrap_or_else(|| empty_label.to_string())),
+    }
+    msg
 }
 
 /// Largest photo/video preview picture we keep. WhatsApp's own are a few KB; anything far
@@ -2164,11 +2228,13 @@ pub async fn send_text_message(
         let _ = client.chatstate().send_paused(&to).await;
     }
 
+    let quoted_type = &stored_media_type(runtime, quoted_id).await;
     let mut message = build_text_or_extended_message(
         text,
         quoted_id,
         quoted_sender,
         quoted_body,
+        quoted_type,
         mentions,
         link_preview,
     );
@@ -2212,19 +2278,15 @@ pub async fn send_contact_message(
     contact.display_name = Some(display_name.to_string());
     contact.vcard = Some(vcard.to_string());
 
+    let quoted_type = &stored_media_type(runtime, quoted_id).await;
     if !quoted_id.is_empty() {
         let mut ctx = wa::ContextInfo::default();
         ctx.stanza_id = Some(quoted_id.to_string());
         if !quoted_sender.is_empty() {
             ctx.participant = Some(canonical_jid_str(quoted_sender));
         }
-        let mut qm = wa::Message::default();
-        qm.conversation = Some(if quoted_body.is_empty() {
-            "Contact".to_string()
-        } else {
-            quoted_body.to_string()
-        });
-        ctx.quoted_message = MessageField::from_box(Box::new(qm));
+        ctx.quoted_message =
+            MessageField::from_box(Box::new(quoted_content(quoted_type, quoted_body, "Contact")));
         contact.context_info = MessageField::some(ctx);
     }
 
@@ -2285,19 +2347,15 @@ pub async fn send_location_message(
         loc.url = Some(clean_url.to_string());
     }
 
+    let quoted_type = &stored_media_type(runtime, quoted_id).await;
     if !quoted_id.is_empty() {
         let mut ctx = wa::ContextInfo::default();
         ctx.stanza_id = Some(quoted_id.to_string());
         if !quoted_sender.is_empty() {
             ctx.participant = Some(canonical_jid_str(quoted_sender));
         }
-        let mut qm = wa::Message::default();
-        qm.conversation = Some(if quoted_body.is_empty() {
-            "Location".to_string()
-        } else {
-            quoted_body.to_string()
-        });
-        ctx.quoted_message = MessageField::from_box(Box::new(qm));
+        ctx.quoted_message =
+            MessageField::from_box(Box::new(quoted_content(quoted_type, quoted_body, "Location")));
         loc.context_info = MessageField::some(ctx);
     }
 
@@ -2324,6 +2382,7 @@ fn build_text_or_extended_message(
     quoted_id: &str,
     quoted_sender: &str,
     quoted_body: &str,
+    quoted_type: &str,
     mentions: Vec<String>,
     link_preview: Option<OutgoingLinkPreview>,
 ) -> wa::Message {
@@ -2342,13 +2401,8 @@ fn build_text_or_extended_message(
         if !quoted_sender.is_empty() {
             ctx.participant = Some(canonical_jid_str(quoted_sender));
         }
-        let mut qm = wa::Message::default();
-        qm.conversation = Some(if quoted_body.is_empty() {
-            " ".to_string()
-        } else {
-            quoted_body.to_string()
-        });
-        ctx.quoted_message = MessageField::from_box(Box::new(qm));
+        ctx.quoted_message =
+            MessageField::from_box(Box::new(quoted_content(quoted_type, quoted_body, " ")));
     }
 
     let mut ext = wa::message::ExtendedTextMessage::default();
@@ -2619,19 +2673,15 @@ pub async fn send_media_message(
         }
     }
 
+    let quoted_type = &stored_media_type(runtime, quoted_id).await;
     if !quoted_id.is_empty() {
         let mut ctx = wa::ContextInfo::default();
         ctx.stanza_id = Some(quoted_id.to_string());
         if !quoted_sender.is_empty() {
             ctx.participant = Some(canonical_jid_str(quoted_sender));
         }
-        let mut qm = wa::Message::default();
-        qm.conversation = Some(if quoted_body.is_empty() {
-            "Message".to_string()
-        } else {
-            quoted_body.to_string()
-        });
-        ctx.quoted_message = MessageField::from_box(Box::new(qm));
+        ctx.quoted_message =
+            MessageField::from_box(Box::new(quoted_content(quoted_type, quoted_body, "Message")));
         if let Some(m) = message.image_message.as_option_mut() {
             m.context_info = MessageField::some(ctx.clone());
         }
@@ -3491,5 +3541,25 @@ mod tests {
         mark_forwarded(&mut fresh, None);
         assert_eq!(fresh.conversation.as_deref(), Some("hi"));
         assert_eq!(extract_forwarded(&fresh), (false, 0));
+    }
+}
+
+#[cfg(test)]
+mod quoted_content_tests {
+    use super::*;
+
+    #[test]
+    fn a_photo_is_quoted_as_a_photo() {
+        let m = quoted_content("IMAGE", "", "Message");
+        assert_eq!(quoted_media_type(&m), "IMAGE");
+        assert!(m.conversation.is_none());
+        assert_eq!(quoted_media_type(&quoted_content("PTT", "", "Message")), "PTT");
+        assert_eq!(quoted_media_type(&quoted_content("DOCUMENT", "a.pdf", "Message")), "DOCUMENT");
+    }
+
+    #[test]
+    fn text_stays_text() {
+        assert_eq!(quoted_content("", "hi", "Message").conversation.as_deref(), Some("hi"));
+        assert_eq!(quoted_content("", "", "Message").conversation.as_deref(), Some("Message"));
     }
 }

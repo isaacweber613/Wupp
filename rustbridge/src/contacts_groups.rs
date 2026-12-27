@@ -1072,6 +1072,22 @@ pub async fn resolve_dm_chat_pair_local(
         }
     }
 
+    // Someone known only by username has no number here. Messages you send them carry your own
+    // number as the other address, which would turn their chat into the one with yourself.
+    if !alt.is_empty() {
+        if let Some(client) = runtime.client_arc() {
+            let snap = client.persistence_manager().get_device_snapshot();
+            let own: Vec<String> = [&snap.pn, &snap.lid]
+                .into_iter()
+                .flatten()
+                .map(|j| canonical_jid_str(&j.to_string()))
+                .collect();
+            if own.contains(&alt) && !own.contains(&clean_chat) {
+                return (clean_chat, String::new());
+            }
+        }
+    }
+
     if is_lid && alt.ends_with("@s.whatsapp.net") {
         if let Some(shared) = runtime.shared_db_arc() {
             let _ = upsert_contact_meta(&shared, &alt, &clean_chat, "", "", "").await;

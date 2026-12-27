@@ -202,6 +202,13 @@ dependencies {
     implementation("androidx.emoji2:emoji2-emojipicker:1.7.0")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.activity:activity-compose:1.13.0")
+    constraints {
+        listOf("navigationevent", "navigationevent-compose").forEach {
+            implementation("androidx.navigationevent:$it:1.2.0") {
+                because("a back swipe while a screen closes could crash before 1.2.0")
+            }
+        }
+    }
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
     // Installs the baseline profile (src/main/baseline-prof.txt plus the profiles AndroidX
     // libraries ship) on sideloaded installs. Without it, a GitHub APK runs uncompiled

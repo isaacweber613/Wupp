@@ -217,18 +217,13 @@
     <string name="status_add_update">Durum güncellemesi eklemek için dokunun</string>
     <string name="status_composer_title">Durum Paylaş</string>
     <string name="status_composer_text_tab">Metin</string>
-    <string name="status_composer_media_tab">Fotoğraf / Video</string>
     <string name="status_composer_placeholder">Bir durum yazın…</string>
-    <string name="status_composer_pick_media">Fotoğraf veya video seç</string>
-    <string name="status_composer_no_wa_fallback">WhatsApp doğrudan açılamadı; paylaşım menüsünden seçin.</string>
-    <string name="status_post_button">Durumu paylaş</string>
-    <string name="status_post_share_instead">Bunun yerine WhatsApp ile paylaş</string>
     <string name="status_post_audience_note">Telefonunda Ayarlar › Gizlilik › Durum altında seçtiğin kişilere gider.</string>
     <string name="status_post_too_fast">Tekrar paylaşmadan önce birkaç saniye bekle</string>
     <string name="status_post_needs_update">Buradan durum paylaşmak için Tealo’u güncelle</string>
     <string name="status_post_failed">Durumun paylaşılamadı. Tekrar dene.</string>
     <string name="status_post_audience_unknown">Telefonunda Ayarlar › Gizlilik › Durum’u bir kez aç, sonra tekrar dene.</string>
-    <string name="status_post_audience_unsupported">Durum gizliliğin Yakın arkadaşlar olarak ayarlı. Telefonunda Kişilerim’i veya bir liste seç ya da WhatsApp ile paylaş.</string>
+    <string name="status_post_audience_unsupported">Durum gizliliğin Yakın arkadaşlar olarak ayarlı. Telefonunda Kişilerim’i veya bir liste seç.</string>
     <string name="status_post_no_recipients">Henüz gönderilecek kimse yok. Telefonunda durum gizliliğini kontrol et.</string>
     <plurals name="status_posted_to">
         <item quantity="one">Durum %d kişiyle paylaşıldı</item>
@@ -468,7 +463,6 @@
     <string name="full_screen_status_viewer_just_now">Az önce</string>
     <string name="full_screen_status_viewer_like_status">Durumu beğen</string>
     <string name="full_screen_status_viewer_reacted_to_status">Duruma ❤️ ile tepki verdiniz</string>
-    <string name="full_screen_status_viewer_reacted_to_status_2">Duruma %1$s ile tepki verdiniz</string>
     <string name="full_screen_status_viewer_send_status_reply">Durum yanıtını gönder</string>
     <string name="full_screen_status_viewer_cancel_reply">Yanıtı iptal et</string>
     <string name="full_screen_status_viewer_more">Diğer</string>
@@ -2622,4 +2616,15 @@
     <string name="status_unmute_title">%1$s kişisinin durum güncellemelerinin sesi açılsın mı?</string>
     <string name="status_unmute_text">Yeniden diğer güncellemelerle birlikte görünür.</string>
     <string name="mods_show_communities">Topluluklar sekmesini göster</string>
+    <string name="status_add_title">Durum ekle</string>
+    <string name="status_add_layout">Düzen</string>
+    <string name="status_add_voice">Ses</string>
+    <string name="status_add_recents">Son eklenenler</string>
+    <string name="status_add_all_files">Tüm albümlere göz at</string>
+    <string name="status_change_color">Rengi değiştir</string>
+    <string name="status_layout_pick_more">2 ila 6 fotoğraf seçin</string>
+    <string name="status_layout_change">Düzeni değiştir</string>
+    <string name="status_voice_hint">Kaydetmek için dokunun, en fazla 1 dakika</string>
+    <string name="status_voice_stop">Kaydı durdur</string>
+    <string name="status_voice_again">Yeniden kaydet</string>
 </resources>

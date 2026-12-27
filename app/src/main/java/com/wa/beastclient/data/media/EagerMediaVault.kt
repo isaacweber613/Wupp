@@ -160,11 +160,23 @@ object EagerMediaVault {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    suspend fun copyUriToCacheFile(context: Context, uri: Uri, extHint: String = "bin"): File? =
+    /** The name a file has in the app it comes from, safe to use as a file name here. Null when unknown. */
+    private fun sharedFileName(context: Context, uri: Uri): String? = runCatching {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull()?.let(::safeFileName)
+
+    internal fun safeFileName(raw: String): String? =
+        raw.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().trimStart('.').takeLast(120).takeIf { it.isNotBlank() }
+
+    /** [keepName]: files (not photos or videos) go out under their own name, so it has to survive the copy. */
+    suspend fun copyUriToCacheFile(context: Context, uri: Uri, extHint: String = "bin", keepName: Boolean = false): File? =
         withContext(Dispatchers.IO) {
             runCatching {
                 ensureDirectories(context)
-                val dest = File(mediaDir(context), "picked_${System.currentTimeMillis()}.$extHint")
+                val plain = File(mediaDir(context), "picked_${System.currentTimeMillis()}.$extHint")
+                val named = if (keepName) sharedFileName(context, uri) else null
+                val dest = if (named == null) plain else freeName(mediaDir(context), named)
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     FileOutputStream(dest).use { output ->
                         input.copyTo(output)
@@ -173,6 +185,15 @@ object EagerMediaVault {
                 dest
             }.getOrNull()
         }
+
+    /** "report.pdf", or "report (2).pdf" when that one is taken. */
+    internal fun freeName(dir: File, name: String): File {
+        val stem = name.substringBeforeLast('.', name)
+        val ext = name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+        return generateSequence(1) { it + 1 }
+            .map { n -> File(dir, if (n == 1) name else "$stem ($n)$ext") }
+            .first { !it.exists() }
+    }
 
     private fun readExifOrientation(path: String): Int = runCatching {
         android.media.ExifInterface(path).getAttributeInt(
