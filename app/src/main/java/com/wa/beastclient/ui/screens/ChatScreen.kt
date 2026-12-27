@@ -6056,27 +6056,28 @@ fun ChatScreen(
                     color = colors.textPrimary,
                     fontSize = WuppTextSize.TitleLarge
                 )
+                val versions = remember(target, edits) { com.wa.beastclient.domain.chat.messageVersions(target, edits) }
                 Card(colors = CardDefaults.cardColors(containerColor = colors.pillActiveBg)) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text(appString(R.string.chat_current_version, formatMessageClock(target.editedAt, includeSeconds = showSeconds, use24Hour = use24Hour)), fontSize = WuppTextSize.Label, fontWeight = FontWeight.Bold, color = colors.pillActiveText)
+                        Text(appString(R.string.chat_current_version, formatMessageClock(versions.first().writtenAt, includeSeconds = showSeconds, use24Hour = use24Hour)), fontSize = WuppTextSize.Label, fontWeight = FontWeight.Bold, color = colors.pillActiveText)
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(target.body, color = colors.textPrimary, fontSize = WuppTextSize.Body)
+                        Text(com.wa.beastclient.ui.components.editDiffText(versions.first()), color = colors.textPrimary, fontSize = WuppTextSize.Body)
                     }
                 }
                 if (edits.isEmpty()) {
                     Text(stringResource(R.string.ui_chat_no_prior_revisions_recorded_yet), color = colors.textSecondary, fontSize = WuppTextSize.BodySmall)
                 } else {
-                    edits.forEachIndexed { idx, rev ->
+                    versions.drop(1).forEachIndexed { idx, rev ->
                         Card(colors = CardDefaults.cardColors(containerColor = colors.pillInactiveBg)) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text(
-                                    text = appString(R.string.message_history_revision, edits.size - idx, formatMessageClock(rev.editedAt, includeSeconds = showSeconds, use24Hour = use24Hour)),
+                                    text = appString(R.string.message_history_revision, edits.size - idx, formatMessageClock(rev.writtenAt, includeSeconds = showSeconds, use24Hour = use24Hour)),
                                     fontSize = WuppTextSize.Caption,
                                     fontFamily = mono,
                                     color = colors.textSecondary
                                 )
                                 Spacer(modifier = Modifier.height(3.dp))
-                                Text(rev.oldText, color = colors.textPrimary, fontSize = WuppTextSize.Body)
+                                Text(com.wa.beastclient.ui.components.editDiffText(rev), color = colors.textPrimary, fontSize = WuppTextSize.Body)
                             }
                         }
                     }
