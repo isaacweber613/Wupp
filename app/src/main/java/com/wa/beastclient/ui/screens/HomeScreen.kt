@@ -87,6 +87,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Gif
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Poll
@@ -636,6 +637,7 @@ fun HomeScreen(
     var editProfileRequestNonce by remember { mutableIntStateOf(0) }
     var overflowExpanded by remember { mutableStateOf(false) }
     var showPairingDialog by remember { mutableStateOf(false) }
+    var confirmClearCalls by remember { mutableStateOf(false) }
     var showQuickContactPicker by remember { mutableStateOf(false) }
     var newGroupOpen by remember { mutableStateOf(false) }
     var newCommunityOpen by remember { mutableStateOf(false) }
@@ -1270,6 +1272,9 @@ fun HomeScreen(
                     if (chromeTab == 0 || chromeTab == 4) {
                         add(R.string.home_read_all to { viewModel.markAllChatsRead() })
                     }
+                    if (chromeTab == 5) {
+                        add(R.string.home_clear_calls to { confirmClearCalls = true })
+                    }
                     add(R.string.home_archived_chats to {
                         viewModel.openArchivedScreen(
                             groupFilter = when (chromeTab) {
@@ -1438,6 +1443,16 @@ fun HomeScreen(
                                             viewModel.markAllChatsRead()
                                         }
                                     )
+                                    if (chromeTab == 5) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.home_clear_calls)) },
+                                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
+                                            onClick = {
+                                                overflowExpanded = false
+                                                confirmClearCalls = true
+                                            }
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = {
                                             Text(stringResource(R.string.home_archived_chats))
@@ -2508,6 +2523,28 @@ fun HomeScreen(
             colors = colors,
             onDismiss = { showMultiSendComposer = false },
             onSend = { targets, text -> viewModel.sendTextToMany(targets, text) }
+        )
+    }
+
+    if (confirmClearCalls) {
+        AlertDialog(
+            onDismissRequest = { confirmClearCalls = false },
+            containerColor = colors.elevatedBar,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textSecondary,
+            title = { Text(stringResource(R.string.home_clear_calls_title)) },
+            text = { Text(stringResource(R.string.home_clear_calls_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearCalls = false
+                    viewModel.clearCallHistory()
+                }) { Text(stringResource(R.string.home_clear_calls_confirm), color = colors.antiDeleteRed) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearCalls = false }) {
+                    Text(stringResource(R.string.common_cancel), color = colors.textSecondary)
+                }
+            }
         )
     }
 

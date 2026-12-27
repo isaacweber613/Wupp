@@ -2740,4 +2740,8 @@
     <string name="video_sound_off">Remove sound</string>
     <string name="video_sound_on">Keep sound</string>
     <string name="video_edit_failed">Couldn\'t edit this video</string>
+    <string name="home_clear_calls">Clear call history</string>
+    <string name="home_clear_calls_title">Clear call history?</string>
+    <string name="home_clear_calls_text">The calls also disappear from your chats on this phone.</string>
+    <string name="home_clear_calls_confirm">Clear</string>
 </resources>

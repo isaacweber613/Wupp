@@ -2653,4 +2653,8 @@
     <string name="video_sound_off">Supprimer le son</string>
     <string name="video_sound_on">Garder le son</string>
     <string name="video_edit_failed">Impossible de modifier cette vidéo</string>
+    <string name="home_clear_calls">Effacer l\'historique des appels</string>
+    <string name="home_clear_calls_title">Effacer l\'historique des appels ?</string>
+    <string name="home_clear_calls_text">Les appels disparaîtront aussi de vos discussions sur ce téléphone.</string>
+    <string name="home_clear_calls_confirm">Effacer</string>
 </resources>

@@ -2675,4 +2675,8 @@
     <string name="video_sound_off">إزالة الصوت</string>
     <string name="video_sound_on">الإبقاء على الصوت</string>
     <string name="video_edit_failed">تعذر تعديل هذا الفيديو</string>
+    <string name="home_clear_calls">مسح سجل المكالمات</string>
+    <string name="home_clear_calls_title">هل تريد مسح سجل المكالمات؟</string>
+    <string name="home_clear_calls_text">ستختفي المكالمات أيضًا من دردشاتك على هذا الهاتف.</string>
+    <string name="home_clear_calls_confirm">مسح</string>
 </resources>

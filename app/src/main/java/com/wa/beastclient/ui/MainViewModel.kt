@@ -2165,6 +2165,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Removes the calls from this phone's list. Calls of locked, hidden chats stay. */
+    fun clearCallHistory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            callsToClear(dao.observeCallLogs(limit = Int.MAX_VALUE).first(), hiddenLockedJids.value)
+                .forEach { WaRealtimeService.deleteMessagePermanently(appContext, it) }
+        }
+    }
+
     fun deleteChatsLocally(jids: Collection<String>) {
         deleteChats(jids, syncToWhatsApp = false)
     }
@@ -4189,6 +4197,12 @@ internal fun chatsToMarkRead(chats: List<ChatEntity>, hiddenJids: Set<String>): 
         it.unreadCount > 0 && !it.isArchived && it.jid != "status@broadcast" &&
             it.jid !in hiddenJids && it.jid.substringBefore("@").substringBefore(":") !in hiddenJids
     }.map { it.jid }
+
+/** Ids of the calls "Clear call history" removes: the ones the Calls tab can show. */
+internal fun callsToClear(calls: List<MessageEntity>, hiddenJids: Set<String>): List<String> =
+    calls.filter {
+        it.chatJid !in hiddenJids && it.chatJid.substringBefore("@").substringBefore(":") !in hiddenJids
+    }.map { it.id }
 
 /** Gap between messages when sending one text to several chats: 2 to 4.5 seconds (#396). */
 internal fun multiSendGapMs(random: kotlin.random.Random): Long = random.nextLong(2_000L, 4_500L)

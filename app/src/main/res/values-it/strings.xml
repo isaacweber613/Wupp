@@ -2653,4 +2653,8 @@
     <string name="video_sound_off">Rimuovi audio</string>
     <string name="video_sound_on">Mantieni audio</string>
     <string name="video_edit_failed">Impossibile modificare il video</string>
+    <string name="home_clear_calls">Cancella cronologia chiamate</string>
+    <string name="home_clear_calls_title">Cancellare la cronologia chiamate?</string>
+    <string name="home_clear_calls_text">Le chiamate spariranno anche dalle chat su questo telefono.</string>
+    <string name="home_clear_calls_confirm">Cancella</string>
 </resources>
