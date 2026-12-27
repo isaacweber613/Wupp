@@ -2068,6 +2068,11 @@
     <string name="poll_view_votes">Oyları gör</string>
     <string name="poll_no_votes_yet">Henüz oy yok</string>
     <string name="poll_final_results">Sonuçlar</string>
+    <string name="round_video_label">Görüntülü mesaj</string>
+    <string name="round_video_record">Görüntülü mesaj için basılı tutun, ses için dokunun</string>
+    <string name="round_video_download">Görüntülü mesajı indir</string>
+    <string name="round_video_hint">Kaydetmek için kamera düğmesini basılı tutun. Sese dönmek için dokunun.</string>
+    <string name="mods_mic_tap_video">Görüntülü mesaj için mikrofona dokun</string>
     <plurals name="poll_voters_count">
         <item quantity="one">%1$d kişi oy verdi</item>
         <item quantity="other">%1$d kişi oy verdi</item>

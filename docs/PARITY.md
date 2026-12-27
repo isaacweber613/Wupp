@@ -53,6 +53,7 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Read all | built | In the chat list menu. Clears the badges here, sends no read receipts |
 | Power and volume keys silence a ringing call | built | |
 | Music pauses while recording a voice message | built | |
+| Round video messages: play, record up to 60 seconds, switch camera, lock, cancel | built | Attach > Video message turns the mic into a camera button. A setting makes a tap on the mic do it, like the stock app. No played receipt is sent. Needs a real test |
 | Voice and video calls | built | |
 | Clear call history | built | In the menu of the Calls tab |
 | Add status screen: recent photos, albums, camera, text, layout, voice | built | No Music: needs WhatsApp's licensed songs |

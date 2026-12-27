@@ -2338,6 +2338,8 @@ interface WaDao {
                 msg.msgType == "AUDIO" -> "🎵 Audio (${formatDurationShort(msg.durationSec)})"
                 msg.msgType == "CALL" -> "📞 ${msg.body.replace("|", " · ").ifBlank { "Voice call" }}"
                 msg.msgType == "IMAGE" -> msg.body.ifBlank { "📷 Photo" }
+                com.wa.beastclient.data.media.RoundVideo.isRound(msg) ->
+                    "🎥 " + com.wa.beastclient.core.i18n.appString(com.wa.beastclient.R.string.round_video_label)
                 msg.msgType == "VIDEO" -> msg.body.ifBlank { "🎥 Video" }
                 msg.msgType == "DOCUMENT" -> msg.body.ifBlank { "📄 Document" }
                 msg.msgType == "LOCATION" -> {

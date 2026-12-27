@@ -2989,6 +2989,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Finishes a round video the user just let go of (or tapped Send on) and sends it. */
+    internal fun sendRoundVideo(
+        chatJid: String,
+        recorder: com.wa.beastclient.ui.camera.RoundVideoRecorder,
+        allowUnsavedColdStart: Boolean,
+        quoted: MessageEntity?
+    ) {
+        viewModelScope.launch {
+            val take = recorder.finish()
+            if (take.parts.isEmpty() || take.durationMs < com.wa.beastclient.data.media.RoundVideo.MIN_MS) {
+                take.parts.forEach { it.delete() }
+                showToast(appString(R.string.camera_video_too_short))
+                return@launch
+            }
+            val square = com.wa.beastclient.ui.camera.CameraCaptureFiles.newVideoFile(appContext)
+            // A phone that can't convert it still sends a take from one camera as it was recorded.
+            val file = OutboundVideoPreparer.round(appContext, take.parts, square) ?: take.parts.singleOrNull()
+            if (file == null) {
+                take.parts.forEach { it.delete() }
+                showToast(appString(R.string.camera_video_failed))
+                return@launch
+            }
+            WaRealtimeService.sendMediaMessage(
+                context = appContext,
+                chatJid = chatJid,
+                quoted = quoted,
+                sourceFile = file,
+                mimeType = "video/mp4",
+                caption = "",
+                qualityMode = OutboundQualityMode.STANDARD,
+                isVoiceNote = false,
+                durationSec = ((take.durationMs + 500L) / 1000L).toInt(),
+                allowUnsavedColdStart = allowUnsavedColdStart,
+                roundVideo = true
+            ).onFailure { err -> showToast(err.message ?: appString(R.string.camera_video_failed)) }
+            // The message has its own copy.
+            (take.parts + file).forEach { it.delete() }
+        }
+    }
+
     fun sendSticker(
         chatJid: String,
         stickerFile: File,

@@ -56,6 +56,7 @@ import com.wa.beastclient.data.media.CustomStickerStore
 import com.wa.beastclient.data.media.EagerMediaVault
 import com.wa.beastclient.data.media.VoiceWaveform
 import com.wa.beastclient.data.media.OutboundQualityMode
+import com.wa.beastclient.data.media.RoundVideo
 import com.wa.beastclient.data.media.SoundPoolManager
 import com.wa.beastclient.data.media.StickerFavoritesStore
 import com.wa.beastclient.domain.accounts.AccountManager
@@ -2791,6 +2792,7 @@ class WaRealtimeService : Service() {
             }
             msg.msgType == "POLL" -> "📊 " + msg.body.ifBlank { appString(R.string.poll_label) }
             msg.msgType == "EVENT" -> "📅 " + msg.body.ifBlank { appString(R.string.event_label) }
+            RoundVideo.isRound(msg) -> "🎥 " + appString(R.string.round_video_label)
             msg.body.isNotBlank() -> msg.body
             msg.msgType == "IMAGE" -> appString(R.string.chat_photo)
             msg.msgType == "VIDEO" -> "Video"
@@ -7453,7 +7455,8 @@ class WaRealtimeService : Service() {
                             isVoiceNote = false,
                             durationSec = msg.durationSec,
                             forwardingScore = forwardingScore,
-                            reuseMediaFromId = msg.id
+                            reuseMediaFromId = msg.id,
+                            roundVideo = RoundVideo.isRound(msg)
                         ).map { Unit }
                         else -> sendMediaMessage(
                             context = context,
@@ -7496,7 +7499,9 @@ class WaRealtimeService : Service() {
             /** Forward count, or [Whatsbridge.NOT_FORWARDED] for a new message. */
             forwardingScore: Int = Whatsbridge.NOT_FORWARDED,
             /** For a forward: the source message, whose copy on WhatsApp's servers is sent again. */
-            reuseMediaFromId: String = ""
+            reuseMediaFromId: String = "",
+            /** Goes out as a round video message. */
+            roundVideo: Boolean = false
         ): Result<MessageEntity> = withContext(Dispatchers.IO) {
             runCatching {
                 val dao = WaUiDatabase.getInstance(context).waDao()
@@ -7543,10 +7548,11 @@ class WaRealtimeService : Service() {
                     msgType = msgType,
                     isGif = effectiveQuality == OutboundQualityMode.GIF
                 )
-                val wireModeWithVo = if (voActive) {
-                    "${wireQualityMode}:viewonce"
-                } else {
-                    wireQualityMode
+                val asRound = roundVideo && msgType == "VIDEO" && !voActive
+                val wireModeWithVo = when {
+                    voActive -> "${wireQualityMode}:viewonce"
+                    asRound -> RoundVideo.WIRE_MODE
+                    else -> wireQualityMode
                 }
                 val resolvedOutMime = if (effectiveQuality == OutboundQualityMode.GIF && !prepared.mimeType.startsWith("video/", ignoreCase = true)) {
                     "video/mp4"
@@ -7584,7 +7590,8 @@ class WaRealtimeService : Service() {
                     quotedBody = quoted?.body?.ifBlank { WaDao.previewTextFor(quoted) },
                     quotedType = quoted?.msgType.orEmpty(),
                     isForwarded = forwardingScore >= 0,
-                    forwardingScore = forwardingScore.coerceAtLeast(0)
+                    forwardingScore = forwardingScore.coerceAtLeast(0),
+                    interactiveJson = if (asRound) RoundVideo.CARD_JSON else ""
                 )
                 if (isVoiceNote) SoundPoolManager.playPttSent() else SoundPoolManager.playSend()
                 val stored = MessageOutbox.submit(

@@ -2071,6 +2071,11 @@
     <string name="poll_view_votes">Ver votos</string>
     <string name="poll_no_votes_yet">Aún no hay votos</string>
     <string name="poll_final_results">Resultados</string>
+    <string name="round_video_label">Mensaje de video</string>
+    <string name="round_video_record">Mantén pulsado para grabar un mensaje de video, toca para voz</string>
+    <string name="round_video_download">Descargar mensaje de video</string>
+    <string name="round_video_hint">Mantén pulsado el botón de la cámara para grabar. Tócalo para volver a la voz.</string>
+    <string name="mods_mic_tap_video">Tocar el micrófono para mensajes de video</string>
     <plurals name="poll_voters_count">
         <item quantity="one">Votó %1$d persona</item>
         <item quantity="many">Votaron %1$d personas</item>

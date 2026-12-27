@@ -149,7 +149,21 @@ object OutboundVideoPreparer {
         return null
     }
 
-    /** Returns null on success, otherwise a short error description. */
+    /** Joins the [parts] of a round video message into one small square video. Null when that fails. */
+    suspend fun round(context: Context, parts: List<File>, dest: File): File? {
+        val error = try {
+            conversionLock.withLock {
+                transcodeToH264Aac(context.applicationContext, parts, dest, downscaleTo = null, limitFps = false, squareSide = RoundVideo.SIDE_PX)
+            }
+        } catch (e: CancellationException) {
+            runCatching { dest.delete() }
+            throw e
+        }
+        if (error == null && dest.length() > 0L) return dest
+        runCatching { dest.delete() }
+        return null
+    }
+
     private suspend fun transcodeToH264Aac(
         context: Context,
         src: File,
@@ -158,6 +172,19 @@ object OutboundVideoPreparer {
         limitFps: Boolean,
         partMs: LongRange? = null,
         mute: Boolean = false
+    ): String? = transcodeToH264Aac(context, listOf(src), dest, downscaleTo, limitFps, partMs, mute)
+
+    /** Returns null on success, otherwise a short error description. */
+    private suspend fun transcodeToH264Aac(
+        context: Context,
+        sources: List<File>,
+        dest: File,
+        downscaleTo: Pair<Int, Int>?,
+        limitFps: Boolean,
+        partMs: LongRange? = null,
+        mute: Boolean = false,
+        /** Cuts the picture to a square of this size, for a round video message. */
+        squareSide: Int? = null
     ): String? =
         withContext(Dispatchers.Main) {
             suspendCancellableCoroutine<String?> { cont ->
@@ -165,7 +192,7 @@ object OutboundVideoPreparer {
                 val transformer = try {
                     val encoderFactory = DefaultEncoderFactory.Builder(context)
                         .setRequestedVideoEncoderSettings(
-                            VideoEncoderSettings.Builder().setBitrate(TARGET_VIDEO_BITRATE).build()
+                            VideoEncoderSettings.Builder().setBitrate(if (squareSide != null) RoundVideo.BITRATE else TARGET_VIDEO_BITRATE).build()
                         )
                         .build()
                     Transformer.Builder(context)
@@ -191,24 +218,30 @@ object OutboundVideoPreparer {
                     return@suspendCancellableCoroutine
                 }
                 try {
-                    val itemBuilder = EditedMediaItem.Builder(
-                        MediaItem.Builder().setUri(android.net.Uri.fromFile(src)).apply {
-                            partMs?.let {
-                                setClippingConfiguration(
-                                    MediaItem.ClippingConfiguration.Builder().setStartPositionMs(it.first).setEndPositionMs(it.last).build()
-                                )
-                            }
-                        }.build()
-                    )
-                    if (mute) itemBuilder.setRemoveAudio(true)
                     val videoEffects = mutableListOf<Effect>()
                     // Only set when the short side is above 1080, so this never upscales.
                     downscaleTo?.let { (w, h) ->
                         videoEffects += Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT)
                     }
+                    squareSide?.let {
+                        videoEffects += Presentation.createForWidthAndHeight(it, it, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)
+                    }
                     if (limitFps) videoEffects += FrameDropEffect.createDefaultFrameDropEffect(VideoSendPolicy.MAX_FRAME_RATE.toFloat())
-                    if (videoEffects.isNotEmpty()) itemBuilder.setEffects(Effects(emptyList(), videoEffects))
-                    val sequence = EditedMediaItemSequence.Builder(itemBuilder.build()).build()
+                    val items = sources.map { src ->
+                        val itemBuilder = EditedMediaItem.Builder(
+                            MediaItem.Builder().setUri(android.net.Uri.fromFile(src)).apply {
+                                partMs?.let {
+                                    setClippingConfiguration(
+                                        MediaItem.ClippingConfiguration.Builder().setStartPositionMs(it.first).setEndPositionMs(it.last).build()
+                                    )
+                                }
+                            }.build()
+                        )
+                        if (mute) itemBuilder.setRemoveAudio(true)
+                        if (videoEffects.isNotEmpty()) itemBuilder.setEffects(Effects(emptyList(), videoEffects))
+                        itemBuilder.build()
+                    }
+                    val sequence = EditedMediaItemSequence.Builder(items).build()
                     val composition = Composition.Builder(listOf(sequence))
                         .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
                         .build()

@@ -2055,6 +2055,11 @@
     <string name="poll_view_votes">عرض الأصوات</string>
     <string name="poll_no_votes_yet">لا أصوات بعد</string>
     <string name="poll_final_results">النتائج</string>
+    <string name="round_video_label">رسالة فيديو</string>
+    <string name="round_video_record">اضغط مطولًا لتسجيل رسالة فيديو، وانقر للصوت</string>
+    <string name="round_video_download">تنزيل رسالة الفيديو</string>
+    <string name="round_video_hint">اضغط مطولًا على زر الكاميرا للتسجيل. انقر عليه للعودة إلى الصوت.</string>
+    <string name="mods_mic_tap_video">انقر على الميكروفون لرسائل الفيديو</string>
     <plurals name="poll_voters_count">
         <item quantity="zero">لم يصوّت أحد</item>
         <item quantity="one">صوّت شخص واحد</item>

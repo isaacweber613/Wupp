@@ -1092,6 +1092,8 @@ private fun EntryPage(s: GlobalStealthConfig, set: ((GlobalStealthConfig) -> Glo
         SwitchRow(R.string.mods_swap_buttons, null, s.composerSwapCameraAndAttach) { on -> set { it.copy(composerSwapCameraAndAttach = on) } }
         RowDivider()
         SwitchRow(R.string.settings_composer_attach_inside_title, null, s.composerAttachInsideField) { on -> set { it.copy(composerAttachInsideField = on) } }
+        RowDivider()
+        SwitchRow(R.string.mods_mic_tap_video, null, s.micTapSwitchesToVideo) { on -> set { it.copy(micTapSwitchesToVideo = on) } }
     }
 }
 

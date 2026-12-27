@@ -4013,6 +4013,65 @@ fun ChatScreen(
                 // The mic is held down: recording runs, letting go sends, sliding away cancels.
                 var voiceHeld by remember(chatJid) { mutableStateOf(false) }
                 val voiceSlide = remember(chatJid) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+                // Round video messages: the mic button turns into a camera button, and back with a tap.
+                var videoMode by rememberSaveable(chatJid) { mutableStateOf(false) }
+                var roundRecorder by remember(chatJid) { mutableStateOf<com.wa.beastclient.ui.camera.RoundVideoRecorder?>(null) }
+                var roundHeld by remember(chatJid) { mutableStateOf(false) }
+                val tapSwitchesToVideo = stealthConfig.micTapSwitchesToVideo
+                val roundPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+                    if (grants.values.any { !it }) {
+                        Toast.makeText(context, appString(R.string.chat_microphone_amp_camera_permissions_are_required), Toast.LENGTH_SHORT).show()
+                    }
+                }
+                val cancelRoundVideo: () -> Unit = {
+                    roundRecorder?.cancel()
+                    roundRecorder = null
+                    roundHeld = false
+                }
+                val sendRoundVideo: () -> Unit = {
+                    roundRecorder?.let { recorder ->
+                        scrollToBottomPending = true
+                        viewModel.sendRoundVideo(chatJid, recorder, allowUnsavedColdStartFlag, replyTarget)
+                        replyTarget = null
+                    }
+                    roundRecorder = null
+                    roundHeld = false
+                }
+                /** True once the camera is starting. */
+                val startRoundVideo: () -> Boolean = {
+                    val missing = listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO).filter {
+                        ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                    }
+                    if (missing.isNotEmpty()) {
+                        roundPermissions.launch(missing.toTypedArray())
+                    } else if (roundRecorder == null) {
+                        com.wa.beastclient.data.media.VoiceNotePlaybackManager.stop(context)
+                        com.wa.beastclient.ui.components.RoundVideoStage.withSound = null
+                        com.wa.beastclient.ui.components.ChatHaptics.voiceRecording(context)
+                        runWithOutboundGuard {
+                            roundRecorder = com.wa.beastclient.ui.camera.RoundVideoRecorder(context, lifecycleOwner) { problem ->
+                                Toast.makeText(context, appString(problem), Toast.LENGTH_SHORT).show()
+                                cancelRoundVideo()
+                            }
+                        }
+                    }
+                    roundHeld = roundRecorder != null
+                    roundHeld
+                }
+                DisposableEffect(chatJid) {
+                    onDispose { roundRecorder?.cancel() }
+                }
+                // Leaving the app stops the camera; what was recorded waits for Send or the bin.
+                androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { roundRecorder?.stop() }
+                roundRecorder?.let { recorder ->
+                    com.wa.beastclient.ui.camera.RoundVideoOverlay(
+                        recorder = recorder,
+                        held = roundHeld,
+                        slidePx = { voiceSlide.floatValue },
+                        onCancel = cancelRoundVideo,
+                        onSend = sendRoundVideo
+                    )
+                }
                 val sendVoiceRecording: (Boolean) -> Unit = { viewOnce ->
                     scrollToBottomPending = true
                     viewModel.toggleVoiceRecording(
@@ -4914,14 +4973,20 @@ fun ChatScreen(
                                                 !attachInsideField -> attachButton(Modifier, 38.dp, 28.dp)
                                             }
                                             val micInteraction = remember { MutableInteractionSource() }
+                                            val holdMic = standardLook || videoMode || tapSwitchesToVideo
                                             Box(
                                                 modifier = Modifier
                                                     .size(if (standardLook) 48.dp else 38.dp)
                                                     // Before the layer: slides are measured on the screen, not on the moving button.
-                                                    .then(if (standardLook) com.wa.beastclient.ui.components.holdToRecord(
+                                                    .then(if (holdMic) com.wa.beastclient.ui.components.holdToRecord(
                                                         enabled = canSendOutbound,
                                                         slidePx = voiceSlide,
-                                                        start = { held ->
+                                                        start = start@{ held ->
+                                                            if (videoMode && held) return@start startRoundVideo()
+                                                            if (!held && (videoMode || tapSwitchesToVideo)) {
+                                                                videoMode = !videoMode
+                                                                return@start false
+                                                            }
                                                             val hasMic = ContextCompat.checkSelfPermission(
                                                                 context,
                                                                 Manifest.permission.RECORD_AUDIO
@@ -4946,15 +5011,18 @@ fun ChatScreen(
                                                         onLock = {
                                                             com.wa.beastclient.ui.components.ChatHaptics.voiceRecording(context)
                                                             voiceHeld = false
+                                                            roundHeld = false
                                                         },
                                                         onCancel = {
                                                             com.wa.beastclient.ui.components.ChatHaptics.voiceRecording(context)
                                                             voiceHeld = false
+                                                            cancelRoundVideo()
                                                             if (viewModel.isRecordingVoice.value) viewModel.cancelVoiceRecording()
                                                         },
                                                         onRelease = {
                                                             voiceHeld = false
-                                                            if (viewModel.isRecordingVoice.value) sendVoiceRecording(false)
+                                                            if (roundRecorder != null) sendRoundVideo()
+                                                            else if (viewModel.isRecordingVoice.value) sendVoiceRecording(false)
                                                         }
                                                     ) else Modifier)
                                                     .then(
@@ -4971,7 +5039,7 @@ fun ChatScreen(
                                                             Modifier.background(if (canSendOutbound) colors.brightGreen else colors.textSecondary)
                                                         } else Modifier
                                                     )
-                                                    .then(if (standardLook) Modifier else Modifier.combinedClickable(
+                                                    .then(if (holdMic) Modifier else Modifier.combinedClickable(
                                                         enabled = canSendOutbound,
                                                         interactionSource = micInteraction,
                                                         indication = iconRipple,
@@ -5000,8 +5068,8 @@ fun ChatScreen(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Rounded.Mic,
-                                                    contentDescription = appString(R.string.chat_record_voice_note),
+                                                    imageVector = if (videoMode) Icons.Rounded.Videocam else Icons.Rounded.Mic,
+                                                    contentDescription = appString(if (videoMode) R.string.round_video_record else R.string.chat_record_voice_note),
                                                     tint = if (standardLook) colors.brightGreen.contrastingContentColor() else if (canSendOutbound) colors.textPrimary else colors.textSecondary,
                                                     modifier = Modifier.size(24.dp)
                                                 )
@@ -5167,11 +5235,16 @@ fun ChatScreen(
                             ComposerAttachItem(Icons.Rounded.CalendarMonth, appString(R.string.event_label), AttachTint.Event) {
                                 showAttachTray = false
                                 showCreateEvent = true
+                            },
+                            ComposerAttachItem(Icons.Rounded.Videocam, appString(R.string.round_video_label), AttachTint.RoundVideo) {
+                                showAttachTray = false
+                                videoMode = true
+                                Toast.makeText(context, appString(R.string.round_video_hint), Toast.LENGTH_SHORT).show()
                             }
                         )
                         // Wallpaper and privacy are on the contact page there. Order: gallery, camera,
                         // location, contact, document, audio, poll, event, sticker.
-                        val shownItems = if (standardLook) listOf(0, 1, 3, 4, 2, 6, 5, 10, 7).map(attachItems::get) else attachItems
+                        val shownItems = if (standardLook) listOf(0, 1, 3, 4, 2, 6, 5, 10, 7, 11).map(attachItems::get) else attachItems
                         shownItems.chunked(ATTACH_TILES_PER_ROW).forEach { rowItems ->
                             Row(modifier = Modifier.fillMaxWidth()) {
                                 rowItems.forEach { item ->
@@ -7237,8 +7310,10 @@ internal fun MessageBubbleRow(
     val use24Hour = LocalWuppUse24Hour.current
     val context = LocalContext.current
     val effectiveOutgoing = msg.isFromMe && !isChannel
-    val isSticker = msg.msgType == "STICKER" && !msg.isDeletedBySender
-    val isMediaCard = (msg.msgType == "IMAGE" || msg.msgType == "VIDEO" || msg.msgType == "GIF") &&
+    val isRoundVideo = com.wa.beastclient.data.media.RoundVideo.isRound(msg) && !msg.isDeletedBySender
+    // Both sit on the chat background without a bubble.
+    val isSticker = isRoundVideo || msg.msgType == "STICKER" && !msg.isDeletedBySender
+    val isMediaCard = !isRoundVideo && (msg.msgType == "IMAGE" || msg.msgType == "VIDEO" || msg.msgType == "GIF") &&
         !msg.isViewOnce &&
         msg.msgType != "VIEW_ONCE_STRIPPED" &&
         !msg.isDeletedBySender
@@ -7380,6 +7455,7 @@ internal fun MessageBubbleRow(
     }
     val stickerSizeDp = LocalWuppStickerSizeDp.current
     val bubbleMaxW = when {
+        isRoundVideo -> 290.dp
         isSticker -> (stickerSizeDp + 10).dp
         isMediaCard -> (MediaBubbleSizing.MAX_WIDTH_DP + 8f).dp
         isLocationCard -> 276.dp
@@ -7505,6 +7581,8 @@ internal fun MessageBubbleRow(
                         when {
                             msg.isEdited -> onClickEditBadge()
                             msg.isViewOnce || msg.msgType == "VIEW_ONCE_STRIPPED" || msg.viewOnceState == "STRIPPED" -> handleViewOnceTap()
+                        // The circle takes its own taps.
+                        isRoundVideo -> Unit
                         isDocCard -> if (hasVaultFile) onOpenDocument() else onRequestDownload()
                         // A business message opens its picture only from the picture itself.
                         !msg.localMediaPath.isNullOrBlank() && msg.msgType != "PTT" && msg.msgType != "AUDIO" &&
@@ -8077,6 +8155,55 @@ internal fun MessageBubbleRow(
                             onToggleSelect = onToggleSelect,
                             onLongPress = onLongPressAlbum
                         )
+                    }
+                    isRoundVideo && !msg.isViewOnce -> {
+                        val roundFile = remember(msg.localMediaPath) {
+                            msg.localMediaPath?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.length() > 0L }
+                        }
+                        LaunchedEffect(msg.id, roundFile != null) {
+                            if (roundFile == null && !isDownloadingMedia && mediaDownloadError == null) onAutoRequestDownload()
+                        }
+                        val roundContext = LocalContext.current
+                        val roundStill by produceState(MediaThumbs.cachedBlurred(msg.id), msg.id, roundFile?.absolutePath) {
+                            value = withContext(Dispatchers.IO) {
+                                roundFile?.let { loadMediaPreviewMeta(it.absolutePath, true)?.bitmap } ?: MediaThumbs.loadBlurred(roundContext, msg.id)
+                            } ?: value
+                        }
+                        com.wa.beastclient.ui.components.RoundVideoBubble(
+                            messageId = msg.id,
+                            file = roundFile,
+                            still = roundStill,
+                            downloading = isDownloadingMedia,
+                            selecting = isSelectionMode,
+                            onDownload = onRequestDownload,
+                            onToggleSelect = onToggleSelect,
+                            onLongClick = onLongPress
+                        )
+                        // Length and time sit under the circle, on the chat background, like a sticker's time.
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .padding(top = 3.dp)
+                                .clip(CircleShape)
+                                .background(if (effectiveOutgoing) colors.outgoingBubble else colors.incomingBubble)
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (msg.durationSec > 0) {
+                                Text(formatVideoDuration(msg.durationSec), color = colors.textSecondary, fontSize = WuppTextSize.Caption)
+                            }
+                            MessageMetaCluster(
+                                timeText = formatMessageClock(msg.timestamp, includeSeconds = showSeconds, use24Hour = use24Hour),
+                                isEdited = msg.isEdited,
+                                isEphemeral = msg.isEphemeral,
+                                isDeleted = msg.isDeletedBySender,
+                                deletedAtMs = msg.deletedAt,
+                                isFromMe = msg.isFromMe,
+                                deliveryStatus = msg.deliveryStatus,
+                                isPinned = msg.isPinned
+                            )
+                        }
                     }
                     msg.msgType == "IMAGE" || msg.msgType == "VIDEO" || msg.msgType == "GIF" -> {
                         val localFile = remember(msg.localMediaPath) {
@@ -9237,6 +9364,7 @@ private object AttachTint {
     val Contact = Color(0xFF0EA5E9)
     val Poll = Color(0xFFF59E0B)
     val Event = Color(0xFFE11D48)
+    val RoundVideo = Color(0xFF14B8A6)
     val Audio = Color(0xFFF97316)
     val Sticker = Color(0xFFEC4899)
     val Wallpaper = Color(0xFF06B6D4)

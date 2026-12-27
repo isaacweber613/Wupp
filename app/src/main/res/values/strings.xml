@@ -2167,6 +2167,11 @@
     <string name="poll_view_votes">View votes</string>
     <string name="poll_no_votes_yet">No votes yet</string>
     <string name="poll_final_results">Results</string>
+    <string name="round_video_label">Video message</string>
+    <string name="round_video_record">Hold to record a video message, tap for voice</string>
+    <string name="round_video_download">Download video message</string>
+    <string name="round_video_hint">Hold the camera button to record. Tap it to go back to voice.</string>
+    <string name="mods_mic_tap_video">Tap the mic for video messages</string>
     <plurals name="poll_voters_count">
         <item quantity="one">%1$d person voted</item>
         <item quantity="other">%1$d people voted</item>

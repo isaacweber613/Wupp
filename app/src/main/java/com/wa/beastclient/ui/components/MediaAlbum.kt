@@ -36,6 +36,7 @@ internal object MediaAlbum {
         (m.msgType == "IMAGE" || m.msgType == "VIDEO") &&
             !m.mimeType.equals("image/gif", ignoreCase = true) &&
             !m.isViewOnce &&
+            !com.wa.beastclient.data.media.RoundVideo.isRound(m) &&
             !m.isDeletedBySender &&
             m.body.isBlank() &&
             m.quotedId.isNullOrBlank()
