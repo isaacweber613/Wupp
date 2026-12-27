@@ -314,7 +314,7 @@ fun MediaVaultSheet(
                 )
             }
             .orEmpty()
-        (fromDb + extraFiles).sortedByDescending { it.timestampMs }
+        (fromDb + extraFiles).distinctBy { it.file.absolutePath }.sortedByDescending { it.timestampMs }
     }
     val viewOnceItems = remember(viewOnceMessages, folderRefreshTick) {
         val fromDb = viewOnceMessages.mapNotNull { msg ->
@@ -341,7 +341,7 @@ fun MediaVaultSheet(
                 )
             }
             .orEmpty()
-        (fromDb + extraFiles).sortedByDescending { it.timestampMs }
+        (fromDb + extraFiles).distinctBy { it.file.absolutePath }.sortedByDescending { it.timestampMs }
     }
 
     var sort by remember { mutableStateOf(VaultSort.NEWEST) }
