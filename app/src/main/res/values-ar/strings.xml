@@ -2688,7 +2688,7 @@
     <string name="app_icon_light">فاتح</string>
     <string name="mods_app_icon">أيقونة التطبيق واسمه</string>
     <string name="mods_app_icon_sub">لون آخر، أو ملاحظات أو حاسبة</string>
-    <string name="mods_app_icon_note">إذا اختفت الأيقونة من الشاشة الرئيسية، فأضفها من جديد من قائمة التطبيقات.</string>
+    <string name="mods_app_icon_note">يُغلق Tealo لإجراء التغيير. إذا اختفت الأيقونة من الشاشة الرئيسية، فأضفها من جديد من قائمة التطبيقات.</string>
     <string name="status_hide_completely">إخفاء تمامًا</string>
     <string name="status_hidden_toast">لن ترى تحديثات حالة %1$s. للتراجع: إعدادات Tealo، الحالة.</string>
     <string name="status_show_again">إظهار مجددًا</string>

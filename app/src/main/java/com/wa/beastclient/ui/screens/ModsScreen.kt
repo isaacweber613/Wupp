@@ -1506,7 +1506,8 @@ private fun SpeedsDialog(picked: List<Float>, onToggle: (Float) -> Unit, onDismi
 private fun AppIconDialog(onDismiss: () -> Unit) {
     val colors = LocalWaColors.current
     val context = LocalContext.current
-    var current by remember { mutableStateOf(AppIcons.current(context)) }
+    val current = remember { AppIcons.current(context) }
+    var picked by remember { mutableStateOf(current) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.elevatedBar,
@@ -1515,10 +1516,7 @@ private fun AppIconDialog(onDismiss: () -> Unit) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.mods_app_icon_note), color = colors.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
                 AppIcon.entries.forEach { icon ->
-                    val pick = {
-                        AppIcons.use(context, icon)
-                        current = icon
-                    }
+                    val pick = { picked = icon }
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable(onClick = pick).padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1532,12 +1530,19 @@ private fun AppIconDialog(onDismiss: () -> Unit) {
                             Text(stringResource(icon.label), color = colors.textPrimary, fontSize = 16.sp)
                             if (icon.colorName != icon.label) Text(stringResource(icon.colorName), color = colors.textSecondary, fontSize = 13.sp)
                         }
-                        RadioButton(selected = icon == current, onClick = pick)
+                        RadioButton(selected = icon == picked, onClick = pick)
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_done), color = colors.brightGreen) } }
+        // Android closes the app's window when the icon it was opened with goes away.
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                if (picked != current) AppIcons.use(context, picked)
+            }) { Text(stringResource(R.string.common_done), color = colors.brightGreen) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel), color = colors.textSecondary) } }
     )
 }
 

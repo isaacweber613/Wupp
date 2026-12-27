@@ -2662,7 +2662,7 @@
     <string name="app_icon_light">Claro</string>
     <string name="mods_app_icon">Icono y nombre de la app</string>
     <string name="mods_app_icon_sub">Otro color, o Notas o Calculadora</string>
-    <string name="mods_app_icon_note">Si el icono desaparece de la pantalla de inicio, añádelo de nuevo desde la lista de apps.</string>
+    <string name="mods_app_icon_note">Tealo se cierra para hacer el cambio. Si el icono desaparece de la pantalla de inicio, añádelo de nuevo desde la lista de apps.</string>
     <string name="status_hide_completely">Ocultar por completo</string>
     <string name="status_hidden_toast">No verás los estados de %1$s. Puedes deshacerlo en Ajustes de Tealo, Estado.</string>
     <string name="status_show_again">Mostrar de nuevo</string>

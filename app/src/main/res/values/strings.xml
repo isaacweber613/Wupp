@@ -2753,7 +2753,7 @@
     <string name="app_icon_light">Light</string>
     <string name="mods_app_icon">App icon and name</string>
     <string name="mods_app_icon_sub">Another color, or Notes or Calculator</string>
-    <string name="mods_app_icon_note">If the icon disappears from your home screen, add it again from the app list.</string>
+    <string name="mods_app_icon_note">Tealo closes to make the change. If the icon disappears from your home screen, add it again from the app list.</string>
     <string name="status_hide_completely">Hide completely</string>
     <string name="status_hidden_toast">You won\'t see status updates from %1$s. Undo it in Tealo settings, Status.</string>
     <string name="status_show_again">Show again</string>
