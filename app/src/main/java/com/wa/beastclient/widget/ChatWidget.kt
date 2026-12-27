@@ -10,7 +10,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
-import com.wa.beastclient.MainActivity
+import com.wa.beastclient.TealoActivity
 import com.wa.beastclient.R
 import com.wa.beastclient.core.i18n.appString
 import com.wa.beastclient.core.shortcuts.AppShortcutManager
@@ -161,7 +161,7 @@ class ChatWidget : AppWidgetProvider() {
         )
 
         private fun open(app: Context, jid: String?, account: String): PendingIntent {
-            val intent = Intent(app, MainActivity::class.java).apply {
+            val intent = Intent(app, TealoActivity::class.java).apply {
                 action = if (jid == null) Intent.ACTION_MAIN else AppShortcutManager.ACTION_SHORTCUT_OPEN_CHAT
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 if (jid != null) {

@@ -29,7 +29,11 @@ data class ModsConfig(
     /** Speeds the button on a video status steps through. */
     val statusSpeeds: List<Float> = StatusSpeeds.DEFAULT,
     /** The Communities tab and filter. Groups inside a community always show with the other chats. */
-    val showCommunities: Boolean = false
+    val showCommunities: Boolean = false,
+    /** Your sent messages never show blue ticks here, even when they were read. */
+    val hideIncomingReads: Boolean = false,
+    /** All, Chats, Groups and Unread on top of the archived chats. */
+    val archivedTabs: Boolean = false
 ) {
     companion object {
         const val HEADER_TEAL = 0xFF008069L
@@ -54,7 +58,9 @@ internal fun modsToMap(c: ModsConfig): Map<String, String> = linkedMapOf(
     "swipeChats" to c.swipeChats.toString(),
     "statusStrip" to c.statusStrip.toString(),
     "statusSpeeds" to StatusSpeeds.toText(c.statusSpeeds),
-    "showCommunities" to c.showCommunities.toString()
+    "showCommunities" to c.showCommunities.toString(),
+    "hideIncomingReads" to c.hideIncomingReads.toString(),
+    "archivedTabs" to c.archivedTabs.toString()
 )
 
 /** Missing or broken values fall back to the defaults. */
@@ -75,7 +81,9 @@ internal fun modsFromMap(m: Map<String, String>): ModsConfig {
         swipeChats = flag("swipeChats", d.swipeChats),
         statusStrip = flag("statusStrip", d.statusStrip),
         statusSpeeds = StatusSpeeds.fromText(m["statusSpeeds"]),
-        showCommunities = flag("showCommunities", d.showCommunities)
+        showCommunities = flag("showCommunities", d.showCommunities),
+        hideIncomingReads = flag("hideIncomingReads", d.hideIncomingReads),
+        archivedTabs = flag("archivedTabs", d.archivedTabs)
     )
 }
 

@@ -186,8 +186,13 @@ private fun SendButton(busy: Boolean, modifier: Modifier, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun StatusTextEditor(busy: Boolean, onClose: () -> Unit, onSend: (text: String, backgroundArgb: Int) -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
+internal fun StatusTextEditor(
+    busy: Boolean,
+    initialText: String = "",
+    onClose: () -> Unit,
+    onSend: (text: String, backgroundArgb: Int) -> Unit
+) {
+    var text by rememberSaveable { mutableStateOf(initialText.take(MAX_TEXT)) }
     var colorIndex by rememberSaveable { mutableIntStateOf(0) }
     val background = STATUS_BACKGROUNDS[colorIndex]
     val focus = remember { FocusRequester() }

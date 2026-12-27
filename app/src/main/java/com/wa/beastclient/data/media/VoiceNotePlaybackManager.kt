@@ -26,7 +26,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
-import com.wa.beastclient.MainActivity
+import com.wa.beastclient.TealoActivity
 import com.wa.beastclient.R
 import com.wa.beastclient.core.calling.CallPhase
 import com.wa.beastclient.core.calling.CallStateManager
@@ -578,7 +578,7 @@ object VoiceNotePlaybackManager {
         runCatching {
             ensureChannel(context)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            val openAppIntent = Intent(context, TealoActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             val openAppPi = PendingIntent.getActivity(

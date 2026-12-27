@@ -545,6 +545,13 @@ pub async fn normalize_message(
         .await;
     }
 
+    // A channel's poll has no key, only its number in the channel.
+    if let Some(def) = poll_def.as_ref()
+        && let Some(server_id) = info.newsletter_server_id
+    {
+        crate::channel_polls::remember(runtime, &msg_id, &info.source.chat, server_id, def).await;
+    }
+
     // Events: keep the key here, so answers can be read and sent.
     if let Some(ev) = base.event_message.as_option()
         && let Some(secret) = crate::polls::extract_secret(raw_msg, base)
@@ -612,6 +619,15 @@ pub async fn normalize_message(
         payload["pollOptions"] = json!(options);
         payload["pollSelectable"] = json!(def.selectable);
     }
+    // The posted result of a poll: totals only, nothing to vote on.
+    if msg_type == "POLL"
+        && let Some(snapshot) = crate::channel_polls::result_snapshot(base)
+    {
+        let (options, totals) = crate::channel_polls::snapshot_totals(snapshot);
+        payload["pollOptions"] = json!(options);
+        payload["pollSelectable"] = json!(0);
+        payload["pollTotals"] = totals;
+    }
     // Business message (buttons, list, cards): the text and buttons the app draws.
     if msg_type == "INTERACTIVE"
         && let Some(card) = crate::interactive::extract(base)
@@ -621,8 +637,17 @@ pub async fn normalize_message(
     if let Some(ev) = base.event_message.as_option() {
         payload["interactive"] = json!({ "event": crate::chat_events::details(ev) });
     }
+    // A round video message: an ordinary video in its own field.
+    if base.ptv_message.is_set() {
+        payload["interactive"] = json!({ "ptv": true });
+    }
     if let Some(live) = base.live_location_message.as_option() {
         payload["interactive"] = json!({ "live": crate::live_location::details(live, ts_ms) });
+    }
+
+    // A status meant for a few people: the app offers no repost for it.
+    if is_status && (is_view_once || is_limited_status(raw_msg)) {
+        payload["isPrivate"] = json!(true);
     }
 
     if !from_history {
@@ -633,6 +658,15 @@ pub async fn normalize_message(
         }
     }
     NormalizedItem::Message(payload)
+}
+
+/// The sender shared this status with close friends or a list of people, not with all contacts.
+fn is_limited_status(msg: &wa::Message) -> bool {
+    use wa::context_info::status_audience_metadata::AudienceType;
+    msg.context_info()
+        .and_then(|ctx| ctx.status_audience_metadata.as_option())
+        // A kind this build can't read comes through without a type, and counts as limited too.
+        .is_some_and(|meta| meta.audience_type != Some(AudienceType::UNKNOWN))
 }
 
 fn extract_text_or_caption(msg: &wa::Message) -> String {
@@ -688,7 +722,7 @@ fn extract_member_label(msg: &wa::Message, msg_ts_ms: i64) -> Option<(String, i6
 fn extract_media_dimensions(base: &wa::Message) -> (u32, u32) {
     let dims = if let Some(img) = base.image_message.as_option() {
         (img.width.unwrap_or(0), img.height.unwrap_or(0))
-    } else if let Some(vid) = base.video_message.as_option() {
+    } else if let Some(vid) = base.video_message.as_option().or_else(|| base.ptv_message.as_option()) {
         (vid.width.unwrap_or(0), vid.height.unwrap_or(0))
     } else if let Some(img) = crate::interactive::header_image(base) {
         (img.width.unwrap_or(0), img.height.unwrap_or(0))
@@ -865,6 +899,8 @@ fn quoted_media_type(qm: &wa::Message) -> &'static str {
     let b = qm.get_base_message();
     if b.image_message.is_set() {
         "IMAGE"
+    } else if b.ptv_message.is_set() {
+        "VIDEO"
     } else if let Some(v) = b.video_message.as_option() {
         if v.gif_playback.unwrap_or(false) { "GIF" } else { "VIDEO" }
     } else if let Some(a) = b.audio_message.as_option() {
@@ -941,6 +977,7 @@ fn media_jpeg_thumbnail(msg: &wa::Message) -> Option<&Vec<u8>> {
         .as_option()
         .and_then(|m| m.jpeg_thumbnail.as_ref())
         .or_else(|| msg.video_message.as_option().and_then(|m| m.jpeg_thumbnail.as_ref()))
+        .or_else(|| msg.ptv_message.as_option().and_then(|m| m.jpeg_thumbnail.as_ref()))
         .filter(|b| !b.is_empty() && b.len() <= MAX_MEDIA_THUMB_BYTES)
 }
 
@@ -1404,10 +1441,13 @@ pub(crate) fn classify_message(
             None,
         );
     }
-    if let Some(poll) = crate::polls::poll_creation(base) {
+    let poll_name = crate::polls::poll_creation(base)
+        .map(|poll| poll.name.clone())
+        .or_else(|| crate::channel_polls::result_snapshot(base).map(|result| result.name.clone()));
+    if let Some(name) = poll_name {
         return (
             "POLL".into(),
-            poll.name.clone().unwrap_or_else(|| "Poll".into()),
+            name.unwrap_or_else(|| "Poll".into()),
             String::new(),
             String::new(),
             String::new(),
@@ -2625,11 +2665,16 @@ pub async fn send_media_message(
             if is_view_once_out {
                 vid.view_once = Some(true);
             }
-            if !caption.is_empty() {
+            let is_round = is_round_video_mode(quality_mode) && !is_view_once_out && !is_gif_out;
+            if !caption.is_empty() && !is_round {
                 vid.caption = Some(caption.into());
             }
             vid.streaming_sidecar = upload.streaming_sidecar;
-            message.video_message = MessageField::some(vid);
+            if is_round {
+                message.ptv_message = MessageField::some(vid);
+            } else {
+                message.video_message = MessageField::some(vid);
+            }
         }
         MediaType::Audio | MediaType::Ptt => {
             let mut aud = wa::message::AudioMessage::default();
@@ -2701,6 +2746,9 @@ pub async fn send_media_message(
             m.context_info = MessageField::some(ctx.clone());
         }
         if let Some(m) = message.video_message.as_option_mut() {
+            m.context_info = MessageField::some(ctx.clone());
+        }
+        if let Some(m) = message.ptv_message.as_option_mut() {
             m.context_info = MessageField::some(ctx.clone());
         }
         if let Some(m) = message.audio_message.as_option_mut() {
@@ -3248,6 +3296,11 @@ pub async fn pin_chat_message(
     Ok(())
 }
 
+/// The app asks for a round video message with this quality word.
+fn is_round_video_mode(quality_mode: &str) -> bool {
+    quality_mode.trim().eq_ignore_ascii_case("ptv")
+}
+
 fn resolve_outbound_media_type(
     mime_type: &str,
     caption: &str,
@@ -3418,6 +3471,49 @@ mod tests {
         silent.sticker_message = MessageField::some(wa::message::StickerMessage::default());
         let (_, _, _, _, _, secs, _, _, _) = classify_message(&silent, "ABC", "g@g.us", "s@lid", false);
         assert_eq!(secs, 0);
+    }
+
+    #[test]
+    fn a_status_for_close_friends_or_a_list_is_limited() {
+        use wa::context_info::status_audience_metadata::AudienceType;
+        let status = |kind: Option<AudienceType>| {
+            let mut ctx = wa::ContextInfo::default();
+            if let Some(kind) = kind {
+                let mut meta = wa::context_info::StatusAudienceMetadata::default();
+                meta.audience_type = Some(kind.into());
+                ctx.status_audience_metadata = MessageField::some(meta);
+            }
+            let mut text = wa::message::ExtendedTextMessage::default();
+            text.context_info = MessageField::some(ctx);
+            let mut msg = wa::Message::default();
+            msg.extended_text_message = MessageField::some(text);
+            msg
+        };
+        assert!(is_limited_status(&status(Some(AudienceType::CLOSE_FRIENDS))));
+        assert!(is_limited_status(&status(Some(AudienceType::CUSTOM_LIST))));
+        assert!(!is_limited_status(&status(Some(AudienceType::UNKNOWN))));
+        assert!(!is_limited_status(&status(None)));
+        assert!(!is_limited_status(&wa::Message::default()));
+    }
+
+    #[test]
+    fn a_round_video_is_a_video_with_its_own_size_and_preview() {
+        let mut vid = wa::message::VideoMessage::default();
+        vid.width = Some(480);
+        vid.height = Some(480);
+        vid.seconds = Some(12);
+        vid.jpeg_thumbnail = Some(vec![1, 2, 3]);
+        let mut msg = wa::Message::default();
+        msg.ptv_message = MessageField::some(vid);
+        assert_eq!(extract_media_dimensions(&msg), (480, 480));
+        assert_eq!(media_jpeg_thumbnail(&msg), Some(&vec![1, 2, 3]));
+        assert_eq!(quoted_media_type(&msg), "VIDEO");
+        let (kind, _, _, _, _, secs, _, _, _) = classify_message(&msg, "ABC", "g@g.us", "s@lid", false);
+        assert_eq!((kind.as_str(), secs), ("VIDEO", 12));
+        assert!(is_round_video_mode("ptv"));
+        assert!(!is_round_video_mode("standard") && !is_round_video_mode("ptv:viewonce"));
+        let (media, view_once, gif) = resolve_outbound_media_type("video/mp4", "", "ptv", false, false);
+        assert!(matches!(media, MediaType::Video) && !view_once && !gif);
     }
 
     #[test]

@@ -256,6 +256,21 @@ internal fun canPinMoreChats(
 internal fun resolveArchivedGroupFilter(separateGroupsAndChats: Boolean, requested: Boolean?): Boolean? =
     if (separateGroupsAndChats) requested else null
 
+/** The tabs on top of the archived chats when that option is on. */
+internal enum class ArchivedTab(@androidx.annotation.StringRes val labelRes: Int) {
+    ALL(R.string.home_filter_all),
+    CHATS(R.string.nav_chats),
+    GROUPS(R.string.nav_groups),
+    UNREAD(R.string.home_filter_unread);
+
+    fun shows(chat: ChatEntity): Boolean = when (this) {
+        ALL -> true
+        CHATS -> !chat.isGroup
+        GROUPS -> chat.isGroup
+        UNREAD -> chat.unreadCount > 0
+    }
+}
+
 /** Archived threads for one tab: null = all, false = chats only, true = groups only. */
 internal fun archivedThreadsFor(threads: List<ChatEntity>, groupFilter: Boolean?): List<ChatEntity> =
     if (groupFilter == null) threads else threads.filter { it.isGroup == groupFilter }
@@ -895,29 +910,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // drop your own after 24 hours, since they're gone on WhatsApp by then.
     val statuses: StateFlow<List<StatusEntity>> = combine(
         activeDaoFlow.flatMapLatest { it.observeStatuses() },
-        StealthMatrixManager.config.map { it.statusKeepHours }.distinctUntilChanged()
-    ) { list, keepHours ->
+        StealthMatrixManager.config.map { it.statusKeepHours }.distinctUntilChanged(),
+        com.wa.beastclient.domain.accounts.AccountManager.activeAccountId.flatMapLatest {
+            com.wa.beastclient.core.service.HiddenStatuses.ensureLoaded(appContext)
+            com.wa.beastclient.core.service.HiddenStatuses.people
+        }
+    ) { list, keepHours, hidden ->
         val cutoff = System.currentTimeMillis() - StealthMatrixManager.statusKeepWindowMs(keepHours)
-        list.filter { it.timestamp >= cutoff }
+        list.filter { it.timestamp >= cutoff && !com.wa.beastclient.core.service.HiddenStatuses.isHidden(hidden, it.senderJid) }
     }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     suspend fun purgeExpiredStatuses() {
         runCatching {
             val cutoff = System.currentTimeMillis() - StealthMatrixManager.statusKeepWindowMs()
-            val expired = dao.getExpiredStatuses(cutoff)
-            if (expired.isNotEmpty()) {
-                expired.forEach { old ->
-                    com.wa.beastclient.data.media.MediaThumbs.delete(appContext, old.id)
-                    old.localMediaPath?.let { path ->
-                        val f = File(path)
-                        if (f.exists() && f.absolutePath.contains("status")) {
-                            f.delete()
-                        }
-                    }
-                }
-                dao.purgeExpiredStatusesWithReceipts(cutoff)
-            }
+            withContext(Dispatchers.IO) { com.wa.beastclient.domain.storage.purgeExpiredStatusesWithFiles(appContext, dao, cutoff) }
         }
     }
 
@@ -1719,7 +1726,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearChatMessages(chatJid: String) {
         viewModelScope.launch(Dispatchers.IO) {
             UnreadMentionManager.clearChatMentions(chatJid)
-            dao.deleteMessagesForChat(chatJid)
+            com.wa.beastclient.domain.storage.deleteWithFiles(appContext, dao, dao.getMediaPathsForChat(chatJid)) {
+                dao.deleteMessagesForChat(chatJid)
+            }
             dao.updateChatPreviewAfterClear(chatJid, "", "TEXT", System.currentTimeMillis(), 0)
         }
     }
@@ -2258,11 +2267,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun removeInactiveAccount(accountId: String) {
-        val removed = AccountManager.removeInactiveAccount(appContext, accountId)
-        if (removed) {
-            showToast(appString(R.string.main_view_model_account_removed))
-        } else {
-            showToast(appString(R.string.main_view_model_switch_to_another_account_first))
+        // Off the main thread: an account can hold gigabytes.
+        viewModelScope.launch(Dispatchers.IO) {
+            val removed = AccountManager.removeInactiveAccount(appContext, accountId)
+            showToast(appString(if (removed) R.string.main_view_model_account_removed else R.string.main_view_model_switch_to_another_account_first))
         }
     }
 
@@ -2978,6 +2986,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             sendStagedMediaNow(chatJid, staged, caption, qualityMode, false, allowUnsavedColdStart, quoted)
+        }
+    }
+
+    /** Finishes a round video the user just let go of (or tapped Send on) and sends it. */
+    internal fun sendRoundVideo(
+        chatJid: String,
+        recorder: com.wa.beastclient.ui.camera.RoundVideoRecorder,
+        allowUnsavedColdStart: Boolean,
+        quoted: MessageEntity?
+    ) {
+        viewModelScope.launch {
+            val take = recorder.finish()
+            if (take.parts.isEmpty() || take.durationMs < com.wa.beastclient.data.media.RoundVideo.MIN_MS) {
+                take.parts.forEach { it.delete() }
+                showToast(appString(R.string.camera_video_too_short))
+                return@launch
+            }
+            val square = com.wa.beastclient.ui.camera.CameraCaptureFiles.newVideoFile(appContext)
+            // A phone that can't convert it still sends a take from one camera as it was recorded.
+            val file = OutboundVideoPreparer.round(appContext, take.parts, square) ?: take.parts.singleOrNull()
+            if (file == null) {
+                take.parts.forEach { it.delete() }
+                showToast(appString(R.string.camera_video_failed))
+                return@launch
+            }
+            WaRealtimeService.sendMediaMessage(
+                context = appContext,
+                chatJid = chatJid,
+                quoted = quoted,
+                sourceFile = file,
+                mimeType = "video/mp4",
+                caption = "",
+                qualityMode = OutboundQualityMode.STANDARD,
+                isVoiceNote = false,
+                durationSec = ((take.durationMs + 500L) / 1000L).toInt(),
+                allowUnsavedColdStart = allowUnsavedColdStart,
+                roundVideo = true
+            ).onFailure { err -> showToast(err.message ?: appString(R.string.camera_video_failed)) }
+            // The message has its own copy.
+            (take.parts + file).forEach { it.delete() }
         }
     }
 
@@ -3920,17 +3968,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .onFailure { showToast(it.message ?: appString(R.string.main_view_model_blocklist_update_failed)) }
 
     suspend fun loadStorageStats() = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        WaRealtimeService.computeStorageStats(appContext)
+        com.wa.beastclient.domain.storage.AppStorage.stats(appContext)
     }
 
     suspend fun clearTempCache(): Long = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        WaRealtimeService.clearSafeTempCache(appContext)
+        com.wa.beastclient.domain.storage.AppStorage.clearCache(appContext)
     }
 
     /** Space used by downloaded chat media that "delete downloaded media" would free (#464). */
-    suspend fun downloadedMediaBytes(chatJid: String? = null): Long = kotlinx.coroutines.withContext(Dispatchers.IO) {
+    suspend fun downloadedMedia(chatJid: String? = null) = kotlinx.coroutines.withContext(Dispatchers.IO) {
         val plan = com.wa.beastclient.domain.storage.planDownloadedMediaCleanup(dao.getMessageMediaRefs(), chatJid)
-        plan.files.sumOf { path -> ownedMediaFile(path)?.takeIf { it.isFile }?.length() ?: 0L }
+        com.wa.beastclient.domain.storage.AppStorage.fileTotal(appContext, plan.files)
+    }
+
+    /**
+     * Deletes files picked in the Media Vault. The messages and statuses that used them forget the
+     * file, so they offer the download again or show it is gone. Returns the bytes freed.
+     */
+    suspend fun deleteVaultFiles(paths: Collection<String>): Long = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val freed = com.wa.beastclient.domain.storage.AppStorage.deleteFiles(appContext, paths)
+        paths.filterNot { File(it).exists() }.chunked(500).forEach {
+            dao.forgetMessageFiles(it)
+            dao.forgetStatusFiles(it)
+        }
+        freed
     }
 
     /**
@@ -3946,7 +4007,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val plan = com.wa.beastclient.domain.storage.planDownloadedMediaCleanup(dao.getMessageMediaRefs(), chatJid, kind, only)
         var freed = 0L
         plan.files.forEach { path ->
-            val file = ownedMediaFile(path) ?: return@forEach
+            val file = com.wa.beastclient.domain.storage.ownedFile(appContext, path) ?: return@forEach
             val size = if (file.isFile) file.length() else 0L
             if (!file.exists() || file.delete()) freed += size
         }
@@ -3966,17 +4027,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun mediaUsage() = kotlinx.coroutines.withContext(Dispatchers.IO) {
         com.wa.beastclient.domain.storage.mediaUsage(dao.getMessageMediaRefs()) { path ->
-            ownedMediaFile(path)?.takeIf { it.isFile }?.length() ?: 0L
+            com.wa.beastclient.domain.storage.ownedFile(appContext, path)?.takeIf { it.isFile }?.length() ?: 0L
         }
     }
-
-    /** [path] as a file, only when it sits inside Wupp's own storage; never touch anything else. */
-    private fun ownedMediaFile(path: String): java.io.File? = runCatching {
-        val file = java.io.File(path).canonicalFile
-        val roots = listOfNotNull(appContext.filesDir?.parentFile, appContext.getExternalFilesDir(null)?.parentFile)
-            .map { it.canonicalPath + java.io.File.separator }
-        file.takeIf { f -> roots.any { f.path.startsWith(it) } }
-    }.getOrNull()
 
     private fun showToast(text: String) {
         viewModelScope.launch(Dispatchers.Main) {

@@ -7,6 +7,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.wa.beastclient.ui.components.movePollTotals
+import com.wa.beastclient.ui.components.parsePollOptions
 import kotlinx.coroutines.flow.Flow
 
 data class UnreadMessageSenderTuple(
@@ -42,6 +44,23 @@ interface WaDao {
     /** Every message that has a downloaded file on this phone (#464). */
     @Query("SELECT id, chat_jid, local_media_path, is_view_once, is_deleted_by_sender, msg_type FROM messages WHERE local_media_path IS NOT NULL AND local_media_path != ''")
     suspend fun getMessageMediaRefs(): List<MessageMediaRef>
+
+    /** Every file a message or status on this account points at. */
+    @Query(
+        "SELECT local_media_path FROM messages WHERE local_media_path IS NOT NULL AND local_media_path != '' " +
+            "UNION SELECT local_media_path FROM statuses WHERE local_media_path IS NOT NULL AND local_media_path != ''"
+    )
+    suspend fun getAllMediaPaths(): List<String>
+
+    @Query("SELECT local_media_path FROM messages WHERE chat_jid = :chatJid AND local_media_path IS NOT NULL AND local_media_path != ''")
+    suspend fun getMediaPathsForChat(chatJid: String): List<String>
+
+    /** For files deleted by hand: the messages offer the download again. */
+    @Query("UPDATE messages SET local_media_path = NULL WHERE local_media_path IN (:paths)")
+    suspend fun forgetMessageFiles(paths: List<String>)
+
+    @Query("UPDATE statuses SET local_media_path = NULL WHERE local_media_path IN (:paths)")
+    suspend fun forgetStatusFiles(paths: List<String>)
 
     /** Forgets the downloaded file of these messages; they show "tap to download" again (#464). */
     @Query("UPDATE messages SET local_media_path = NULL WHERE id IN (:ids)")
@@ -298,6 +317,22 @@ interface WaDao {
         if (existing == null || existing.updatedAt <= vote.updatedAt) {
             insertPollVote(vote)
         }
+    }
+
+    /**
+     * This account's vote on a channel's poll. WhatsApp only sends totals there, so they move
+     * along with the vote until the next totals arrive. Returns the choice it replaced.
+     */
+    @Transaction
+    suspend fun applyChannelVote(vote: PollVoteEntity): List<String> {
+        val before = parsePollOptions(getPollVote(vote.pollId, PollVoteEntity.ME)?.optionsJson.orEmpty())
+        val after = parsePollOptions(vote.optionsJson)
+        getPollVote(vote.pollId, PollVoteEntity.TOTALS)?.let { totals ->
+            val moved = movePollTotals(totals.optionsJson, before, after)
+            insertPollVote(totals.copy(optionsJson = moved))
+        }
+        insertPollVote(vote)
+        return before
     }
 
     /** New text and card data for an event or a live location that changed. Nothing if it is gone. */
@@ -2303,6 +2338,8 @@ interface WaDao {
                 msg.msgType == "AUDIO" -> "🎵 Audio (${formatDurationShort(msg.durationSec)})"
                 msg.msgType == "CALL" -> "📞 ${msg.body.replace("|", " · ").ifBlank { "Voice call" }}"
                 msg.msgType == "IMAGE" -> msg.body.ifBlank { "📷 Photo" }
+                com.wa.beastclient.data.media.RoundVideo.isRound(msg) ->
+                    "🎥 " + com.wa.beastclient.core.i18n.appString(com.wa.beastclient.R.string.round_video_label)
                 msg.msgType == "VIDEO" -> msg.body.ifBlank { "🎥 Video" }
                 msg.msgType == "DOCUMENT" -> msg.body.ifBlank { "📄 Document" }
                 msg.msgType == "LOCATION" -> {

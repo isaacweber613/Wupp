@@ -74,8 +74,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,7 +100,7 @@ import androidx.compose.ui.res.stringResource
 import com.wa.beastclient.R
 
 /**
- * Original geometric Wupp rounded emblem (squircle + twin rounded wave stroke).
+ * The Tealo mark: the two leaves of the app icon in a rounded square.
  */
 @Composable
 fun WuppBrandMark(
@@ -126,22 +125,21 @@ fun WuppBrandMark(
             cornerRadius = CornerRadius(corner, corner),
             style = Stroke(width = w * 0.06f)
         )
+        // The two leaves of the app icon, from its 108 unit drawing.
+        val unit = w * 0.62f / 54f
+        fun x(v: Float) = w / 2f + (v - 54f) * unit
+        fun y(v: Float) = h / 2f + (v - 55.5f) * unit
         val path = Path().apply {
-            moveTo(w * 0.24f, h * 0.36f)
-            lineTo(w * 0.37f, h * 0.66f)
-            lineTo(w * 0.50f, h * 0.42f)
-            lineTo(w * 0.63f, h * 0.66f)
-            lineTo(w * 0.76f, h * 0.36f)
+            fillType = PathFillType.EvenOdd
+            for (side in listOf(1f, -1f)) {
+                fun sx(v: Float) = x(54f + (v - 54f) * side)
+                moveTo(x(54f), y(79f))
+                cubicTo(sx(33f), y(76f), sx(27f), y(56f), sx(33f), y(32f))
+                cubicTo(sx(55f), y(38f), sx(68f), y(57f), x(54f), y(79f))
+                close()
+            }
         }
-        drawPath(
-            path = path,
-            color = accent,
-            style = Stroke(
-                width = w * 0.105f,
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round
-            )
-        )
+        drawPath(path = path, color = accent)
     }
 }
 
@@ -513,7 +511,7 @@ private fun HomeAppearanceLivePreview(cfg: HomeAppearanceConfig) {
 
             // Mini Bottom Bar
             val barShape = when (cfg.navBarStyle) {
-                HomeNavStyle.FLOATING_PILL -> RoundedCornerShape(WuppRadius.Large)
+                HomeNavStyle.FLOATING_PILL, HomeNavStyle.SOLID_PILL -> RoundedCornerShape(WuppRadius.Large)
                 HomeNavStyle.DOCKED_BAR -> RoundedCornerShape(WuppRadius.Small)
                 HomeNavStyle.COMPACT_ICONS -> RoundedCornerShape(WuppRadius.Medium)
             }

@@ -18,7 +18,7 @@ import androidx.core.content.LocusIdCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
-import com.wa.beastclient.MainActivity
+import com.wa.beastclient.TealoActivity
 import com.wa.beastclient.R
 import com.wa.beastclient.data.db.ChatEntity
 import java.io.File
@@ -196,6 +196,25 @@ object AppShortcutManager {
         }
     }
 
+    /**
+     * Chat shortcuts pinned before app icons could be changed open the launcher entry of the
+     * default icon, which goes off with another icon. Points them at the main screen itself.
+     */
+    fun pointPinnedAtMainScreen(context: Context) {
+        val appCtx = context.applicationContext
+        runCatching {
+            val pinned = ShortcutManagerCompat.getShortcuts(appCtx, ShortcutManagerCompat.FLAG_MATCH_PINNED)
+                .filter { it.isEnabled && it.intent != null }
+                .map { old ->
+                    ShortcutInfoCompat.Builder(appCtx, old.id)
+                        .setShortLabel(old.shortLabel)
+                        .setIntent(Intent(old.intent).setClass(appCtx, TealoActivity::class.java))
+                        .build()
+                }
+            if (pinned.isNotEmpty()) ShortcutManagerCompat.updateShortcuts(appCtx, pinned)
+        }.onFailure { Log.w(TAG, "pinned shortcuts not updated: ${it.message}") }
+    }
+
     fun clearDynamicShortcuts(context: Context) {
         val appCtx = context.applicationContext
         runCatching {
@@ -334,7 +353,7 @@ object AppShortcutManager {
                 .setIcon(icon)
                 .setImportant(true)
                 .build()
-            val launchIntent = Intent(appCtx, MainActivity::class.java).apply {
+            val launchIntent = Intent(appCtx, TealoActivity::class.java).apply {
                 action = ACTION_SHORTCUT_OPEN_CHAT
                 putExtra("open_chat_jid", cleanJid)
                 putExtra(EXTRA_SHORTCUT_ACCOUNT_ID, accountId)
@@ -363,7 +382,7 @@ object AppShortcutManager {
         rank: Int
     ): ShortcutInfoCompat {
         val shortcutId = buildChatShortcutId(accountId, chat.jid)
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
+        val launchIntent = Intent(context, TealoActivity::class.java).apply {
             action = ACTION_SHORTCUT_OPEN_CHAT
             putExtra("open_chat_jid", chat.jid)
             putExtra(EXTRA_SHORTCUT_ACCOUNT_ID, accountId)

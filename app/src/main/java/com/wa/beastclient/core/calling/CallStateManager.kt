@@ -353,6 +353,10 @@ object CallStateManager {
 
         val cur = _uiState.value
         if (cur.phase != CallPhase.IDLE && cur.phase != CallPhase.FAILED) {
+            // Says so in the log: a call that never ended would keep every later one from ringing.
+            com.wa.beastclient.core.logging.AppLogManager.log(
+                "WARN", TAG, "Incoming call not shown: another one is ${cur.phase} for ${cur.durationSec}s"
+            )
             return
         }
 

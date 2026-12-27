@@ -409,7 +409,40 @@ object MessageOutbox {
 
     /** WhatsApp's server accepted ([error] blank) or refused a message. Called straight from the engine. */
     fun onServerAnswer(messageId: String, error: String) {
-        serverAnswers.remove(messageId)?.complete(error.ifBlank { null })
+        val code = error.ifBlank { null }
+        synchronized(earlyAnswers) {
+            val waiting = serverAnswers.remove(messageId)
+            if (waiting != null) waiting.complete(code) else if (sendsWithoutId > 0) earlyAnswers[messageId] = code
+        }
+    }
+
+    /** Answers that came while a send was still handing back its id. Empty when no such send runs. */
+    private val earlyAnswers = HashMap<String, String?>()
+    private var sendsWithoutId = 0
+
+    /**
+     * For something whose id is only known once [send] returns it. Runs [sent], then waits for the
+     * server's answer: its error code, or null when accepted or silent. An answer that is faster
+     * than [send] itself counts too.
+     */
+    suspend fun sendForRefusal(send: suspend () -> String, sent: suspend () -> Unit): String? {
+        val answer = CompletableDeferred<String?>()
+        synchronized(earlyAnswers) { sendsWithoutId++ }
+        val id = try {
+            send().also { id ->
+                synchronized(earlyAnswers) {
+                    if (id in earlyAnswers) answer.complete(earlyAnswers.remove(id)) else serverAnswers[id] = answer
+                }
+            }
+        } finally {
+            synchronized(earlyAnswers) { if (--sendsWithoutId == 0) earlyAnswers.clear() }
+        }
+        return try {
+            sent()
+            withTimeoutOrNull(SERVER_ANSWER_MS) { answer.await() }
+        } finally {
+            serverAnswers.remove(id)
+        }
     }
 
     /**

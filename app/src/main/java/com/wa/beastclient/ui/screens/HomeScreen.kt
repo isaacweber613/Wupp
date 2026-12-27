@@ -655,6 +655,7 @@ fun HomeScreen(
     }
     var activeStatusViewer by remember { mutableStateOf<StatusEntity?>(null) }
     var statusComposerInitialMode by remember { mutableStateOf<StatusComposerMode?>(null) }
+    var statusToRepost by remember { mutableStateOf<StatusEntity?>(null) }
     var activeVaultViewer by remember { mutableStateOf<MessageEntity?>(null) }
     var activeFeedbackType by remember { mutableStateOf<GitHubFeedbackType?>(null) }
     var showThemePickerDialog by remember { mutableStateOf(false) }
@@ -1928,7 +1929,9 @@ fun HomeScreen(
                 unreadChatsCount = unreadChatsCount,
                 onSelectTab = onSelectTab,
                 backdropState = backdropState,
-                classicMode = stealth.classicFlatLook || homeAppearance.navBarStyle == HomeNavStyle.DOCKED_BAR,
+                classicMode = homeAppearance.navBarStyle != HomeNavStyle.SOLID_PILL &&
+                    (stealth.classicFlatLook || homeAppearance.navBarStyle == HomeNavStyle.DOCKED_BAR),
+                solidPill = homeAppearance.navBarStyle == HomeNavStyle.SOLID_PILL,
                 showLabels = homeAppearance.showNavLabels && homeAppearance.navBarStyle != HomeNavStyle.COMPACT_ICONS,
                 compactIcons = homeAppearance.navBarStyle == HomeNavStyle.COMPACT_ICONS,
                 hiddenNavTabs = hiddenNavTabs,
@@ -2292,7 +2295,8 @@ fun HomeScreen(
                 overlayBackdrop()
                 Box(modifier = Modifier.fillMaxSize().padding(top = contentTopPad)) {
                 ArchivedChatsContent(
-                    chats = archivedChats,
+                    allChats = archivedChats,
+                    oneKind = archivedScreenGroupFilter != null,
                     emptyText = if (archivedScreenGroupFilter == true) {
                         stringResource(R.string.home_archived_groups_empty)
                     } else {
@@ -2868,6 +2872,7 @@ fun HomeScreen(
             onExportFileToGallery = { file, name, mime ->
                 viewModel.exportMediaToGallery(file.absolutePath, name, mime)
             },
+            onDeleteFiles = { viewModel.deleteVaultFiles(it) },
             onDismiss = { showMediaVaultSheet = false }
         )
     }
@@ -3023,6 +3028,9 @@ fun HomeScreen(
             onDismiss = { statusComposerInitialMode = null }
         )
     }
+    statusToRepost?.let { status ->
+        StatusComposerSheet(initialMode = StatusComposerMode.MEDIA, repost = status, onDismiss = { statusToRepost = null })
+    }
 
     activeStatusViewer?.let { st ->
         val myStatusLabel = stringResource(R.string.status_my_status)
@@ -3143,6 +3151,7 @@ fun HomeScreen(
                 }
             },
             onAddStatus = { statusComposerInitialMode = StatusComposerMode.MEDIA },
+            onRepost = { statusToRepost = it },
             viewersFor = { statusId -> viewModel.observeStatusViewers(statusId) },
             viewerIdentityFor = { viewer ->
                 val (byJid, byUser) = viewerChatLookup
@@ -5056,7 +5065,9 @@ internal fun resolveChatRowPreview(chat: ChatEntity, unsavedSender: Boolean = fa
  */
 @Composable
 private fun ArchivedChatsContent(
-    chats: List<ChatEntity>,
+    allChats: List<ChatEntity>,
+    /** Only chats or only groups are listed, because they have separate home tabs. */
+    oneKind: Boolean,
     emptyText: String,
     selectedChatJids: Set<String>,
     singleSelectedChatJid: String?,
@@ -5073,13 +5084,48 @@ private fun ArchivedChatsContent(
     onChatLongClick: (ChatEntity) -> Unit
 ) {
     val colors = LocalWaColors.current
-    Box(
+    val mods by com.wa.beastclient.domain.appearance.ModsOptions.config.collectAsStateWithLifecycle()
+    var pickedTab by rememberSaveable { mutableStateOf(com.wa.beastclient.ui.ArchivedTab.ALL) }
+    val tab = if (mods.archivedTabs) pickedTab else com.wa.beastclient.ui.ArchivedTab.ALL
+    val chats = remember(allChats, tab) { allChats.filter(tab::shows) }
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(background)
             // Swallow touches so nothing behind this screen reacts to taps or swipes.
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
+      // Chats and groups split into their own archives already: only the tabs that say something.
+      if (mods.archivedTabs && allChats.isNotEmpty()) {
+          Row(
+              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+              com.wa.beastclient.ui.ArchivedTab.entries
+                  .filter { !oneKind || (it != com.wa.beastclient.ui.ArchivedTab.CHATS && it != com.wa.beastclient.ui.ArchivedTab.GROUPS) }
+                  .forEach { entry ->
+                      val on = entry == tab
+                      Box(
+                          modifier = Modifier
+                              .clip(RoundedCornerShape(20.dp))
+                              .background(if (on) colors.pillActiveBg else Color.Transparent)
+                              .border(1.dp, colors.textSecondary.copy(alpha = if (on) 0.25f else 0.2f), RoundedCornerShape(20.dp))
+                              .clickable { pickedTab = entry }
+                              .height(31.dp)
+                              .padding(horizontal = 11.5.dp),
+                          contentAlignment = Alignment.Center
+                      ) {
+                          Text(
+                              stringResource(entry.labelRes),
+                              fontSize = WuppTextSize.BodySmall,
+                              fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                              color = if (on) colors.pillActiveText else colors.textSecondary
+                          )
+                      }
+                  }
+          }
+      }
+      Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
         if (chats.isEmpty()) {
             Text(
                 text = emptyText,
@@ -5122,6 +5168,7 @@ private fun ArchivedChatsContent(
                 }
             }
         }
+      }
     }
 }
 
@@ -5401,7 +5448,7 @@ internal fun ChatListRow(
                         )
                     } else if (chat.lastMessageFromMe) {
                         DeliveryTickIcon(
-                            status = if (isSelfChat) selfChatTickStatus(chat.lastMessageStatus) else chat.lastMessageStatus,
+                            status = if (isSelfChat) selfChatTickStatus(chat.lastMessageStatus) else com.wa.beastclient.ui.components.rememberShownReceipt(chat.lastMessageStatus),
                             mutedColor = colors.textSecondary,
                             modifier = Modifier.padding(end = 4.dp)
                         )
@@ -5588,10 +5635,11 @@ internal fun chatPreviewIconTint(
     icon: ChatPreviewIcon,
     chat: ChatEntity,
     accent: Color,
-    colors: com.wa.beastclient.ui.theme.WaColors
+    colors: com.wa.beastclient.ui.theme.WaColors,
+    hideReads: Boolean = com.wa.beastclient.domain.appearance.ModsOptions.config.value.hideIncomingReads
 ): Color = when {
     icon.isMissedCall -> colors.antiDeleteRed
-    icon == ChatPreviewIcon.VOICE && chat.lastMessageStatus == "PLAYED" -> colors.blueTick
+    icon == ChatPreviewIcon.VOICE && chat.lastMessageStatus == "PLAYED" && !(hideReads && chat.lastMessageFromMe) -> colors.blueTick
     icon == ChatPreviewIcon.VOICE && !chat.lastMessageFromMe -> accent
     else -> colors.textSecondary
 }
@@ -7268,6 +7316,7 @@ private fun languageLabel(code: String): String = stringResource(
         LocaleHelper.LANG_FR -> R.string.language_french
         LocaleHelper.LANG_IT -> R.string.language_italian
         LocaleHelper.LANG_AR -> R.string.language_arabic
+        LocaleHelper.LANG_ZH_HANT -> R.string.language_chinese_traditional
         else -> R.string.language_system
     }
 )
@@ -8114,7 +8163,7 @@ private fun ToolsVaultTab(
             onLoadStats = { viewModel.loadStorageStats() },
             onClearTempCache = { viewModel.clearTempCache() },
             onDismiss = { showStorageUsageDialog = false },
-            onLoadDownloadedMediaBytes = { viewModel.downloadedMediaBytes() },
+            onLoadDownloadedMedia = { viewModel.downloadedMedia() },
             onDeleteDownloadedMedia = { viewModel.deleteDownloadedMedia() },
             onByChatAndType = {
                 showStorageUsageDialog = false

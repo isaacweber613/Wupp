@@ -534,7 +534,7 @@ fun MessageMetaCluster(
             color = secondary
         )
         if (isFromMe) {
-            DeliveryTickIcon(status = deliveryStatus, mutedColor = tickMuted)
+            DeliveryTickIcon(status = rememberShownReceipt(deliveryStatus), mutedColor = tickMuted)
         }
     }
 }

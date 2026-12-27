@@ -129,6 +129,7 @@ import androidx.compose.material.icons.twotone.Mic
 import androidx.compose.material.icons.twotone.MicOff
 import androidx.compose.material.icons.twotone.MoreHoriz
 import androidx.compose.material.icons.twotone.MoreVert
+import androidx.compose.material.icons.twotone.SelectAll
 import androidx.compose.material.icons.twotone.MyLocation
 import androidx.compose.material.icons.twotone.NightlightRound
 import androidx.compose.material.icons.twotone.Notifications
@@ -305,6 +306,7 @@ internal fun materialTwoToneTwin(name: String): ImageVector? = when (name) {
     "Rounded.MicOff" -> Icons.TwoTone.MicOff
     "Rounded.MoreHoriz" -> Icons.TwoTone.MoreHoriz
     "Rounded.MoreVert" -> Icons.TwoTone.MoreVert
+    "Rounded.SelectAll" -> Icons.TwoTone.SelectAll
     "Rounded.MyLocation" -> Icons.TwoTone.MyLocation
     "Rounded.NightlightRound" -> Icons.TwoTone.NightlightRound
     "Rounded.Notifications" -> Icons.TwoTone.Notifications

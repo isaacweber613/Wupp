@@ -424,7 +424,7 @@ fun ContactInfoScreen(
     var showProfilePhotoLightbox by remember { mutableStateOf(false) }
     var showClearChatDialog by remember { mutableStateOf(false) }
     // #464: size of this chat's downloaded media, measured when the confirm dialog opens.
-    var deleteMediaSizeBytes by remember { mutableStateOf<Long?>(null) }
+    var deleteMediaTotal by remember { mutableStateOf<com.wa.beastclient.domain.storage.FileTotal?>(null) }
     val labels by PrivateLabels.data.collectAsStateWithLifecycle()
     var ownPhotoMenu by remember { mutableStateOf(false) }
     var nicknameFor by remember { mutableStateOf<Pair<List<String>, String>?>(null) }
@@ -720,7 +720,7 @@ fun ContactInfoScreen(
                                     text = { Text(stringResource(R.string.storage_delete_downloaded_media)) },
                                     onClick = {
                                         showOverflowMenu = false
-                                        mediaScope.launch { deleteMediaSizeBytes = viewModel.downloadedMediaBytes(chatJid) }
+                                        mediaScope.launch { deleteMediaTotal = viewModel.downloadedMedia(chatJid) }
                                     }
                                 )
                             }
@@ -1975,18 +1975,18 @@ fun ContactInfoScreen(
         }
     }
 
-    deleteMediaSizeBytes?.let { bytes ->
-        if (bytes <= 0L) {
-            LaunchedEffect(bytes) {
+    deleteMediaTotal?.let { total ->
+        if (total.bytes <= 0L) {
+            LaunchedEffect(total) {
                 Toast.makeText(context, appString(R.string.storage_no_downloaded_media), Toast.LENGTH_SHORT).show()
-                deleteMediaSizeBytes = null
+                deleteMediaTotal = null
             }
         } else {
             com.wa.beastclient.ui.components.DeleteDownloadedMediaConfirmDialog(
-                sizeText = com.wa.beastclient.ui.components.formatBytesCompact(bytes),
+                sizeText = com.wa.beastclient.ui.components.fileTotalText(total),
                 allChats = false,
                 onConfirm = {
-                    deleteMediaSizeBytes = null
+                    deleteMediaTotal = null
                     mediaScope.launch {
                         val freed = viewModel.deleteDownloadedMedia(chatJid)
                         Toast.makeText(
@@ -1996,7 +1996,7 @@ fun ContactInfoScreen(
                         ).show()
                     }
                 },
-                onDismiss = { deleteMediaSizeBytes = null }
+                onDismiss = { deleteMediaTotal = null }
             )
         }
     }

@@ -98,6 +98,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.wa.beastclient.R
+import com.wa.beastclient.domain.status.StatusRepost
 import com.wa.beastclient.core.service.MutedStatuses
 import com.wa.beastclient.data.db.StatusEntity
 import com.wa.beastclient.domain.appearance.ModsOptions
@@ -241,6 +242,8 @@ fun FullScreenStatusViewer(
     onSendReply: ((StatusEntity, String) -> Unit)? = null,
     onSendReaction: ((StatusEntity, String) -> Unit)? = null,
     onAddStatus: (() -> Unit)? = null,
+    /** Opens the add-status screen with this status in it. */
+    onRepost: ((StatusEntity) -> Unit)? = null,
     viewersFor: ((String) -> kotlinx.coroutines.flow.Flow<List<StatusViewer>>)? = null,
     viewerIdentityFor: (StatusViewer) -> StatusViewerIdentity = { StatusViewerIdentity(it.jid.substringBefore("@"), null) },
     onOpenSenderProfile: ((senderJid: String) -> Unit)? = null
@@ -415,6 +418,7 @@ fun FullScreenStatusViewer(
                     onSendReply = onSendReply,
                     onSendReaction = onSendReaction,
                     onAddStatus = onAddStatus,
+                    onRepost = onRepost,
                     viewersFor = viewersFor,
                     viewerIdentityFor = viewerIdentityFor,
                     onOpenSenderProfile = onOpenSenderProfile
@@ -445,6 +449,7 @@ private fun StatusGroupPage(
     onSendReply: ((StatusEntity, String) -> Unit)?,
     onSendReaction: ((StatusEntity, String) -> Unit)?,
     onAddStatus: (() -> Unit)?,
+    onRepost: ((StatusEntity) -> Unit)?,
     viewersFor: ((String) -> kotlinx.coroutines.flow.Flow<List<StatusViewer>>)?,
     viewerIdentityFor: (StatusViewer) -> StatusViewerIdentity,
     onOpenSenderProfile: ((senderJid: String) -> Unit)? = null
@@ -487,6 +492,7 @@ private fun StatusGroupPage(
             jid = current.senderJid,
             name = group.senderName.ifBlank { current.senderName },
             muted = MutedStatuses.isMuted(mutedPeople, current.senderJid),
+            onHidden = onDismiss,
             onDismiss = { showMute = false }
         )
     }
@@ -501,6 +507,9 @@ private fun StatusGroupPage(
         current.localMediaPath?.takeIf { it.isNotBlank() }?.let { path ->
             File(path).takeIf { it.exists() && it.length() > 0L }
         }
+    }
+    val canRepost = remember(current, mediaFile) {
+        StatusRepost.canRepost(current, StatusRepost.isPrivate(context, current.id), fileReady = mediaFile != null)
     }
     val isVideo = current.msgType.uppercase() == "VIDEO" || current.mimeType.startsWith("video/", ignoreCase = true)
     val isVoice = current.msgType.uppercase() in setOf("AUDIO", "PTT") || current.mimeType.startsWith("audio/", ignoreCase = true)
@@ -890,6 +899,16 @@ private fun StatusGroupPage(
                                 onClick = {
                                     showOverflow = false
                                     onSaveToGallery(current)
+                                }
+                            )
+                        }
+                        if (!group.isOwn && canRepost && onRepost != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.status_repost), color = Color.White) },
+                                onClick = {
+                                    showOverflow = false
+                                    onDismiss()
+                                    onRepost(current)
                                 }
                             )
                         }

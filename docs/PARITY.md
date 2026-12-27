@@ -53,10 +53,12 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Read all | built | In the chat list menu. Clears the badges here, sends no read receipts |
 | Power and volume keys silence a ringing call | built | |
 | Music pauses while recording a voice message | built | |
+| Round video messages: play, record up to 60 seconds, switch camera, lock, cancel | built | Attach > Video message turns the mic into a camera button. A setting makes a tap on the mic do it, like the stock app. No played receipt is sent. Needs a real test |
 | Voice and video calls | built | |
 | Clear call history | built | In the menu of the Calls tab |
 | Add status screen: recent photos, albums, camera, text, layout, voice | built | No Music: needs WhatsApp's licensed songs |
 | Post, view and reply to statuses | built | Swipe up to reply |
+| Repost someone's text, photo or video status | built | Opens in the add status screen first. Goes out as your own status, without the stock app's reshared mark: the engine has no support for it. Not offered for view-once, close friends or list statuses |
 | Disappearing messages, archive, mute, block, privacy settings | built | |
 | Chat lists, drafts, chat lock, app lock | built | |
 | Open and save view-once media | built | Works only when WhatsApp sends this device the keys. It often sends a notice without them, and then the photo opens only in the official app. Needs a real test. |
@@ -65,6 +67,7 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Starred messages that sync | built | Stars set before linking show up only when WhatsApp sends them again |
 | Change your profile photo | built | Same |
 | Follow, leave and find channels | built | Suggestions, search and preview. Only when channels are turned on |
+| Polls in channels: vote, change or take back a vote, totals, posted results | built | Needs a real channel to test. Totals refresh when the channel is opened |
 | Community management | built | Off until you turn on the Communities tab. Create, add, remove and join groups, members, edit, leave, close |
 | Events | built | Create, edit, cancel, answer, call link. A guest count is shown but cannot be set |
 | Receiving live location | built | Shows the position, last update and end. Moves after the first position use a group cipher the engine cannot read yet |
@@ -88,6 +91,11 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Message scheduler, app lock, chat lock, call blocking | built |
 | Hide status views | built |
 | Hide the second tick | missing |
+| Not see blue ticks on your own messages | built, off by default; message info still shows them |
+| Hide someone's status updates completely | built, on this phone only |
+| Choose the app icon and name | built, eight own icons |
+| Tabs in archived chats | built, off by default |
+| Floating navigation bar in one solid color | built |
 | Teal theme with top tabs (`#008069`, with `#075E54` as a choice) | done |
 | One options hub: grey page, white cards, live preview | done |
 | Contact online toast | built, for people you pick; needs last seen not frozen |
@@ -105,6 +113,9 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Report page when the app can't open | built |
 | Media space by chat and by type, clear only that | built |
 | Clear the media of selected messages, keep the messages | built |
+| Media vault: sort, pick several, delete all, delete older than | built, works on the open folder |
+| Space used by every account, clear another account's media | built |
+| Leftover files removed once a day | built, only files no chat in any account uses |
 | Save the current look as a named theme | built |
 | Glass blur strength | built |
 | Swipe a chat to pin or archive | built, off by default |

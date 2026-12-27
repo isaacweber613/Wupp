@@ -29,7 +29,7 @@ import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import androidx.core.content.LocusIdCompat
 import com.wa.beastclient.BubbleChatActivity
-import com.wa.beastclient.MainActivity
+import com.wa.beastclient.TealoActivity
 import com.wa.beastclient.BuildConfig
 import com.wa.beastclient.R
 import com.wa.beastclient.core.calling.CallPhase
@@ -56,6 +56,7 @@ import com.wa.beastclient.data.media.CustomStickerStore
 import com.wa.beastclient.data.media.EagerMediaVault
 import com.wa.beastclient.data.media.VoiceWaveform
 import com.wa.beastclient.data.media.OutboundQualityMode
+import com.wa.beastclient.data.media.RoundVideo
 import com.wa.beastclient.data.media.SoundPoolManager
 import com.wa.beastclient.data.media.StickerFavoritesStore
 import com.wa.beastclient.domain.accounts.AccountManager
@@ -68,6 +69,7 @@ import com.wa.beastclient.domain.mentions.UnreadMentionManager
 import com.wa.beastclient.domain.security.AppLockManager
 import com.wa.beastclient.domain.security.AppLockMode
 import com.wa.beastclient.domain.contacts.MemberLabelStore
+import com.wa.beastclient.domain.status.StatusRepost
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.components.isOwnStatusSender
 import com.wa.bridge.whatsbridge.NativeBridgeCallback
@@ -709,6 +711,7 @@ class WaRealtimeService : Service() {
     }
 
     private fun launchStartupMaintenance() {
+        serviceScope.launch { com.wa.beastclient.domain.storage.StorageSweep.runIfDue(applicationContext) }
         serviceScope.launch {
             endFinishedMutes()
             reloadGroupLocks(applicationContext)
@@ -722,19 +725,7 @@ class WaRealtimeService : Service() {
                 // Issue #65: Auto-purge expired statuses and remove stale cached files. Kept as
                 // long as "Keep statuses for" says (#574), 24 hours by default.
                 val statusCutoff = System.currentTimeMillis() - StealthMatrixManager.statusKeepWindowMs()
-                val expiredStatuses = dao.getExpiredStatuses(statusCutoff)
-                expiredStatuses.forEach { old ->
-                    com.wa.beastclient.data.media.MediaThumbs.delete(applicationContext, old.id)
-                    old.localMediaPath?.let { path ->
-                        runCatching {
-                            val f = File(path)
-                            if (f.exists() && f.absolutePath.contains("status")) {
-                                f.delete()
-                            }
-                        }
-                    }
-                }
-                dao.purgeExpiredStatusesWithReceipts(statusCutoff)
+                com.wa.beastclient.domain.storage.purgeExpiredStatusesWithFiles(applicationContext, dao, statusCutoff)
                 removeStickersWrongfullyExportedToGallery()
                 dao.deleteEmptyUnknownMessages()
                 dao.purgeLegacyDecryptStubMessages()
@@ -1220,7 +1211,7 @@ class WaRealtimeService : Service() {
             mgr.createNotificationChannel(ch)
             ensureMessageNotificationChannel(mgr)
         }
-        val launchIntent = Intent(this, MainActivity::class.java).apply {
+        val launchIntent = Intent(this, TealoActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pi = PendingIntent.getActivity(
@@ -2802,6 +2793,7 @@ class WaRealtimeService : Service() {
             }
             msg.msgType == "POLL" -> "📊 " + msg.body.ifBlank { appString(R.string.poll_label) }
             msg.msgType == "EVENT" -> "📅 " + msg.body.ifBlank { appString(R.string.event_label) }
+            RoundVideo.isRound(msg) -> "🎥 " + appString(R.string.round_video_label)
             msg.body.isNotBlank() -> msg.body
             msg.msgType == "IMAGE" -> appString(R.string.chat_photo)
             msg.msgType == "VIDEO" -> "Video"
@@ -2869,6 +2861,7 @@ class WaRealtimeService : Service() {
     ): StatusEntity? {
         val id = json.optString("id")
         if (id.isBlank()) return null
+        if (json.optBoolean("isPrivate", false)) StatusRepost.markPrivate(applicationContext, id)
         val rawSenderJid = stripJidDevice(json.optString("senderJid"))
         val rawAltSenderJid = stripJidDevice(json.optString("altSenderJid"))
         val senderJid = canonicalizeAndMergeAlias(rawSenderJid, rawAltSenderJid).ifBlank { rawSenderJid }
@@ -2936,21 +2929,8 @@ class WaRealtimeService : Service() {
         lastStatusSweepElapsedMs = elapsed
         // Issue #65: Periodically sweep expired statuses (>24h) so old stories never linger
         val sweepCutoff = System.currentTimeMillis() - StealthMatrixManager.statusKeepWindowMs()
-        val expiredList = dao.getExpiredStatuses(sweepCutoff)
-        if (expiredList.isNotEmpty()) {
-            expiredList.forEach { old ->
-                com.wa.beastclient.data.media.MediaThumbs.delete(applicationContext, old.id)
-                old.localMediaPath?.let { path ->
-                    runCatching {
-                        val f = File(path)
-                        if (f.exists() && f.absolutePath.contains("status")) {
-                            f.delete()
-                        }
-                    }
-                }
-            }
-            dao.purgeExpiredStatusesWithReceipts(sweepCutoff)
-        }
+        com.wa.beastclient.domain.storage.purgeExpiredStatusesWithFiles(applicationContext, dao, sweepCutoff)
+        serviceScope.launch { com.wa.beastclient.domain.storage.StorageSweep.runIfDue(applicationContext) }
     }
 
     private suspend fun handleStatusUpsert(json: JSONObject) {
@@ -3032,9 +3012,12 @@ class WaRealtimeService : Service() {
                 messageId = id,
                 chatJid = chatJid,
                 optionsJson = JSONArray(merged).toString(),
-                selectableCount = json.optInt("pollSelectable", 1).coerceIn(1, merged.size)
+                selectableCount = json.optInt("pollSelectable", 1).coerceIn(0, merged.size)
             )
         )
+        // Channels: WhatsApp counts the votes and sends the totals with the poll.
+        val totals = json.optJSONObject("pollTotals") ?: return
+        dao.applyPollVote(PollVoteEntity(id, PollVoteEntity.TOTALS, "", totals.toString(), System.currentTimeMillis()))
     }
 
     /** Someone added an option to a poll; the bridge sends the full list. */
@@ -4059,12 +4042,16 @@ class WaRealtimeService : Service() {
 
                 if (kind == "DELETE_CHAT" && latestTs <= lastMsgTsMs) {
                     targets.forEach { t ->
-                        dao.deleteMessagesForChat(t)
+                        com.wa.beastclient.domain.storage.deleteWithFiles(applicationContext, dao, dao.getMediaPathsForChat(t)) {
+                            dao.deleteMessagesForChat(t)
+                        }
                         dao.deleteChatRow(t)
                     }
                 } else {
                     targets.forEach { t ->
-                        dao.deleteMessagesForChatUpTo(t, lastMsgTsMs, keepStarred)
+                        com.wa.beastclient.domain.storage.deleteWithFiles(applicationContext, dao, dao.getMediaPathsForChat(t)) {
+                            dao.deleteMessagesForChatUpTo(t, lastMsgTsMs, keepStarred)
+                        }
                         val remainingLatest = dao.getLatestMessageForChat(t)
                         if (remainingLatest != null) {
                             dao.updateChatPreviewAfterClear(
@@ -5680,7 +5667,7 @@ class WaRealtimeService : Service() {
                 null
             }
 
-            val openIntent = Intent(appCtx, MainActivity::class.java).apply {
+            val openIntent = Intent(appCtx, TealoActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("open_chat_jid", chatJid)
                 putExtra(AppShortcutManager.EXTRA_SHORTCUT_ACCOUNT_ID, activeAccountId)
@@ -5941,7 +5928,7 @@ class WaRealtimeService : Service() {
                 val openIntent = PendingIntent.getActivity(
                     ctx,
                     MESSAGE_SUMMARY_ID,
-                    Intent(ctx, MainActivity::class.java).apply {
+                    Intent(ctx, TealoActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                     },
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -6906,16 +6893,25 @@ class WaRealtimeService : Service() {
                     if (!runCatching { Whatsbridge.isLoggedIn() }.getOrDefault(false)) {
                         error(appString(R.string.wa_realtime_open_wupp_and_reconnect_before_replying))
                     }
-                    Whatsbridge.votePoll(pollId, JSONArray(options).toString())
-                    WaUiDatabase.getInstance(context).waDao().applyPollVote(
-                        PollVoteEntity(
-                            pollId = pollId,
-                            voter = PollVoteEntity.ME,
-                            voterJid = _bridgeStatus.value.ownJid,
-                            optionsJson = JSONArray(options).toString(),
-                            updatedAt = System.currentTimeMillis()
-                        )
+                    val dao = WaUiDatabase.getInstance(context).waDao()
+                    fun mine(picked: List<String>) = PollVoteEntity(
+                        pollId = pollId,
+                        voter = PollVoteEntity.ME,
+                        voterJid = _bridgeStatus.value.ownJid,
+                        optionsJson = JSONArray(picked).toString(),
+                        updatedAt = System.currentTimeMillis()
                     )
+                    val vote = { Whatsbridge.votePoll(pollId, JSONArray(options).toString()) }
+                    if (dao.getPoll(pollId)?.chatJid?.endsWith("@newsletter") == true) {
+                        var before = emptyList<String>()
+                        MessageOutbox.sendForRefusal(send = { vote() }, sent = { before = dao.applyChannelVote(mine(options)) })?.let { code ->
+                            dao.applyChannelVote(mine(before))
+                            error("vote failed: refused by WhatsApp ($code)")
+                        }
+                    } else {
+                        vote()
+                        dao.applyPollVote(mine(options))
+                    }
                     Unit
                 }
             }
@@ -7340,10 +7336,15 @@ class WaRealtimeService : Service() {
                 val preparedFile = if (upper == "DOCUMENT" && sourceFile != null) {
                     val cleanName = com.wa.beastclient.ui.components.buildDocumentExportFileName(msg, sourceFile)
                     val staged = File(EagerMediaVault.mediaDir(context), cleanName)
-                    if (staged.absolutePath != sourceFile.absolutePath) {
-                        sourceFile.copyTo(staged, overwrite = true)
+                    when {
+                        staged.absolutePath == sourceFile.absolutePath -> staged
+                        !staged.exists() -> sourceFile.copyTo(staged)
+                        // Forwarded before: one copy is enough. Another file of that name belongs to another message.
+                        staged.length() == sourceFile.length() &&
+                            EagerMediaVault.computeSha256(staged) == EagerMediaVault.computeSha256(sourceFile) ->
+                            staged.apply { setLastModified(System.currentTimeMillis()) }
+                        else -> sourceFile.copyTo(EagerMediaVault.freeName(EagerMediaVault.mediaDir(context), cleanName))
                     }
-                    staged
                 } else {
                     sourceFile
                 }
@@ -7457,7 +7458,8 @@ class WaRealtimeService : Service() {
                             isVoiceNote = false,
                             durationSec = msg.durationSec,
                             forwardingScore = forwardingScore,
-                            reuseMediaFromId = msg.id
+                            reuseMediaFromId = msg.id,
+                            roundVideo = RoundVideo.isRound(msg)
                         ).map { Unit }
                         else -> sendMediaMessage(
                             context = context,
@@ -7500,7 +7502,9 @@ class WaRealtimeService : Service() {
             /** Forward count, or [Whatsbridge.NOT_FORWARDED] for a new message. */
             forwardingScore: Int = Whatsbridge.NOT_FORWARDED,
             /** For a forward: the source message, whose copy on WhatsApp's servers is sent again. */
-            reuseMediaFromId: String = ""
+            reuseMediaFromId: String = "",
+            /** Goes out as a round video message. */
+            roundVideo: Boolean = false
         ): Result<MessageEntity> = withContext(Dispatchers.IO) {
             runCatching {
                 val dao = WaUiDatabase.getInstance(context).waDao()
@@ -7547,10 +7551,11 @@ class WaRealtimeService : Service() {
                     msgType = msgType,
                     isGif = effectiveQuality == OutboundQualityMode.GIF
                 )
-                val wireModeWithVo = if (voActive) {
-                    "${wireQualityMode}:viewonce"
-                } else {
-                    wireQualityMode
+                val asRound = roundVideo && msgType == "VIDEO" && !voActive
+                val wireModeWithVo = when {
+                    voActive -> "${wireQualityMode}:viewonce"
+                    asRound -> RoundVideo.WIRE_MODE
+                    else -> wireQualityMode
                 }
                 val resolvedOutMime = if (effectiveQuality == OutboundQualityMode.GIF && !prepared.mimeType.startsWith("video/", ignoreCase = true)) {
                     "video/mp4"
@@ -7588,7 +7593,8 @@ class WaRealtimeService : Service() {
                     quotedBody = quoted?.body?.ifBlank { WaDao.previewTextFor(quoted) },
                     quotedType = quoted?.msgType.orEmpty(),
                     isForwarded = forwardingScore >= 0,
-                    forwardingScore = forwardingScore.coerceAtLeast(0)
+                    forwardingScore = forwardingScore.coerceAtLeast(0),
+                    interactiveJson = if (asRound) RoundVideo.CARD_JSON else ""
                 )
                 if (isVoiceNote) SoundPoolManager.playPttSent() else SoundPoolManager.playSend()
                 val stored = MessageOutbox.submit(
@@ -8040,7 +8046,9 @@ class WaRealtimeService : Service() {
 
                     runCatching { mgr?.cancel(notificationIdForChat(jid)) }; refreshMessageGroupSummary(mgr)
                     UnreadMentionManager.clearChatMentions(jid)
-                    dao.deleteMessagesForChat(jid)
+                    com.wa.beastclient.domain.storage.deleteWithFiles(appCtx, dao, dao.getMediaPathsForChat(jid)) {
+                        dao.deleteMessagesForChat(jid)
+                    }
                     dao.deleteChatRow(jid)
 
                     if (syncToWhatsApp &&
@@ -8848,58 +8856,6 @@ class WaRealtimeService : Service() {
             }
         }
 
-        fun computeStorageStats(context: Context): WuppStorageStats {
-            val appCtx = context.applicationContext
-            AccountManager.init(appCtx)
-            val uiDb = AccountManager.roomDatabaseFile(appCtx)
-            val dataRoot = AccountManager.dataDir(appCtx)
-            val rustDb = File(dataRoot, "wa_rust.db")
-            val dbFiles = listOf(
-                uiDb,
-                File("${uiDb.absolutePath}-wal"),
-                File("${uiDb.absolutePath}-shm"),
-                rustDb,
-                File("${rustDb.absolutePath}-wal"),
-                File("${rustDb.absolutePath}-shm")
-            )
-            val dbBytes = dbFiles.sumOf { if (it.exists() && it.isFile) it.length() else 0L }
-            val mediaRoot = File(dataRoot, "wa_vault")
-            val vaultBytes = if (mediaRoot.exists()) {
-                folderByteSize(mediaRoot)
-            } else {
-                listOf("media", "vault", "stickers")
-                    .map { File(dataRoot, it) }
-                    .sumOf { folderByteSize(it) }
-            }
-            val cacheBytes = folderByteSize(appCtx.cacheDir)
-            return WuppStorageStats(
-                dbBytes = dbBytes,
-                vaultBytes = vaultBytes,
-                tempCacheBytes = cacheBytes
-            )
-        }
-
-        fun clearSafeTempCache(context: Context): Long {
-            val appCtx = context.applicationContext
-            val before = folderByteSize(appCtx.cacheDir)
-            appCtx.cacheDir?.listFiles()?.forEach { child ->
-                runCatching {
-                    if (child.isDirectory) child.deleteRecursively() else child.delete()
-                }
-            }
-            return before
-        }
-
-        private fun folderByteSize(dir: File?): Long {
-            if (dir == null || !dir.exists()) return 0L
-            if (dir.isFile) return dir.length()
-            var total = 0L
-            dir.walkTopDown().forEach { f ->
-                if (f.isFile) total += f.length()
-            }
-            return total
-        }
-
         private fun parseAccountPrivacyJson(
             raw: String,
             timerSec: Int,
@@ -8955,12 +8911,6 @@ data class BlockedContactUi(
     val name: String,
     val phone: String,
     val altJid: String = ""
-)
-
-data class WuppStorageStats(
-    val dbBytes: Long = 0L,
-    val vaultBytes: Long = 0L,
-    val tempCacheBytes: Long = 0L
 )
 
 /**

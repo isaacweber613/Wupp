@@ -1,5 +1,6 @@
 mod android_http;
 mod channel_finder;
+mod channel_polls;
 mod chat_events;
 mod client;
 mod communities;

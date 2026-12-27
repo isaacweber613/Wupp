@@ -1,15 +1,37 @@
 package com.wa.beastclient.core.service
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.net.Uri
+import androidx.core.graphics.createBitmap
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
 import com.wa.beastclient.BuildConfig
 import com.wa.beastclient.data.db.ChatEntity
 import com.wa.beastclient.data.db.MessageEntity
+import com.wa.beastclient.data.db.PollEntity
 import com.wa.beastclient.data.db.PollVoteEntity
+import com.wa.beastclient.data.db.WaDao
 import com.wa.beastclient.data.db.WaUiDatabase
+import com.wa.beastclient.data.media.RoundVideo
 import com.wa.beastclient.domain.social.ChatEvent
 import com.wa.beastclient.domain.social.LiveShare
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** Made-up communities, events, live locations and channels for the debug `demo_ui` screens. Nothing is sent. */
 internal object SocialDemo {
@@ -33,6 +55,73 @@ internal object SocialDemo {
     private fun channel(n: Int, name: String, followers: Long, verified: Boolean = false) = JSONObject()
         .put("jid", "12036390000000010$n@newsletter").put("name", name).put("followers", followers).put("verified", verified)
         .put("description", "News and photos from $name.").put("picture", "")
+
+    private const val TRAIL_NOTES = "120363900000000101@newsletter"
+
+    /** A channel with an open poll and the posted result of an earlier one. Voting needs a real account. */
+    private suspend fun channelPolls(dao: WaDao, now: Long) {
+        dao.upsertChats(
+            listOf(
+                ChatEntity(
+                    jid = TRAIL_NOTES, name = "Trail Notes", lastMessageId = "demo_poll_open", lastMessageType = "POLL",
+                    lastMessagePreview = "📊 Which trail should we map next?", lastMessageTimestamp = now - 30 * 60_000L
+                )
+            )
+        )
+        suspend fun poll(id: String, question: String, minutesAgo: Long, selectable: Int, totals: String) {
+            val options = JSONArray(JSONObject(totals).keys().asSequence().toList()).toString()
+            dao.upsertMessage(
+                MessageEntity(
+                    id = id, chatJid = TRAIL_NOTES, senderJid = TRAIL_NOTES, senderName = "Trail Notes", isFromMe = false,
+                    timestamp = now - minutesAgo * 60_000L, body = question, msgType = "POLL"
+                )
+            )
+            dao.upsertPoll(PollEntity(id, TRAIL_NOTES, options, selectable))
+            dao.applyPollVote(PollVoteEntity(id, PollVoteEntity.TOTALS, "", totals, now))
+        }
+        poll("demo_poll_result", "Best season for the ridge walk?", 26 * 60, 0, """{"Spring":812,"Autumn":1940}""")
+        poll("demo_poll_open", "Which trail should we map next?", 30, 1, """{"North loop":1204,"River path":873,"Old quarry":96}""")
+        dao.applyPollVote(PollVoteEntity("demo_poll_open", PollVoteEntity.ME, "", """["River path"]""", now))
+    }
+
+    /** Two round videos in the garden group: one on the phone, one still to download. */
+    private suspend fun roundVideos(context: Context, dao: WaDao, now: Long) {
+        val file = java.io.File(context.filesDir, "demo_round.mp4")
+        if (file.length() == 0L) {
+            runCatching { drawClip(context, file) }.onFailure { android.util.Log.w("SocialDemo", "no demo clip", it) }
+        }
+        fun video(id: String, sender: String, name: String, minutesAgo: Long, path: String?) = MessageEntity(
+            id = id, chatJid = GARDEN, senderJid = sender, senderName = name, isFromMe = sender.startsWith("me@"),
+            timestamp = now - minutesAgo * 60_000L, msgType = "VIDEO", mimeType = "video/mp4", localMediaPath = path,
+            durationSec = 6, interactiveJson = RoundVideo.CARD_JSON
+        )
+        val path = file.takeIf { it.length() > 0L }?.absolutePath
+        dao.upsertMessage(video("demo_round_1", NORA, "Nora Field", 4, path))
+        dao.upsertMessage(video("demo_round_2", MARCUS, "Marcus Chen", 3, null))
+        dao.upsertMessage(video("demo_round_3", "me@s.whatsapp.net", "You", 2, path))
+    }
+
+    /** Six seconds of colored numbers, without sound. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private suspend fun drawClip(context: Context, dest: java.io.File) = withContext(Dispatchers.Main) {
+        val frames = listOf(0xFF1FA2B8.toInt(), 0xFFE58A2B.toInt(), 0xFF6A5ACD.toInt()).mapIndexed { i, color ->
+            val picture = createBitmap(480, 480)
+            Canvas(picture).apply {
+                drawColor(color)
+                drawText("${i + 1}", 240f, 320f, Paint().apply { this.color = Color.WHITE; textSize = 240f; textAlign = Paint.Align.CENTER })
+            }
+            val png = java.io.File(context.cacheDir, "demo_round_$i.png")
+            png.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            EditedMediaItem.Builder(MediaItem.Builder().setUri(Uri.fromFile(png)).setImageDurationMs(2_000L).build()).setFrameRate(30).build()
+        }
+        suspendCancellableCoroutine { cont ->
+            Transformer.Builder(context).setVideoMimeType(MimeTypes.VIDEO_H264).addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: Composition, exportResult: ExportResult) = cont.resume(Unit)
+                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) =
+                    cont.resumeWithException(exportException)
+            }).build().start(Composition.Builder(listOf(EditedMediaItemSequence.Builder(frames).build())).build(), dest.absolutePath)
+        }
+    }
 
     suspend fun start(context: Context) {
         check(BuildConfig.DEBUG)
@@ -76,6 +165,7 @@ internal object SocialDemo {
         }
 
         val dao = WaUiDatabase.getInstance(context).waDao()
+        channelPolls(dao, now)
         dao.upsertChats(
             listOf(
                 ChatEntity(jid = COMMUNITY, name = "Maple Street", aboutText = "Neighbours on Maple Street", isGroup = true, isCommunityParent = true, lastMessageTimestamp = now - HOUR),
@@ -109,6 +199,7 @@ internal object SocialDemo {
                 message("demo_event_2", "me@s.whatsapp.net", "You", 10, "EVENT", meeting.name, meeting.toCardJson()),
                 message("demo_event_1", NORA, "Nora Field", 5, "EVENT", planting.name, planting.toCardJson())
         ).forEach { dao.upsertMessage(it) }
+        roundVideos(context, dao, now)
         for ((voter, options) in listOf(NORA to """["GOING","+1"]""", MARCUS to """["MAYBE"]""", ELENA to """["NOT_GOING"]""")) {
             dao.applyPollVote(PollVoteEntity("demo_event_1", voter, voter, options, now))
         }

@@ -129,6 +129,7 @@ import androidx.compose.material.icons.sharp.Mic
 import androidx.compose.material.icons.sharp.MicOff
 import androidx.compose.material.icons.sharp.MoreHoriz
 import androidx.compose.material.icons.sharp.MoreVert
+import androidx.compose.material.icons.sharp.SelectAll
 import androidx.compose.material.icons.sharp.MyLocation
 import androidx.compose.material.icons.sharp.NightlightRound
 import androidx.compose.material.icons.sharp.Notifications
@@ -305,6 +306,7 @@ internal fun materialSharpTwin(name: String): ImageVector? = when (name) {
     "Rounded.MicOff" -> Icons.Sharp.MicOff
     "Rounded.MoreHoriz" -> Icons.Sharp.MoreHoriz
     "Rounded.MoreVert" -> Icons.Sharp.MoreVert
+    "Rounded.SelectAll" -> Icons.Sharp.SelectAll
     "Rounded.MyLocation" -> Icons.Sharp.MyLocation
     "Rounded.NightlightRound" -> Icons.Sharp.NightlightRound
     "Rounded.Notifications" -> Icons.Sharp.Notifications

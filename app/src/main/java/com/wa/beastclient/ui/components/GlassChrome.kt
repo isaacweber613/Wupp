@@ -887,6 +887,8 @@ fun WuppGlassNavBar(
      */
     livePagerPosition: (() -> Float?)? = null,
     pagerTabOrder: List<Int> = emptyList(),
+    /** The pill in one plain color, with nothing shining through. */
+    solidPill: Boolean = false,
     /** Someone has a status you haven't seen: a green dot on Updates in the Standard bar. */
     hasNewUpdates: Boolean = false,
     /** Your own photo, drawn at the given size as the You tab's icon in the Standard bar. */
@@ -1082,13 +1084,14 @@ fun WuppGlassNavBar(
         return
     }
 
-    val outerBackdrop: Backdrop = liveBackdropOrEmpty(backdropState)
+    val pillBackdrop = backdropState.takeIf { !solidPill }
+    val outerBackdrop: Backdrop = liveBackdropOrEmpty(pillBackdrop)
     val tabsBackdrop = rememberLayerBackdrop()
     val glassBlur = com.wa.beastclient.ui.theme.LocalGlassBlur.current
-    val hasLiveBackdrop = backdropState?.live == true
+    val hasLiveBackdrop = pillBackdrop?.live == true
     val homeWallpaperOn = LocalHomeWallpaperOn.current
-    val barSurfaceTint = if (colors.isDark) Color(0xFF141E24) else Color(0xFFF6F9F7)
-    val barSurfaceAlpha = resolveNavPillSurfaceAlpha(
+    val barSurfaceTint = if (solidPill) colors.elevatedBar else if (colors.isDark) Color(0xFF141E24) else Color(0xFFF6F9F7)
+    val barSurfaceAlpha = if (solidPill) 1f else resolveNavPillSurfaceAlpha(
         isDark = colors.isDark,
         liveBlur = hasLiveBackdrop
     )

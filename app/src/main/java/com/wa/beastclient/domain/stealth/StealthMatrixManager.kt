@@ -239,6 +239,8 @@ data class GlobalStealthConfig(
     val callRingtoneUri: String = "",
     /** Composer: camera on the left, attach (+) on the right (#483). */
     val composerSwapCameraAndAttach: Boolean = false,
+    /** A tap on the mic switches it to round video messages and back; holding records, like WhatsApp. */
+    val micTapSwitchesToVideo: Boolean = false,
     /** Composer: attach (+) sits inside the message field, next to the sticker button (#483). */
     val composerAttachInsideField: Boolean = false,
     val notifyDmEnabled: Boolean = true,
@@ -505,6 +507,7 @@ object StealthMatrixManager {
         }.getOrDefault(emptyList())
     }
     private const val KEY_COMPOSER_SWAP_CAMERA_ATTACH = "composer_swap_camera_attach"
+    private const val KEY_MIC_TAP_VIDEO = "mic_tap_video"
     private const val KEY_COMPOSER_ATTACH_INSIDE = "composer_attach_inside_field"
     private const val KEY_NOTIFY_DM = "notify_dm_enabled"
     private const val KEY_NOTIFY_GROUP = "notify_group_enabled"
@@ -698,6 +701,7 @@ object StealthMatrixManager {
             savedReactionEmojis = decodeSavedReactionEmojis(prefs.getString(KEY_SAVED_REACTION_EMOJIS, null)),
             callRingtoneUri = prefs.getString(KEY_CALL_RINGTONE_URI, "").orEmpty(),
             composerSwapCameraAndAttach = prefs.getBoolean(KEY_COMPOSER_SWAP_CAMERA_ATTACH, false),
+            micTapSwitchesToVideo = prefs.getBoolean(KEY_MIC_TAP_VIDEO, false),
             composerAttachInsideField = prefs.getBoolean(KEY_COMPOSER_ATTACH_INSIDE, false),
             notifyDmEnabled = prefs.getBoolean(KEY_NOTIFY_DM, true),
             notifyGroupEnabled = prefs.getBoolean(KEY_NOTIFY_GROUP, true),
@@ -829,6 +833,7 @@ object StealthMatrixManager {
                 .putString(KEY_SAVED_REACTION_EMOJIS, encodeSavedReactionEmojis(updated.savedReactionEmojis))
                 .putString(KEY_CALL_RINGTONE_URI, updated.callRingtoneUri)
                 .putBoolean(KEY_COMPOSER_SWAP_CAMERA_ATTACH, updated.composerSwapCameraAndAttach)
+                .putBoolean(KEY_MIC_TAP_VIDEO, updated.micTapSwitchesToVideo)
                 .putBoolean(KEY_COMPOSER_ATTACH_INSIDE, updated.composerAttachInsideField)
                 .putBoolean(KEY_NOTIFY_DM, updated.notifyDmEnabled)
                 .putBoolean(KEY_NOTIFY_GROUP, updated.notifyGroupEnabled)

@@ -89,7 +89,9 @@ import com.wa.beastclient.core.service.WaRealtimeService
 import com.wa.beastclient.data.media.OutboundQualityMode
 import com.wa.beastclient.data.media.StatusLayouts
 import com.wa.beastclient.data.media.StatusVideoSplitter
+import com.wa.beastclient.data.db.StatusEntity
 import com.wa.beastclient.domain.security.AppLockManager
+import com.wa.beastclient.domain.status.StatusRepost
 import com.wa.beastclient.ui.camera.MediaAlbum
 import com.wa.beastclient.ui.camera.RecentMediaItem
 import com.wa.beastclient.ui.camera.RecentMediaStore
@@ -113,17 +115,20 @@ private const val FIRST_SCREEN_ITEMS = 60
 
 /**
  * "Add status": your recent photos and videos, the camera, and buttons for text, layout and voice.
- * [StatusComposerMode.TEXT] goes straight to the text page.
+ * [StatusComposerMode.TEXT] goes straight to the text page. A [repost] opens someone's status
+ * ready to look over; nothing goes out before Send is tapped.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatusComposerSheet(
     initialMode: StatusComposerMode,
+    repost: StatusEntity? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val textOnly = initialMode == StatusComposerMode.TEXT
+    val repostFile = remember(repost) { repost?.let(StatusRepost::fileOf) }
+    val textOnly = if (repost != null) repostFile == null else initialMode == StatusComposerMode.TEXT
     var editor by remember { mutableStateOf(if (textOnly) StatusEditor.TEXT else StatusEditor.NONE) }
     var staged by remember { mutableStateOf<StagedOutboundMedia?>(null) }
     var stagedCaption by remember { mutableStateOf("") }
@@ -152,7 +157,7 @@ fun StatusComposerSheet(
         }
     }
 
-    fun stage(uri: Uri, mime: String) {
+    fun stage(uri: Uri, mime: String, caption: String = "", onFailed: () -> Unit = {}) {
         if (busy) return
         busy = true
         scope.launch {
@@ -160,13 +165,20 @@ fun StatusComposerSheet(
             busy = false
             if (item == null) {
                 Toast.makeText(context, R.string.status_post_failed, Toast.LENGTH_SHORT).show()
+                onFailed()
                 return@launch
             }
             val parts = if (item.isVideo) StatusVideoSplitter.parts(item.durationSec * 1000L).size else 1
             if (parts > 1) Toast.makeText(context, context.getString(R.string.status_parts_note, parts), Toast.LENGTH_LONG).show()
-            stagedCaption = ""
+            stagedCaption = caption
             staged = item
         }
+    }
+
+    LaunchedEffect(repost) {
+        if (repost == null || repostFile == null) return@LaunchedEffect
+        val mime = repost.mimeType.ifBlank { if (repost.msgType.equals("VIDEO", ignoreCase = true)) "video/mp4" else "image/jpeg" }
+        stage(Uri.fromFile(repostFile), mime, repost.caption, onFailed = onDismiss)
     }
 
     val camera = com.wa.beastclient.ui.camera.rememberWuppCameraLauncher(maxPickItems = 1) { media ->
@@ -186,7 +198,7 @@ fun StatusComposerSheet(
         }
     }
 
-    if (!textOnly) {
+    if (!textOnly && repost == null) {
         val colors = LocalWaColors.current
         // A step lighter than the page behind it, so the sheet stands out.
         val sheetColor = lerp(colors.appSurface, colors.textPrimary, if (colors.isDark) 0.035f else 0f)
@@ -235,6 +247,7 @@ fun StatusComposerSheet(
         StatusEditor.NONE -> Unit
         StatusEditor.TEXT -> StatusTextEditor(
             busy = busy,
+            initialText = repost?.caption.orEmpty(),
             onClose = { if (textOnly) onDismiss() else editor = StatusEditor.NONE },
             onSend = { text, color ->
                 post { WaRealtimeService.postStatus(context, text, color, null, "", "") }
@@ -259,6 +272,7 @@ fun StatusComposerSheet(
             onDismiss = {
                 item.file.delete()
                 staged = null
+                if (repost != null) onDismiss()
             },
             onSendBatch = { items, _, _ ->
                 val (media, caption) = items.first()

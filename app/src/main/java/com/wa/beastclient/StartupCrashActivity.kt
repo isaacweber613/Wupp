@@ -53,7 +53,7 @@ class StartupCrashActivity : Activity() {
                 setText(R.string.startup_crash_try_again)
                 setOnClickListener {
                     startActivity(
-                        Intent(context, MainActivity::class.java)
+                        Intent(context, TealoActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                     )
                     finish()

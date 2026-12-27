@@ -14,6 +14,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -99,6 +102,9 @@ import com.wa.beastclient.data.media.EagerMediaVault
 import com.wa.beastclient.domain.security.AppLockConfig
 import com.wa.beastclient.domain.security.AppLockManager
 import com.wa.beastclient.domain.security.AppLockMode
+import com.wa.beastclient.domain.storage.VaultEntry
+import com.wa.beastclient.domain.storage.VaultSort
+import com.wa.beastclient.domain.storage.sortVault
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.contrastingContentColor
 import com.wa.beastclient.ui.theme.LocalWaMonoFamily
@@ -156,11 +162,21 @@ private fun formatVaultDate(epochMs: Long): String {
     return SimpleDateFormat("MMM d · h:mm a", Locale.getDefault()).format(Date(epochMs))
 }
 
+@Composable
+private fun PickMark(on: Boolean, modifier: Modifier = Modifier) {
+    val colors = LocalWaColors.current
+    if (on) {
+        Icon(Icons.Rounded.CheckCircle, null, tint = colors.accentGreen, modifier = modifier.size(24.dp).background(Color.White, CircleShape))
+    } else {
+        Box(modifier.size(24.dp).background(Color(0x66000000), CircleShape).border(1.5.dp, Color.White, CircleShape))
+    }
+}
+
 /**
  * Locked Media Vault sheet organizing View Once captures, Saved Statuses, Call Recordings,
  * Saved Avatars, and user custom folders behind device biometrics or Wupp PIN.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun MediaVaultSheet(
     viewOnceMessages: List<MessageEntity>,
@@ -169,6 +185,8 @@ fun MediaVaultSheet(
     appLockConfig: AppLockConfig,
     onToggleVaultLock: (Boolean) -> Unit,
     onExportFileToGallery: (File, String, String) -> Unit,
+    /** Deletes these files, also from the messages that show them. Returns the bytes freed. */
+    onDeleteFiles: suspend (paths: List<String>) -> Long,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -296,7 +314,7 @@ fun MediaVaultSheet(
                 )
             }
             .orEmpty()
-        (fromDb + extraFiles).sortedByDescending { it.timestampMs }
+        (fromDb + extraFiles).distinctBy { it.file.absolutePath }.sortedByDescending { it.timestampMs }
     }
     val viewOnceItems = remember(viewOnceMessages, folderRefreshTick) {
         val fromDb = viewOnceMessages.mapNotNull { msg ->
@@ -323,7 +341,41 @@ fun MediaVaultSheet(
                 )
             }
             .orEmpty()
-        (fromDb + extraFiles).sortedByDescending { it.timestampMs }
+        (fromDb + extraFiles).distinctBy { it.file.absolutePath }.sortedByDescending { it.timestampMs }
+    }
+
+    var sort by remember { mutableStateOf(VaultSort.NEWEST) }
+    var picked by remember(activeFolder) { mutableStateOf<Set<String>?>(null) }
+    var askDelete by remember(activeFolder) { mutableStateOf<List<VaultEntry>?>(null) }
+    var askDeleteFolder by remember(activeFolder) { mutableStateOf(false) }
+
+    /** What the open folder shows. Everything in the bar above it works on exactly this. */
+    val folderItems = remember(activeFolder, folderRefreshTick, viewOnceItems, statusMediaItems, sort) {
+        fun plain(files: List<File>, title: (File) -> String = { it.nameWithoutExtension }) = files.map { f ->
+            VaultFileItem(title(f), formatVaultDate(f.lastModified()), f, guessVaultMimeType(f), f.lastModified())
+        }
+        val shown = when (val target = activeFolder) {
+            VaultFolderTarget.Root -> emptyList()
+            VaultFolderTarget.ViewOnce -> viewOnceItems
+            VaultFolderTarget.Statuses -> statusMediaItems
+            VaultFolderTarget.CallRecordings -> plain(callRecordFiles) { it.nameWithoutExtension.removePrefix("call_") }
+            VaultFolderTarget.Avatars -> plain(avatarFiles)
+            is VaultFolderTarget.Custom -> plain(
+                EagerMediaVault.createCustomVaultFolder(context, target.folderName).listFiles().orEmpty().filter { it.isFile && it.length() > 0L }
+            )
+        }.associateBy { it.file.absolutePath }
+        sortVault(shown.map { (path, item) -> VaultEntry(path, item.timestampMs, item.file.length()) }, sort)
+            .map { it to shown.getValue(it.path) }
+    }
+    val folderEntries = remember(folderItems) { folderItems.map { it.first } }
+    fun togglePick(path: String) {
+        val now = picked.orEmpty()
+        picked = if (path in now) now - path else now + path
+    }
+    fun stopPlaying() {
+        runCatching { mediaPlayer.stop() }
+        isAudioPlaying = false
+        activeAudioPath = null
     }
 
     ModalBottomSheet(
@@ -533,7 +585,19 @@ fun MediaVaultSheet(
                             }
                         }
                     }
-                } else if (activeFolder == VaultFolderTarget.CallRecordings) {
+                } else {
+                    if (folderEntries.isNotEmpty()) {
+                        VaultManageBar(
+                            items = folderEntries,
+                            sort = sort,
+                            onSort = { sort = it },
+                            picked = picked,
+                            onPicked = { picked = it },
+                            onDelete = { askDelete = it }
+                        )
+                    }
+                }
+                if (activeFolder == VaultFolderTarget.CallRecordings) {
                     // Call Recordings List with Inline WAV Player
                     if (callRecordFiles.isEmpty()) {
                         Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -545,11 +609,18 @@ fun MediaVaultSheet(
                             contentPadding = PaddingValues(bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(callRecordFiles, key = { it.absolutePath }) { file ->
+                            items(folderItems, key = { it.first.path }) { (entry, item) ->
+                                val file = item.file
                                 val isThisPlaying = activeAudioPath == file.absolutePath && isAudioPlaying
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = colors.appSurface),
-                                    shape = RoundedCornerShape(WuppRadius.Large)
+                                    shape = RoundedCornerShape(WuppRadius.Large),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(WuppRadius.Large))
+                                        .combinedClickable(
+                                            onLongClick = { togglePick(entry.path) },
+                                            onClick = { if (picked != null) togglePick(entry.path) }
+                                        )
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -588,6 +659,7 @@ fun MediaVaultSheet(
                                                 tint = colors.accentGreen
                                             )
                                         }
+                                        if (picked != null) PickMark(entry.path in picked.orEmpty())
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = file.nameWithoutExtension.removePrefix("call_"),
@@ -608,13 +680,7 @@ fun MediaVaultSheet(
                                             Icon(Icons.Rounded.Download, appString(R.string.chat_doc_save_downloads), tint = colors.accentGreen)
                                         }
                                         IconButton(onClick = {
-                                            if (activeAudioPath == file.absolutePath) {
-                                                runCatching { mediaPlayer.stop() }
-                                                isAudioPlaying = false
-                                                activeAudioPath = null
-                                            }
-                                            file.delete()
-                                            folderRefreshTick++
+                                            askDelete = listOf(entry)
                                         }) {
                                             Icon(Icons.Rounded.DeleteOutline, appString(R.string.media_vault_delete_recording), tint = colors.antiDeleteRed)
                                         }
@@ -623,7 +689,7 @@ fun MediaVaultSheet(
                             }
                         }
                     }
-                } else {
+                } else if (activeFolder != VaultFolderTarget.Root) {
                     // Media Grid for ViewOnce, Statuses, Avatars, or Custom Folder
                     val customFolder = activeFolder as? VaultFolderTarget.Custom
                     if (customFolder != null) {
@@ -642,11 +708,7 @@ fun MediaVaultSheet(
                                 Text(stringResource(R.string.ui_media_vault_import_media), fontSize = WuppTextSize.BodySmall)
                             }
                             OutlinedButton(
-                                onClick = {
-                                    EagerMediaVault.deleteCustomVaultFolder(context, customFolder.folderName)
-                                    activeFolder = VaultFolderTarget.Root
-                                    folderRefreshTick++
-                                }
+                                onClick = { askDeleteFolder = true }
                             ) {
                                 Icon(Icons.Rounded.DeleteOutline, null, tint = colors.antiDeleteRed, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -655,36 +717,7 @@ fun MediaVaultSheet(
                         }
                     }
 
-                    val gridItems: List<VaultFileItem> = when (activeFolder) {
-                        VaultFolderTarget.ViewOnce -> viewOnceItems
-                        VaultFolderTarget.Statuses -> statusMediaItems
-                        VaultFolderTarget.Avatars -> avatarFiles.map { f ->
-                            VaultFileItem(
-                                title = f.nameWithoutExtension,
-                                subtitle = formatVaultDate(f.lastModified()),
-                                file = f,
-                                mimeType = guessVaultMimeType(f),
-                                timestampMs = f.lastModified()
-                            )
-                        }
-                        is VaultFolderTarget.Custom -> EagerMediaVault.createCustomVaultFolder(context, customFolder!!.folderName)
-                            .listFiles()
-                            ?.filter { it.isFile && it.length() > 0L }
-                            ?.sortedByDescending { it.lastModified() }
-                            ?.map { f ->
-                                VaultFileItem(
-                                    title = f.nameWithoutExtension,
-                                    subtitle = formatVaultDate(f.lastModified()),
-                                    file = f,
-                                    mimeType = guessVaultMimeType(f),
-                                    timestampMs = f.lastModified()
-                                )
-                            }
-                            .orEmpty()
-                        else -> emptyList()
-                    }
-
-                    if (gridItems.isEmpty()) {
+                    if (folderItems.isEmpty()) {
                         Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                             Text(stringResource(R.string.ui_media_vault_this_folder_is_empty), color = colors.textSecondary, fontSize = WuppTextSize.Body)
                         }
@@ -696,7 +729,7 @@ fun MediaVaultSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(gridItems, key = { it.file.absolutePath }) { item ->
+                            items(folderItems, key = { it.first.path }) { (entry, item) ->
                                 val thumb by produceState<ImageBitmap?>(initialValue = null, item.file.absolutePath) {
                                     value = withContext(Dispatchers.IO) {
                                         val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
@@ -709,7 +742,10 @@ fun MediaVaultSheet(
                                         .clip(RoundedCornerShape(WuppRadius.Medium))
                                         .background(colors.appSurface)
                                         .border(0.7.dp, colors.divider, RoundedCornerShape(WuppRadius.Medium))
-                                        .clickable { previewMediaItem = item },
+                                        .combinedClickable(
+                                            onLongClick = { togglePick(entry.path) },
+                                            onClick = { if (picked != null) togglePick(entry.path) else previewMediaItem = item }
+                                        ),
                                     contentAlignment = Alignment.BottomStart
                                 ) {
                                     if (thumb != null) {
@@ -734,6 +770,9 @@ fun MediaVaultSheet(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    if (picked != null) {
+                                        PickMark(entry.path in picked.orEmpty(), Modifier.align(Alignment.TopEnd).padding(6.dp))
+                                    }
                                 }
                             }
                         }
@@ -741,6 +780,36 @@ fun MediaVaultSheet(
                 }
             }
         }
+    }
+
+    askDelete?.let { doomed ->
+        VaultDeleteDialog(
+            items = doomed,
+            onConfirm = {
+                askDelete = null
+                picked = null
+                scope.launch {
+                    val paths = doomed.map { it.path }
+                    if (activeAudioPath in paths) stopPlaying()
+                    val freed = onDeleteFiles(paths)
+                    folderRefreshTick++
+                    Toast.makeText(context, appString(R.string.storage_downloaded_media_deleted, formatBytesCompact(freed)), Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { askDelete = null }
+        )
+    }
+    (activeFolder as? VaultFolderTarget.Custom)?.takeIf { askDeleteFolder }?.let { folder ->
+        VaultDeleteDialog(
+            items = folderEntries,
+            onConfirm = {
+                askDeleteFolder = false
+                EagerMediaVault.deleteCustomVaultFolder(context, folder.folderName)
+                activeFolder = VaultFolderTarget.Root
+                folderRefreshTick++
+            },
+            onDismiss = { askDeleteFolder = false }
+        )
     }
 
     if (showCreateFolderDialog) {
@@ -819,9 +888,8 @@ fun MediaVaultSheet(
                 Row {
                     TextButton(
                         onClick = {
-                            item.file.delete()
+                            askDelete = listOf(VaultEntry(item.file.absolutePath, item.timestampMs, item.file.length()))
                             previewMediaItem = null
-                            folderRefreshTick++
                         }
                     ) {
                         Text(stringResource(R.string.chat_peek_delete), color = colors.antiDeleteRed)

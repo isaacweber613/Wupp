@@ -56,6 +56,7 @@ import com.wa.beastclient.ui.theme.WuppRadius
 import com.wa.beastclient.ui.theme.WuppTextSize
 import kotlinx.coroutines.delay
 import org.json.JSONArray
+import org.json.JSONObject
 
 /** Option names stored as a JSON array; bad data gives an empty list instead of a crash. */
 internal fun parsePollOptions(json: String): List<String> = runCatching {
@@ -84,6 +85,23 @@ internal fun tallyPoll(options: List<String>, votes: List<PollVoteEntity>): Poll
     return PollTally(byOption.mapValues { (_, v) -> v.sortedByDescending { it.updatedAt } }, voters, mine)
 }
 
+/** WhatsApp's own count per option of a channel's poll. Null in chats and groups, where each vote is known. */
+internal fun channelPollTotals(votes: List<PollVoteEntity>): Map<String, Int>? {
+    val json = votes.firstOrNull { it.voter == PollVoteEntity.TOTALS }?.optionsJson ?: return null
+    return runCatching {
+        val counts = JSONObject(json)
+        counts.keys().asSequence().associateWith { counts.optInt(it).coerceAtLeast(0) }
+    }.getOrNull()
+}
+
+/** The totals after your own vote changed from [before] to [after]. */
+internal fun movePollTotals(totalsJson: String, before: List<String>, after: List<String>): String = runCatching {
+    val counts = JSONObject(totalsJson)
+    (before - after.toSet()).forEach { counts.put(it, (counts.optInt(it) - 1).coerceAtLeast(0)) }
+    (after - before.toSet()).forEach { counts.put(it, counts.optInt(it) + 1) }
+    counts.toString()
+}.getOrDefault(totalsJson)
+
 /** What a tap on [option] turns your choice into. Single-answer polls swap, or clear on a second tap. */
 internal fun nextPollChoice(current: Set<String>, option: String, multiple: Boolean): Set<String> = when {
     option in current -> current - option
@@ -106,12 +124,15 @@ fun PollMessageCard(
     voterName: (PollVoteEntity) -> String,
     onVote: (List<String>) -> Unit,
     onLongClick: () -> Unit,
+    isChannel: Boolean = false,
     onBlockedTap: () -> Unit = {}
 ) {
     val colors = LocalWaColors.current
     val options = remember(poll?.optionsJson) { poll?.optionsJson?.let(::parsePollOptions).orEmpty() }
     val multiple = (poll?.selectableCount ?: 1) > 1
+    val resultOnly = poll?.selectableCount == 0
     val tally = remember(options, votes) { tallyPoll(options, votes) }
+    val totals = remember(votes) { channelPollTotals(votes) }
     // Your taps show at once; null means "follow what's stored".
     var pendingChoice by remember(poll?.messageId) { mutableStateOf<Set<String>?>(null) }
     val shownChoice = pendingChoice ?: tally.myChoices
@@ -131,13 +152,19 @@ fun PollMessageCard(
     }
 
     // Counts include your unsent tap so the bars move with your finger.
-    val counts = remember(tally, shownChoice) {
+    val counts = remember(tally, totals, shownChoice) {
         options.associateWith { opt ->
+            if (totals != null) {
+                val others = (totals[opt] ?: 0) - if (opt in tally.myChoices) 1 else 0
+                return@associateWith others.coerceAtLeast(0) + if (opt in shownChoice) 1 else 0
+            }
             val others = tally.votersByOption[opt].orEmpty().count { it.voter != PollVoteEntity.ME }
             others + if (opt in shownChoice) 1 else 0
         }
     }
-    val totalVoters = remember(tally, shownChoice) {
+    val totalVoters = remember(tally, counts, shownChoice) {
+        // A channel sends votes per option, not how many people voted.
+        if (totals != null) return@remember counts.values.sum()
         val othersVoted = votesOtherThanMe(tally)
         othersVoted + if (shownChoice.isNotEmpty()) 1 else 0
     }
@@ -145,7 +172,7 @@ fun PollMessageCard(
 
     Column(
         modifier = Modifier
-            .widthIn(min = 230.dp, max = 320.dp)
+            .then(if (isChannel) Modifier.fillMaxWidth() else Modifier.widthIn(min = 230.dp, max = 320.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -163,6 +190,7 @@ fun PollMessageCard(
             text = stringResource(
                 when {
                     options.isEmpty() -> R.string.poll_options_unavailable
+                    resultOnly -> R.string.poll_final_results
                     multiple -> R.string.poll_select_one_or_more
                     else -> R.string.poll_select_one
                 }
@@ -185,7 +213,7 @@ fun PollMessageCard(
                     .clip(RoundedCornerShape(WuppRadius.Medium))
                     .combinedClickable(
                         onClick = {
-                            if (canVote) pendingChoice = nextPollChoice(shownChoice, option, multiple)
+                            if (canVote && !resultOnly) pendingChoice = nextPollChoice(shownChoice, option, multiple)
                             else onBlockedTap()
                         },
                         onLongClick = onLongClick
@@ -197,8 +225,10 @@ fun PollMessageCard(
                     .padding(vertical = 4.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PollChoiceMark(selected = selected, square = multiple, color = accent, idleColor = colors.textSecondary)
-                    Spacer(Modifier.width(8.dp))
+                    if (!resultOnly) {
+                        PollChoiceMark(selected = selected, square = multiple, color = accent, idleColor = colors.textSecondary)
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Text(
                         text = option,
                         color = colors.textPrimary,
@@ -216,7 +246,7 @@ fun PollMessageCard(
                 Spacer(Modifier.height(4.dp))
                 Box(
                     modifier = Modifier
-                        .padding(start = 28.dp)
+                        .padding(start = if (resultOnly) 0.dp else 28.dp)
                         .fillMaxWidth()
                         .height(5.dp)
                         .clip(RoundedCornerShape(3.dp))
@@ -233,7 +263,15 @@ fun PollMessageCard(
             }
         }
 
-        if (options.isNotEmpty()) {
+        if (options.isNotEmpty() && (isChannel || totals != null)) {
+            // Votes in a channel are anonymous, so there is no list of voters to open.
+            Text(
+                text = if (totalVoters > 0) pluralStringResource(R.plurals.poll_votes_count, totalVoters, totalVoters)
+                else stringResource(R.string.poll_no_votes_yet),
+                color = colors.textSecondary,
+                fontSize = WuppTextSize.Label
+            )
+        } else if (options.isNotEmpty()) {
             HorizontalDivider(color = colors.textSecondary.copy(alpha = 0.18f))
             TextButton(
                 onClick = { showVotes = true },
