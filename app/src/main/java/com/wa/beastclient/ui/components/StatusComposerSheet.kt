@@ -11,7 +11,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +27,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -61,10 +67,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -178,11 +188,17 @@ fun StatusComposerSheet(
 
     if (!textOnly) {
         val colors = LocalWaColors.current
+        // A step lighter than the page behind it, so the sheet stands out.
+        val sheetColor = lerp(colors.appSurface, colors.textPrimary, if (colors.isDark) 0.035f else 0f)
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = colors.appSurface,
-            contentColor = colors.textPrimary
+            containerColor = sheetColor,
+            contentColor = colors.textPrimary,
+            // Starts under the clock, like WhatsApp's.
+            modifier = Modifier.statusBarsPadding(),
+            contentWindowInsets = { WindowInsets.navigationBars },
+            dragHandle = { SheetHandle() }
         ) {
             AddStatusContent(
                 onClose = onDismiss,
@@ -274,6 +290,17 @@ fun StatusComposerSheet(
             CircularProgressIndicator(color = Color(0xFF21C063))
         }
     }
+}
+
+@Composable
+private fun SheetHandle() {
+    Box(
+        Modifier
+            .padding(top = 10.dp, bottom = 14.dp)
+            .size(30.dp, 4.dp)
+            .clip(CircleShape)
+            .background(LocalWaColors.current.textSecondary)
+    )
 }
 
 @Composable
@@ -427,7 +454,7 @@ private fun AddStatusContent(
                 .padding(end = 15.dp, bottom = 15.dp)
                 .size(54.dp)
                 .clip(RoundedCornerShape(17.dp))
-                .background(colors.elevatedBar)
+                .background(lerp(colors.elevatedBar, colors.textPrimary, 0.06f))
                 .clickable(onClick = onAllFiles),
             contentAlignment = Alignment.Center
         ) {
@@ -439,16 +466,23 @@ private fun AddStatusContent(
 @Composable
 private fun AddStatusButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     val colors = LocalWaColors.current
-    Column(modifier = Modifier.width(82.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val touch = remember { MutableInteractionSource() }
+    // The name under the button works too; the ripple stays on the button.
+    Column(
+        modifier = Modifier
+            .width(82.dp)
+            .clickable(interactionSource = touch, indication = null, role = Role.Button, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Box(
             modifier = Modifier
                 .size(60.dp, 45.dp)
                 .clip(CircleShape)
-                .background(colors.pillInactiveBg)
-                .clickable(onClickLabel = label, onClick = onClick),
+                .background(colors.textPrimary.copy(alpha = 0.12f))
+                .indication(touch, LocalIndication.current),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(23.dp))
+            androidx.compose.material3.Icon(icon, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(24.dp))
         }
         Text(
             text = label,
@@ -465,11 +499,13 @@ private fun AddStatusButton(icon: ImageVector, label: String, onClick: () -> Uni
 private fun MediaTile(item: RecentMediaItem, onClick: () -> Unit) {
     val context = LocalContext.current
     val thumb by produceState<Bitmap?>(null, item.id) { value = RecentMediaStore.thumbnail(context, item, 400) }
+    val name = stringResource(if (item.isVideo) R.string.camera_mode_video else R.string.camera_mode_photo)
     Box(
         modifier = Modifier
             .aspectRatio(1f)
             .background(LocalWaColors.current.pillInactiveBg)
             .clickable(onClick = onClick)
+            .semantics { contentDescription = name }
     ) {
         thumb?.let {
             Image(

@@ -73,6 +73,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -556,7 +559,11 @@ private fun LayoutIcon(cells: List<LayoutCell>, active: Boolean, label: String, 
     BoxWithConstraints(
         Modifier
             .size(30.dp, 48.dp)
-            .clickable(onClickLabel = label, onClick = onClick)
+            .clickable(onClick = onClick)
+            .semantics {
+                contentDescription = label
+                selected = active
+            }
     ) {
         cells.forEach { cell ->
             Box(

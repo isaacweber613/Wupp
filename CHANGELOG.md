@@ -10,6 +10,10 @@
 ### 🐛 Fixes
 - Newer WhatsApp engine: group messages could fail to send when WhatsApp refused a request about one member.
 - A scheduled message can no longer go out twice.
+- Messages could get lost while a lot of them arrived at once.
+- Messages people send you through a broadcast list now show in your chat with them.
+- Replying to a photo, video, voice note or file shows as such to the other person, not as plain text.
+- Press and hold works on the whole of a very long message.
 - Chats with people who only have a username no longer mix with the chat with yourself.
 - Files keep their own name when you send them.
 - Very large photos no longer close the app.

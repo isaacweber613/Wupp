@@ -201,7 +201,7 @@ pub async fn post_status(
             audio.file_enc_sha256 = Some(upload.file_enc_sha256.to_vec());
             audio.file_sha256 = Some(upload.file_sha256.to_vec());
             audio.file_length = Some(upload.file_length);
-            audio.media_key_timestamp = upload.media_key_timestamp;
+            audio.media_key_timestamp = Some(upload.media_key_timestamp);
             audio.mimetype = Some("audio/ogg; codecs=opus".into());
             audio.ptt = Some(true);
             audio.seconds = Some(duration_sec.max(1) as u32);
