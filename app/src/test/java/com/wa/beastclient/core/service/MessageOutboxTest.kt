@@ -157,4 +157,48 @@ class MessageOutboxTest {
         assertEquals("400", MessageOutbox.sendForRefusal({ "vote2" }) { MessageOutbox.onServerAnswer("vote2", "400") })
         assertNull(MessageOutbox.sendForRefusal({ "vote3" }) { MessageOutbox.onServerAnswer("vote3", "") })
     }
+
+    private fun row(id: String, chat: String, kind: String) =
+        com.wa.beastclient.data.db.OutboxEntity(messageId = id, chatJid = chat, kind = kind, payloadJson = "{}", createdAt = 0L)
+
+    @Test
+    fun aLongUploadDoesNotHoldUpOtherChatsButKeepsTheOrderInItsOwn() {
+        val rows = listOf(
+            row("video", "ann", OutboxSend.KIND_MEDIA),
+            row("annText", "ann", OutboxSend.KIND_TEXT),
+            row("bobText", "bob", OutboxSend.KIND_TEXT),
+            row("bobPhoto", "bob", OutboxSend.KIND_MEDIA)
+        )
+        fun next(lane: OutboxLane, closed: Set<String> = emptySet(), passed: Set<String> = emptySet()) =
+            nextInLane(rows, lane, closed, passed)?.messageId
+        assertEquals("video", next(OutboxLane.MEDIA))
+        assertEquals("bobText", next(OutboxLane.QUICK))
+        // Ann's video is uploading, or was turned down: her text waits.
+        assertEquals("bobText", next(OutboxLane.QUICK, closed = setOf("ann")))
+        // Marked not sent: her text goes on without it.
+        assertEquals("annText", next(OutboxLane.QUICK, passed = setOf("video")))
+        assertEquals("bobPhoto", next(OutboxLane.MEDIA, passed = setOf("video", "bobText")))
+        assertNull(next(OutboxLane.MEDIA, closed = setOf("ann", "bob")))
+    }
+
+    @Test
+    fun aVoiceNoteGoesWithTheTexts() {
+        val note = OutboxSend.Media("a@s.whatsapp.net", "/x/a.ogg", "audio/ogg", "", "auto", true, 3L, "")
+        assertEquals(OutboxLane.QUICK, laneOf(note.kind, note.toJson()))
+        // Words in a caption don't count.
+        val file = note.copy(isVoiceNote = false, caption = "\"isVoiceNote\":true")
+        assertEquals(OutboxLane.MEDIA, laneOf(file.kind, file.toJson()))
+    }
+
+    @Test
+    fun aPhotoThatStillHasToBeShrunkRemembersHow() {
+        val send = OutboxSend.Media(
+            "a@s.whatsapp.net", "/x/a.jpg", "image/jpeg", "hi", "hd", false, 0L, "",
+            prepare = OutboxSend.Media.Prepare(com.wa.beastclient.data.media.OutboundQualityMode.HD, viewOnce = true)
+        )
+        assertEquals(send, OutboxSend.fromJson(send.kind, send.toJson()))
+        val ready = send.copy(prepare = null, originalPath = "/m/picked_1.mov")
+        assertEquals(ready, OutboxSend.fromJson(ready.kind, ready.toJson()))
+        assertTrue(classifySendFailure(0, true, CannotPrepare("x")) == SendFailure.Rejected(1, giveUp = true))
+    }
 }

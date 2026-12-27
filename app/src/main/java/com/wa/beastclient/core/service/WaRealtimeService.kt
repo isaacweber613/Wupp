@@ -108,7 +108,9 @@ data class BridgeStatus(
     val isSyncing: Boolean = false,
     val lastError: String? = null,
     val isAndroidCompanion: Boolean = false,
-    val hasPendingModeMigration: Boolean = false
+    val hasPendingModeMigration: Boolean = false,
+    /** Taken from the last run, so the chats show before the engine has started. */
+    val remembered: Boolean = false
 )
 
 data class UnreadDividerState(
@@ -176,11 +178,13 @@ internal fun resolveEngineReadyBridgeStatus(
     nativeOwnJid: String,
     offlineMode: Boolean
 ): BridgeStatus {
-    val own = eventOwnJid.trim().ifBlank { nativeOwnJid.trim() }.ifBlank { current.ownJid }
+    // Only the engine knows if this phone is still linked; what we remembered doesn't count.
+    val own = eventOwnJid.trim().ifBlank { nativeOwnJid.trim() }.ifBlank { if (current.remembered) "" else current.ownJid }
     val loggedIn = eventLoggedIn || nativeLoggedIn || own.isNotBlank()
     val offlinePaused = loggedIn && offlineMode
     return current.copy(
         engineReady = true,
+        remembered = false,
         isLoggedIn = loggedIn,
         ownJid = if (loggedIn) own else "",
         connectionState = when {
@@ -5990,6 +5994,17 @@ class WaRealtimeService : Service() {
 
         private val companionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val _bridgeStatus = MutableStateFlow(BridgeStatus())
+
+        /** Called once when the app starts, before the first screen. */
+        fun showRememberedLogin(context: Context) {
+            AccountManager.init(context)
+            val own = AccountManager.accounts.value.firstOrNull { it.id == AccountManager.activeAccountId.value }?.ownJid.orEmpty()
+            if (own.isBlank()) return
+            _bridgeStatus.compareAndSet(
+                BridgeStatus(),
+                BridgeStatus(isLoggedIn = true, ownJid = own, connectionState = "CONNECTING", remembered = true)
+            )
+        }
         val bridgeStatus: StateFlow<BridgeStatus> = _bridgeStatus.asStateFlow()
 
         /** What the chat list stores while someone types (shown translated, see typingStatusLabel). */
@@ -7515,7 +7530,9 @@ class WaRealtimeService : Service() {
             /** For a forward: the source message, whose copy on WhatsApp's servers is sent again. */
             reuseMediaFromId: String = "",
             /** Goes out as a round video message. */
-            roundVideo: Boolean = false
+            roundVideo: Boolean = false,
+            /** A photo or video that isn't shrunk or converted yet: it shows at once, and the outbox does that. */
+            prepareLater: Boolean = false
         ): Result<MessageEntity> = withContext(Dispatchers.IO) {
             runCatching {
                 val dao = WaUiDatabase.getInstance(context).waDao()
@@ -7537,6 +7554,9 @@ class WaRealtimeService : Service() {
                     OutboundQualityMode.HD
                 } else {
                     qualityMode
+                }
+                if (prepareLater) {
+                    return@runCatching showThenPrepare(context, effectiveChatJid, sourceFile, mimeType, caption, effectiveQuality, durationSec, isViewOnce, quoted)
                 }
                 val prepared = EagerMediaVault.prepareOutboundMedia(context, sourceFile, mimeType, effectiveQuality)
                 val (msgType, wireQualityMode) = if (forceDocument) {
@@ -7644,6 +7664,148 @@ class WaRealtimeService : Service() {
             }
         }
 
+        /** Puts a photo or video in the chat with a clock right away. [finishOutboundMedia] does the rest. */
+        private suspend fun showThenPrepare(
+            context: Context,
+            chatJid: String,
+            sourceFile: File,
+            mimeType: String,
+            caption: String,
+            quality: OutboundQualityMode,
+            durationSec: Int,
+            isViewOnce: Boolean,
+            quoted: MessageEntity?
+        ): MessageEntity {
+            // The message keeps this file until it is ready, so it can't stay where the cache is cleared.
+            val file = EagerMediaVault.moveToMedia(context, sourceFile)
+            val msgType = resolveOutboundMediaDispatch(mimeType, quality, isVoiceNote = false).first
+            val (width, height) = com.wa.beastclient.data.media.OutboundMediaMeta.sizeOf(file, isVideo = msgType == "VIDEO")
+            val viewOnce = isViewOnce && isViewOnceSupportedForMediaType(msgType = msgType, isGif = quality == OutboundQualityMode.GIF)
+            val entity = MessageEntity(
+                id = MessageOutbox.newMessageId(),
+                chatJid = chatJid,
+                senderJid = _bridgeStatus.value.ownJid.ifBlank { "me@s.whatsapp.net" },
+                senderName = "You",
+                isFromMe = true,
+                timestamp = System.currentTimeMillis(),
+                body = formatOutboundMediaBody(msgType, caption, file.name),
+                msgType = msgType,
+                mimeType = mimeType,
+                localMediaPath = file.absolutePath,
+                fileSize = file.length(),
+                durationSec = durationSec,
+                isViewOnce = viewOnce,
+                viewOnceState = if (viewOnce) "AVAILABLE" else "NONE",
+                mediaWidth = width,
+                mediaHeight = height,
+                quotedId = quoted?.id,
+                quotedSender = quoted?.senderName ?: quoted?.senderJid,
+                quotedBody = quoted?.body?.ifBlank { WaDao.previewTextFor(quoted) },
+                quotedType = quoted?.msgType.orEmpty()
+            )
+            SoundPoolManager.playSend()
+            return MessageOutbox.submit(
+                context,
+                entity,
+                OutboxSend.Media(
+                    chatJid = chatJid,
+                    filePath = file.absolutePath,
+                    mimeType = mimeType,
+                    caption = caption,
+                    wireMode = quality.wireValue,
+                    isVoiceNote = false,
+                    durationSec = durationSec.toLong(),
+                    waveformCsv = "",
+                    quotedId = quoted?.id.orEmpty(),
+                    quotedSender = com.wa.beastclient.domain.chat.PrivateReply.quoteSource(quoted, chatJid),
+                    quotedBody = quoted?.body.orEmpty(),
+                    prepare = OutboxSend.Media.Prepare(quality, viewOnce)
+                ),
+                wait = false
+            )
+        }
+
+        /** Shrinks or converts a message's photo or video, and saves the ready file in the message and the outbox. */
+        internal suspend fun finishOutboundMedia(context: Context, dao: WaDao, messageId: String, send: OutboxSend.Media): OutboxSend.Media {
+            val todo = send.prepare ?: return send
+            val source = File(send.filePath)
+            if (!source.exists()) throw CannotPrepare("media file is gone: ${send.filePath}")
+            var file = source
+            var mimeType = send.mimeType
+            var asDocument = false
+            if (mimeType.startsWith("video/", ignoreCase = true)) {
+                val probe = com.wa.beastclient.data.media.OutboundVideoPreparer.probe(source, mimeType)
+                when (val video = com.wa.beastclient.data.media.OutboundVideoPreparer.prepare(context, source, probe)) {
+                    is com.wa.beastclient.data.media.OutboundVideoResult.Ready -> {
+                        file = video.file
+                        mimeType = video.mimeType
+                    }
+                    is com.wa.beastclient.data.media.OutboundVideoResult.SendAsDocument -> {
+                        // A view-once video is never sent as a normal file instead.
+                        if (todo.viewOnce) {
+                            showToast(context, R.string.video_viewonce_failed)
+                            throw CannotPrepare("view-once video can't be converted: ${video.reason}")
+                        }
+                        showToast(context, R.string.video_sent_as_file)
+                        asDocument = true
+                        file = EagerMediaVault.copyForDocument(source)
+                    }
+                }
+            }
+            val prepared = EagerMediaVault.prepareOutboundMedia(context, file, mimeType, todo.quality)
+            val (msgType, wireMode) = if (asDocument) {
+                "DOCUMENT" to "forcedocument"
+            } else {
+                resolveOutboundMediaDispatch(prepared.mimeType, todo.quality, isVoiceNote = false)
+            }
+            val meta = if (msgType == "IMAGE" || msgType == "VIDEO") {
+                com.wa.beastclient.data.media.OutboundMediaMeta.build(prepared.file, isVideo = msgType == "VIDEO", cacheDir = context.applicationContext.cacheDir)
+            } else {
+                null
+            }
+            val outMime = if (todo.quality == OutboundQualityMode.GIF && !prepared.mimeType.startsWith("video/", ignoreCase = true)) {
+                "video/mp4"
+            } else {
+                prepared.mimeType
+            }
+            val seconds = if (msgType == "VIDEO" && send.durationSec <= 0L) probeOutboundVideoDurationSec(prepared.file) else send.durationSec.toInt()
+            val ready = send.copy(
+                filePath = prepared.file.absolutePath,
+                mimeType = outMime,
+                wireMode = if (todo.viewOnce) "$wireMode:viewonce" else wireMode,
+                durationSec = seconds.toLong(),
+                width = meta?.width ?: 0,
+                height = meta?.height ?: 0,
+                thumbnailPath = meta?.thumbnail?.absolutePath.orEmpty(),
+                prepare = null,
+                originalPath = source.takeIf { it != prepared.file }?.absolutePath.orEmpty()
+            )
+            // Both or neither: a message must never point at a file its outbox row doesn't know.
+            dao.saveReadyMedia(messageId, ready.toJson()) { msg ->
+                msg.copy(
+                    body = formatOutboundMediaBody(msgType, send.caption, prepared.file.name),
+                    msgType = msgType,
+                    mimeType = outMime,
+                    localMediaPath = prepared.file.absolutePath,
+                    mediaSha256 = prepared.sha256,
+                    fileSize = prepared.fileSize,
+                    durationSec = seconds,
+                    mediaWidth = meta?.width ?: msg.mediaWidth,
+                    mediaHeight = meta?.height ?: msg.mediaHeight
+                )
+            }
+            // Only the step in between: the outbox removes the original once the message is sent.
+            if (file != source && file != prepared.file) runCatching { file.delete() }
+            return ready
+        }
+
+        private fun showToast(context: Context, text: Int) {
+            val appCtx = context.applicationContext
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                runCatching { android.widget.Toast.makeText(appCtx, appString(text), android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }
+
         internal fun probeVideoDurationMs(file: File): Long {
             val retriever = MediaMetadataRetriever()
             return try {
@@ -7719,6 +7881,7 @@ class WaRealtimeService : Service() {
             messageId: String
         ) {
             val orphanMediaPath = dao.deleteMessagePermanentlyFromDb(messageId)
+            MessageOutbox.stopPreparing(messageId)
             if (!orphanMediaPath.isNullOrBlank()) {
                 runCatching {
                     val file = File(orphanMediaPath)
@@ -8215,6 +8378,13 @@ class WaRealtimeService : Service() {
             check(BuildConfig.DEBUG)
             seedBenchmarkAndShowcase(context)
             SocialDemo.start(context)
+            // An upload takes a while, a text doesn't.
+            MessageOutbox.pretendToSend = { send ->
+                Log.i("DemoSend", "start ${send.kind} ${send.chatJid}")
+                delay(if (send is OutboxSend.Media) 8_000L else 300L)
+                Log.i("DemoSend", "done ${send.kind} ${send.chatJid}")
+            }
+            MessageOutbox.kick(context)
             // The engine may still report "not linked" while it starts, so keep the demo state on top.
             _bridgeStatus.collect {
                 if (!it.isLoggedIn || it.connectionState != "CONNECTED") {

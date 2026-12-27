@@ -6685,7 +6685,10 @@ fun ChatScreen(
             recipientLabel = recipientLabel,
             initialCaption = draftValue.text.trim(),
             initialQualityMode = qualityMode,
-            onDismiss = { pendingOutboundPreviews = emptyList() },
+            onDismiss = {
+                viewModel.discardStagedMedia(pendingOutboundPreviews)
+                pendingOutboundPreviews = emptyList()
+            },
             onSendBatch = { items, chosenQuality, isViewOnce ->
                 pendingOutboundPreviews = emptyList()
                 qualityMode = chosenQuality

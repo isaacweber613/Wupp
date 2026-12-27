@@ -23,6 +23,18 @@ internal object OutboundMediaMeta {
         if (isVideo) buildForVideo(source, cacheDir) else buildForImage(source, cacheDir)
     }.getOrNull()
 
+    /** Width and height the right way up, 0 when unknown. Reads only the file's header. */
+    fun sizeOf(source: File, isVideo: Boolean): Pair<Int, Int> = runCatching {
+        if (isVideo) {
+            val probe = OutboundVideoPreparer.probe(source, "video/mp4")
+            if (probe.rotation == 90 || probe.rotation == 270) probe.height to probe.width else probe.width to probe.height
+        } else {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(source.absolutePath, bounds)
+            bounds.outWidth.coerceAtLeast(0) to bounds.outHeight.coerceAtLeast(0)
+        }
+    }.getOrDefault(0 to 0)
+
     private fun buildForVideo(source: File, cacheDir: File): Meta? {
         val retriever = MediaMetadataRetriever()
         try {

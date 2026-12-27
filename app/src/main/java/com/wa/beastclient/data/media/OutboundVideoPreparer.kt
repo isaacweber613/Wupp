@@ -22,7 +22,14 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,6 +54,28 @@ sealed class OutboundVideoResult {
 object OutboundVideoPreparer {
     private const val TARGET_VIDEO_BITRATE = 4_000_000
     private val conversionLock = Mutex()
+
+    /** Conversions started while the preview is still open, by file. A moved file keeps its key. */
+    private val early = java.util.concurrent.ConcurrentHashMap<String, Deferred<OutboundVideoResult>>()
+    private val earlyScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private fun earlyKey(file: File) = "${file.length()}_${file.lastModified()}"
+
+    /** Starts converting [source] if it needs it; [prepare] then picks up the result. */
+    fun prepareEarly(context: Context, source: File, containerMime: String) {
+        early.computeIfAbsent(earlyKey(source)) {
+            earlyScope.async { convertIfNeeded(context.applicationContext, source, probe(source, containerMime)) }
+        }
+    }
+
+    /** The preview was closed, or the video was changed: the early result isn't needed. */
+    fun dropEarly(source: File) {
+        val job = early.remove(earlyKey(source)) ?: return
+        job.cancel()
+        earlyScope.launch {
+            val result = runCatching { job.await() }.getOrNull()
+            if (result is OutboundVideoResult.Ready && result.converted) result.file.delete()
+        }
+    }
 
     fun probe(file: File, containerMime: String): VideoProbe {
         var videoMime: String? = null
@@ -95,6 +124,24 @@ object OutboundVideoPreparer {
 
     /** Throws [CancellationException] if cancelled (any partial output is deleted). */
     suspend fun prepare(context: Context, source: File, probe: VideoProbe): OutboundVideoResult {
+        val started = early.remove(earlyKey(source))
+        if (started != null) {
+            val result = try {
+                started.await()
+            } catch (e: CancellationException) {
+                started.cancel()
+                // Ours was cancelled, or only the early one was.
+                currentCoroutineContext().ensureActive()
+                null
+            }
+            if (result is OutboundVideoResult.Ready && (!result.converted || result.file.exists())) {
+                return if (result.converted) result else result.copy(file = source)
+            }
+        }
+        return convertIfNeeded(context, source, probe)
+    }
+
+    private suspend fun convertIfNeeded(context: Context, source: File, probe: VideoProbe): OutboundVideoResult {
         if (VideoSendPolicy.decide(probe) == VideoSendAction.SEND_AS_IS) {
             return OutboundVideoResult.Ready(source, "video/mp4", converted = false)
         }
