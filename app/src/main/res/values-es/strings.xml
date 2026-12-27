@@ -2635,6 +2635,7 @@
     <string name="status_unmute_text">Volverán a verse con los demás.</string>
     <string name="mods_show_communities">Mostrar la pestaña Comunidades</string>
     <string name="status_add_title">Añadir estado</string>
+    <string name="status_repost">Repostear en mi estado</string>
     <string name="status_add_layout">Diseño</string>
     <string name="status_add_voice">Voz</string>
     <string name="status_add_recents">Recientes</string>

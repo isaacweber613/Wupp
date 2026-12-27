@@ -655,6 +655,7 @@ fun HomeScreen(
     }
     var activeStatusViewer by remember { mutableStateOf<StatusEntity?>(null) }
     var statusComposerInitialMode by remember { mutableStateOf<StatusComposerMode?>(null) }
+    var statusToRepost by remember { mutableStateOf<StatusEntity?>(null) }
     var activeVaultViewer by remember { mutableStateOf<MessageEntity?>(null) }
     var activeFeedbackType by remember { mutableStateOf<GitHubFeedbackType?>(null) }
     var showThemePickerDialog by remember { mutableStateOf(false) }
@@ -3027,6 +3028,9 @@ fun HomeScreen(
             onDismiss = { statusComposerInitialMode = null }
         )
     }
+    statusToRepost?.let { status ->
+        StatusComposerSheet(initialMode = StatusComposerMode.MEDIA, repost = status, onDismiss = { statusToRepost = null })
+    }
 
     activeStatusViewer?.let { st ->
         val myStatusLabel = stringResource(R.string.status_my_status)
@@ -3147,6 +3151,7 @@ fun HomeScreen(
                 }
             },
             onAddStatus = { statusComposerInitialMode = StatusComposerMode.MEDIA },
+            onRepost = { statusToRepost = it },
             viewersFor = { statusId -> viewModel.observeStatusViewers(statusId) },
             viewerIdentityFor = { viewer ->
                 val (byJid, byUser) = viewerChatLookup

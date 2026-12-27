@@ -69,6 +69,7 @@ import com.wa.beastclient.domain.mentions.UnreadMentionManager
 import com.wa.beastclient.domain.security.AppLockManager
 import com.wa.beastclient.domain.security.AppLockMode
 import com.wa.beastclient.domain.contacts.MemberLabelStore
+import com.wa.beastclient.domain.status.StatusRepost
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.components.isOwnStatusSender
 import com.wa.bridge.whatsbridge.NativeBridgeCallback
@@ -2860,6 +2861,7 @@ class WaRealtimeService : Service() {
     ): StatusEntity? {
         val id = json.optString("id")
         if (id.isBlank()) return null
+        if (json.optBoolean("isPrivate", false)) StatusRepost.markPrivate(applicationContext, id)
         val rawSenderJid = stripJidDevice(json.optString("senderJid"))
         val rawAltSenderJid = stripJidDevice(json.optString("altSenderJid"))
         val senderJid = canonicalizeAndMergeAlias(rawSenderJid, rawAltSenderJid).ifBlank { rawSenderJid }

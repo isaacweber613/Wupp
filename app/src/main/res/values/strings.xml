@@ -2726,6 +2726,7 @@
     <string name="status_unmute_text">They show with the other updates again.</string>
     <string name="mods_show_communities">Show Communities tab</string>
     <string name="status_add_title">Add status</string>
+    <string name="status_repost">Repost to my status</string>
     <string name="status_add_layout">Layout</string>
     <string name="status_add_voice">Voice</string>
     <string name="status_add_recents">Recents</string>

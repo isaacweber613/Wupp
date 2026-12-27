@@ -2622,6 +2622,7 @@
     <string name="status_unmute_text">Yeniden diğer güncellemelerle birlikte görünür.</string>
     <string name="mods_show_communities">Topluluklar sekmesini göster</string>
     <string name="status_add_title">Durum ekle</string>
+    <string name="status_repost">Durumumda yeniden paylaş</string>
     <string name="status_add_layout">Düzen</string>
     <string name="status_add_voice">Ses</string>
     <string name="status_add_recents">Son eklenenler</string>

@@ -58,6 +58,7 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Clear call history | built | In the menu of the Calls tab |
 | Add status screen: recent photos, albums, camera, text, layout, voice | built | No Music: needs WhatsApp's licensed songs |
 | Post, view and reply to statuses | built | Swipe up to reply |
+| Repost someone's text, photo or video status | built | Opens in the add status screen first. Goes out as your own status, without the stock app's reshared mark: the engine has no support for it. Not offered for view-once, close friends or list statuses |
 | Disappearing messages, archive, mute, block, privacy settings | built | |
 | Chat lists, drafts, chat lock, app lock | built | |
 | Open and save view-once media | built | Works only when WhatsApp sends this device the keys. It often sends a notice without them, and then the photo opens only in the official app. Needs a real test. |

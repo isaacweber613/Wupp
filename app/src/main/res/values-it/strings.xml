@@ -2639,6 +2639,7 @@
     <string name="status_unmute_text">Tornano a comparire con gli altri.</string>
     <string name="mods_show_communities">Mostra la scheda Community</string>
     <string name="status_add_title">Aggiungi stato</string>
+    <string name="status_repost">Ripubblica nel mio stato</string>
     <string name="status_add_layout">Layout</string>
     <string name="status_add_voice">Voce</string>
     <string name="status_add_recents">Recenti</string>

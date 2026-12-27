@@ -645,6 +645,11 @@ pub async fn normalize_message(
         payload["interactive"] = json!({ "live": crate::live_location::details(live, ts_ms) });
     }
 
+    // A status meant for a few people: the app offers no repost for it.
+    if is_status && (is_view_once || is_limited_status(raw_msg)) {
+        payload["isPrivate"] = json!(true);
+    }
+
     if !from_history {
         if is_status {
             runtime.emit_json("STATUS_UPSERT", payload.clone());
@@ -653,6 +658,15 @@ pub async fn normalize_message(
         }
     }
     NormalizedItem::Message(payload)
+}
+
+/// The sender shared this status with close friends or a list of people, not with all contacts.
+fn is_limited_status(msg: &wa::Message) -> bool {
+    use wa::context_info::status_audience_metadata::AudienceType;
+    msg.context_info()
+        .and_then(|ctx| ctx.status_audience_metadata.as_option())
+        // A kind this build can't read comes through without a type, and counts as limited too.
+        .is_some_and(|meta| meta.audience_type != Some(AudienceType::UNKNOWN))
 }
 
 fn extract_text_or_caption(msg: &wa::Message) -> String {
@@ -3457,6 +3471,29 @@ mod tests {
         silent.sticker_message = MessageField::some(wa::message::StickerMessage::default());
         let (_, _, _, _, _, secs, _, _, _) = classify_message(&silent, "ABC", "g@g.us", "s@lid", false);
         assert_eq!(secs, 0);
+    }
+
+    #[test]
+    fn a_status_for_close_friends_or_a_list_is_limited() {
+        use wa::context_info::status_audience_metadata::AudienceType;
+        let status = |kind: Option<AudienceType>| {
+            let mut ctx = wa::ContextInfo::default();
+            if let Some(kind) = kind {
+                let mut meta = wa::context_info::StatusAudienceMetadata::default();
+                meta.audience_type = Some(kind.into());
+                ctx.status_audience_metadata = MessageField::some(meta);
+            }
+            let mut text = wa::message::ExtendedTextMessage::default();
+            text.context_info = MessageField::some(ctx);
+            let mut msg = wa::Message::default();
+            msg.extended_text_message = MessageField::some(text);
+            msg
+        };
+        assert!(is_limited_status(&status(Some(AudienceType::CLOSE_FRIENDS))));
+        assert!(is_limited_status(&status(Some(AudienceType::CUSTOM_LIST))));
+        assert!(!is_limited_status(&status(Some(AudienceType::UNKNOWN))));
+        assert!(!is_limited_status(&status(None)));
+        assert!(!is_limited_status(&wa::Message::default()));
     }
 
     #[test]

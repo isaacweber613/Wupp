@@ -2661,6 +2661,7 @@
     <string name="status_unmute_text">ستظهر مع التحديثات الأخرى مجددًا.</string>
     <string name="mods_show_communities">إظهار تبويب المجتمعات</string>
     <string name="status_add_title">إضافة حالة</string>
+    <string name="status_repost">إعادة النشر في حالتي</string>
     <string name="status_add_layout">تخطيط</string>
     <string name="status_add_voice">صوت</string>
     <string name="status_add_recents">الحديثة</string>
