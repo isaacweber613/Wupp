@@ -46,7 +46,15 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Text, photos, videos, voice notes, files, contacts, location | built | |
 | Select, save or share many voice notes, photos and files at once | built | In a chat or on the media page of a contact; view-once is left out |
 | Replies, reactions, edits, delete for everyone, forwards, polls, pins | built | |
+| Reply privately to a group message | built | Needs a real test: the other phone should show the group's name on the quote |
+| Trim a video or remove its sound before sending | built | |
+| Photos and videos sent as a document keep the original file | built | |
+| Reaction notifications, photos and stickers in notifications | built | Reactions can be turned off in Settings > Notifications. View-once media never shows |
+| Read all | built | In the chat list menu. Clears the badges here, sends no read receipts |
+| Power and volume keys silence a ringing call | built | |
+| Music pauses while recording a voice message | built | |
 | Voice and video calls | built | |
+| Clear call history | built | In the menu of the Calls tab |
 | Add status screen: recent photos, albums, camera, text, layout, voice | built | No Music: needs WhatsApp's licensed songs |
 | Post, view and reply to statuses | built | Swipe up to reply |
 | Disappearing messages, archive, mute, block, privacy settings | built | |
@@ -72,7 +80,7 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 |---|---|
 | Hide blue ticks, played ticks, typing and recording, also per chat | built |
 | Freeze last seen | built |
-| Keep deleted messages and statuses, edit history | built |
+| Keep deleted messages and statuses, edit history with times and colored changes | built |
 | Airplane mode for this app only | done, icon in the Teal header |
 | Show blue ticks after reply | built |
 | Hide the Forwarded label | built |

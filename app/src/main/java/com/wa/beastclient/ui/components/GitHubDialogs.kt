@@ -805,6 +805,23 @@ fun AppUpdateDialog(
                 }
             }
 
+            if (!isDownloading) {
+                Spacer(modifier = Modifier.height(10.dp))
+                androidx.compose.material3.TextButton(
+                    onClick = onSkipVersion,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.update_skip_version),
+                        color = colors.textSecondary,
+                        fontSize = WuppTextSize.BodyLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
             if (release.htmlUrl.isNotBlank() && !isDownloading) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Button(

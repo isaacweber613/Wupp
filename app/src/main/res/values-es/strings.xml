@@ -2640,4 +2640,17 @@
     <string name="status_voice_hint">Toca para grabar, hasta 1 minuto</string>
     <string name="status_voice_stop">Detener grabación</string>
     <string name="status_voice_again">Grabar de nuevo</string>
+    <string name="settings_notify_reactions_title">Notificaciones de reacciones</string>
+    <string name="settings_notify_reactions_subtitle">Avisa cuando alguien reacciona a tus mensajes</string>
+    <string name="notification_reaction">Reaccionó con %1$s a: %2$s</string>
+    <string name="home_read_all">Leer todo</string>
+    <string name="chat_reply_privately">Responder en privado</string>
+    <string name="update_skip_version">Omitir esta versión</string>
+    <string name="video_sound_off">Quitar sonido</string>
+    <string name="video_sound_on">Mantener sonido</string>
+    <string name="video_edit_failed">No se pudo editar el vídeo</string>
+    <string name="home_clear_calls">Borrar historial de llamadas</string>
+    <string name="home_clear_calls_title">¿Borrar el historial de llamadas?</string>
+    <string name="home_clear_calls_text">Las llamadas también desaparecerán de tus chats en este teléfono.</string>
+    <string name="home_clear_calls_confirm">Borrar</string>
 </resources>

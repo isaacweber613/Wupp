@@ -97,6 +97,20 @@ object WuppUpdater {
     @Volatile
     private var dismissedInCurrentVisit = false
 
+    /** The version the user chose to skip. It only shows again when they check for updates themselves. */
+    @Volatile
+    private var skippedTag: String? = null
+
+    /** Whether an update may open the prompt by itself. */
+    internal fun mayPromptByItself(tag: String, skippedTag: String?, dismissedInCurrentVisit: Boolean): Boolean =
+        !dismissedInCurrentVisit && tag != skippedTag
+
+    private fun waitingRelease(state: UpdateUiState): AppReleaseInfo? = when (state) {
+        is UpdateUiState.UpdateAvailable -> state.release
+        is UpdateUiState.ReadyToInstall -> state.release
+        else -> null
+    }
+
     @Volatile
     private var checkInFlight = false
 
@@ -143,6 +157,7 @@ object WuppUpdater {
         }
         _autoCheckEnabled.value = true
         _includePreReleases.value = prefs.getBoolean(KEY_INCLUDE_PRE_RELEASES, false)
+        skippedTag = prefs.getString(KEY_SKIPPED_TAG, null)
         initialized = true
     }
 
@@ -193,10 +208,8 @@ object WuppUpdater {
         val appCtx = context.applicationContext
         init(appCtx)
         if (!_autoCheckEnabled.value) return
-        val current = _state.value
-        if (!dismissedInCurrentVisit &&
-            (current is UpdateUiState.UpdateAvailable || current is UpdateUiState.ReadyToInstall)
-        ) {
+        val waiting = waitingRelease(_state.value)
+        if (waiting != null && mayPromptByItself(waiting.tagName, skippedTag, dismissedInCurrentVisit)) {
             _showPromptDialog.value = true
         }
         checkForUpdates(appCtx, silent = true)
@@ -206,12 +219,10 @@ object WuppUpdater {
         dismissedInCurrentVisit = true
         _showPromptDialog.value = false
         if (skipVersion) {
-            val tag = when (val s = _state.value) {
-                is UpdateUiState.UpdateAvailable -> s.release.tagName
-                is UpdateUiState.ReadyToInstall -> s.release.tagName
-                else -> null
-            }
+            val state = _state.value
+            val tag = (waitingRelease(state) ?: (state as? UpdateUiState.Error)?.release)?.tagName
             if (!tag.isNullOrBlank()) {
+                skippedTag = tag
                 context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     .edit()
                     .putString(KEY_SKIPPED_TAG, tag)
@@ -240,9 +251,8 @@ object WuppUpdater {
             val lastCheck = prefs.getLong(KEY_LAST_CHECK_MS, 0L)
             if (now - lastCheck < AUTO_CHECK_INTERVAL_MS && _state.value !is UpdateUiState.Idle) {
                 val cur = _state.value
-                if (!dismissedInCurrentVisit &&
-                    (cur is UpdateUiState.UpdateAvailable || cur is UpdateUiState.ReadyToInstall)
-                ) {
+                val waiting = waitingRelease(cur)
+                if (waiting != null && mayPromptByItself(waiting.tagName, skippedTag, dismissedInCurrentVisit)) {
                     _showPromptDialog.value = true
                 }
                 return cur
@@ -275,7 +285,7 @@ object WuppUpdater {
                             UpdateUiState.UpdateAvailable(release)
                         }
                         _state.value = nextState
-                        if (!silent || !dismissedInCurrentVisit) {
+                        if (!silent || mayPromptByItself(release.tagName, skippedTag, dismissedInCurrentVisit)) {
                             _showPromptDialog.value = true
                             postUpdateNotification(appCtx, release)
                         }

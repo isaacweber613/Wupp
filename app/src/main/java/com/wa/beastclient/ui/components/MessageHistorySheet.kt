@@ -489,8 +489,9 @@ fun MessageHistorySheet(
                                 }
 
                                 if (msg.body.isNotBlank()) {
+                                    val latest = remember(msg, entry.edits) { com.wa.beastclient.domain.chat.messageVersions(msg, entry.edits).first() }
                                     Text(
-                                        text = msg.body,
+                                        text = editDiffText(latest),
                                         color = colors.textPrimary,
                                         fontSize = WuppTextSize.Body,
                                         lineHeight = 19.sp
@@ -540,21 +541,22 @@ fun MessageHistorySheet(
                                                 .padding(10.dp),
                                             verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            entry.edits.forEachIndexed { idx, rev ->
+                                            val earlier = remember(msg, entry.edits) { com.wa.beastclient.domain.chat.messageVersions(msg, entry.edits).drop(1) }
+                                            earlier.forEachIndexed { idx, rev ->
                                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                     Text(
-                                                        text = appString(R.string.message_history_revision, entry.edits.size - idx, formatHistoryTimestamp(rev.editedAt, showSeconds, use24Hour)),
+                                                        text = appString(R.string.message_history_revision, entry.edits.size - idx, formatHistoryTimestamp(rev.writtenAt, showSeconds, use24Hour)),
                                                         color = colors.textSecondary,
                                                         fontSize = WuppTextSize.Caption,
                                                         fontFamily = mono
                                                     )
                                                     Text(
-                                                        text = rev.oldText,
+                                                        text = editDiffText(rev),
                                                         color = colors.textPrimary,
                                                         fontSize = WuppTextSize.BodySmall
                                                     )
                                                 }
-                                                if (idx < entry.edits.lastIndex) {
+                                                if (idx < earlier.lastIndex) {
                                                     HorizontalDivider(color = colors.divider.copy(alpha = 0.5f))
                                                 }
                                             }

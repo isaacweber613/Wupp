@@ -1488,10 +1488,11 @@ fun ChatScreen(
         }
     }
 
-    fun handlePickedAttachment(uri: Uri, fallbackMime: String) {
+    fun handlePickedAttachment(uri: Uri, fallbackMime: String, asDocument: Boolean = false) {
         val mime = context.contentResolver.getType(uri) ?: fallbackMime
         showAttachTray = false
-        if (mime.startsWith("image/", ignoreCase = true) || mime.startsWith("video/", ignoreCase = true)) {
+        val isPhotoOrVideo = mime.startsWith("image/", ignoreCase = true) || mime.startsWith("video/", ignoreCase = true)
+        if (isPhotoOrVideo && !asDocument) {
             scope.launch {
                 val staged = viewModel.stageMediaForPreview(uri, mime)
                 if (staged != null) {
@@ -1508,7 +1509,8 @@ fun ChatScreen(
                     caption = draftValue.text.trim(),
                     qualityMode = qualityMode,
                     allowUnsavedColdStart = allowUnsavedColdStartFlag,
-                    quoted = replyTarget
+                    quoted = replyTarget,
+                    asDocument = isPhotoOrVideo
                 )
                 replyTarget = null
                 draftValue = TextFieldValue("")
@@ -1563,11 +1565,12 @@ fun ChatScreen(
         }
     }
 
+    // Photos and videos picked as a document go out as the original file, like in WhatsApp.
     val pickMediaLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            handlePickedAttachment(uri, "application/octet-stream")
+            handlePickedAttachment(uri, "application/octet-stream", asDocument = true)
         }
     }
 
@@ -1673,6 +1676,10 @@ fun ChatScreen(
                 keyboardController?.show()
             }
         }
+    }
+    // "Reply privately" in a group opened this chat: quote that message here.
+    LaunchedEffect(chatJid) {
+        com.wa.beastclient.domain.chat.PrivateReply.take(chatJid)?.let(startReplyTo)
     }
 
     var selectTextTarget by remember(chatJid) { mutableStateOf<MessageEntity?>(null) }
@@ -1784,6 +1791,16 @@ fun ChatScreen(
                 actionMenuTarget = null
                 showMoreReactionEmojis = false
             }
+            SelectionBarAction.REPLY_PRIVATELY -> {
+                actionMenuTarget = null
+                showMoreReactionEmojis = false
+                scope.launch {
+                    val digits = resolvePhoneDigitsForJid(selectedMsg.senderJid)
+                    val directJid = if (digits.isNotEmpty()) "$digits@s.whatsapp.net" else selectedMsg.senderJid
+                    com.wa.beastclient.domain.chat.PrivateReply.start(directJid, selectedMsg)
+                    onNavigateToChat(directJid)
+                }
+            }
             SelectionBarAction.DELETE -> {
                 deleteConfirmTarget = selectedMsg
                 actionMenuTarget = null
@@ -1804,6 +1821,7 @@ fun ChatScreen(
             SelectionBarAction.EDIT_HISTORY -> Icons.Rounded.History
             SelectionBarAction.OPEN_DOCUMENT -> Icons.Rounded.Description
             SelectionBarAction.SELECT_TEXT -> Icons.Rounded.TextFields
+            SelectionBarAction.REPLY_PRIVATELY -> Icons.AutoMirrored.Rounded.Reply
             SelectionBarAction.DELETE -> Icons.Rounded.Delete
         }
     }
@@ -1828,6 +1846,7 @@ fun ChatScreen(
             SelectionBarAction.EDIT_HISTORY -> appString(R.string.chat_edit_history)
             SelectionBarAction.OPEN_DOCUMENT -> context.getString(R.string.chat_doc_open_with)
             SelectionBarAction.SELECT_TEXT -> appString(R.string.chat_select_text)
+            SelectionBarAction.REPLY_PRIVATELY -> appString(R.string.chat_reply_privately)
             SelectionBarAction.DELETE -> appString(R.string.chat_peek_delete)
         }
     }
@@ -5755,7 +5774,7 @@ fun ChatScreen(
             }
         }
         val groupedCounts = remember(effectiveReactions) {
-            effectiveReactions.groupingBy { it.emoji }.eachCount().entries.toList()
+            effectiveReactions.groupingBy { it.emoji }.eachCount().entries.sortedByDescending { it.value }
         }
         var selectedEmojiFilter by remember(target.id) { mutableStateOf<String?>(null) }
         var showSheetQuickReact by remember(target.id) { mutableStateOf(false) }
@@ -6037,27 +6056,28 @@ fun ChatScreen(
                     color = colors.textPrimary,
                     fontSize = WuppTextSize.TitleLarge
                 )
+                val versions = remember(target, edits) { com.wa.beastclient.domain.chat.messageVersions(target, edits) }
                 Card(colors = CardDefaults.cardColors(containerColor = colors.pillActiveBg)) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text(appString(R.string.chat_current_version, formatMessageClock(target.editedAt, includeSeconds = showSeconds, use24Hour = use24Hour)), fontSize = WuppTextSize.Label, fontWeight = FontWeight.Bold, color = colors.pillActiveText)
+                        Text(appString(R.string.chat_current_version, formatMessageClock(versions.first().writtenAt, includeSeconds = showSeconds, use24Hour = use24Hour)), fontSize = WuppTextSize.Label, fontWeight = FontWeight.Bold, color = colors.pillActiveText)
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(target.body, color = colors.textPrimary, fontSize = WuppTextSize.Body)
+                        Text(com.wa.beastclient.ui.components.editDiffText(versions.first()), color = colors.textPrimary, fontSize = WuppTextSize.Body)
                     }
                 }
                 if (edits.isEmpty()) {
                     Text(stringResource(R.string.ui_chat_no_prior_revisions_recorded_yet), color = colors.textSecondary, fontSize = WuppTextSize.BodySmall)
                 } else {
-                    edits.forEachIndexed { idx, rev ->
+                    versions.drop(1).forEachIndexed { idx, rev ->
                         Card(colors = CardDefaults.cardColors(containerColor = colors.pillInactiveBg)) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text(
-                                    text = appString(R.string.message_history_revision, edits.size - idx, formatMessageClock(rev.editedAt, includeSeconds = showSeconds, use24Hour = use24Hour)),
+                                    text = appString(R.string.message_history_revision, edits.size - idx, formatMessageClock(rev.writtenAt, includeSeconds = showSeconds, use24Hour = use24Hour)),
                                     fontSize = WuppTextSize.Caption,
                                     fontFamily = mono,
                                     color = colors.textSecondary
                                 )
                                 Spacer(modifier = Modifier.height(3.dp))
-                                Text(rev.oldText, color = colors.textPrimary, fontSize = WuppTextSize.Body)
+                                Text(com.wa.beastclient.ui.components.editDiffText(rev), color = colors.textPrimary, fontSize = WuppTextSize.Body)
                             }
                         }
                     }
@@ -6999,6 +7019,8 @@ internal enum class SelectionBarAction {
     OPEN_DOCUMENT,
     /** Opens the text in a sheet where any part of it can be selected and copied (#465). */
     SELECT_TEXT,
+    /** Answers a group message in the private chat with its sender. */
+    REPLY_PRIVATELY,
     DELETE
 }
 
@@ -7117,6 +7139,7 @@ internal fun resolveFloatingContextActions(
         add(SelectionBarAction.MESSAGE_INFO)
     }
     val secondary = buildList {
+        if (com.wa.beastclient.domain.chat.PrivateReply.isAvailable(msg)) add(SelectionBarAction.REPLY_PRIVATELY)
         add(SelectionBarAction.PIN_UNPIN)
         if (!msg.localMediaPath.isNullOrBlank()) {
             add(SelectionBarAction.SAVE_MEDIA)

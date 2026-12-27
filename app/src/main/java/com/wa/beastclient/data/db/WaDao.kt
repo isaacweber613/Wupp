@@ -679,6 +679,12 @@ interface WaDao {
     @Query("UPDATE chats SET avatar_path = :avatarPath WHERE jid = :jid")
     suspend fun updateChatAvatar(jid: String, avatarPath: String)
 
+    @Query("UPDATE chats SET avatar_path = NULL WHERE jid IN (:jids)")
+    suspend fun clearChatAvatars(jids: List<String>)
+
+    @Query("UPDATE contacts SET avatar_path = NULL WHERE jid IN (:jids)")
+    suspend fun clearContactAvatars(jids: List<String>)
+
     @Query(
         """
         SELECT sender_name FROM messages
@@ -1195,7 +1201,7 @@ interface WaDao {
         INNER JOIN messages m ON m.id = mr.message_id
         WHERE m.chat_jid = :chatJid
         GROUP BY mr.message_id, mr.emoji
-        ORDER BY MIN(mr.updated_at) ASC, mr.emoji ASC
+        ORDER BY COUNT(*) DESC, MIN(mr.updated_at) ASC, mr.emoji ASC
         """
     )
     fun observeChatReactionCounts(chatJid: String): Flow<List<ChatReactionCountRow>>

@@ -42,6 +42,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -208,11 +210,30 @@ fun OutboundMediaPreviewDialog(
     }
     var isPlaying by remember(player) { mutableStateOf(true) }
 
+    // Trim and mute, kept per video so a batch keeps each one's own.
+    val videoEdits = remember(stagedItems) { mutableStateMapOf<String, VideoEdit>() }
+    val videoEdit = videoEdits[staged.file.absolutePath] ?: VideoEdit()
+    var videoDurationMs by remember(player) { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var isTrimming by remember(player) { mutableStateOf(false) }
+    LaunchedEffect(player, videoEdit.muted) { player?.volume = if (videoEdit.muted) 0f else 1f }
+    // The preview plays only the part that will be sent.
+    LaunchedEffect(player, videoEdit.partMs, isTrimming, isPlaying) {
+        val part = videoEdit.partMs ?: return@LaunchedEffect
+        while (player != null && isPlaying && !isTrimming) {
+            if (player.currentPosition !in part) player.seekTo(part.first)
+            delay(50L)
+        }
+    }
+
     DisposableEffect(player) {
         if (player != null) {
             val listener = object : Player.Listener {
                 override fun onIsPlayingChanged(playing: Boolean) {
                     isPlaying = playing
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY) videoDurationMs = player.duration.coerceAtLeast(0L)
                 }
             }
             player.addListener(listener)
@@ -233,9 +254,58 @@ fun OutboundMediaPreviewDialog(
             stickerOverlays.isNotEmpty()
         )
 
+    // The video as it will be sent, or null when cutting or muting it failed.
+    val applyVideoEdit: suspend (StagedOutboundMedia) -> StagedOutboundMedia? = { item ->
+        val edit = videoEdits[item.file.absolutePath]
+        if (!item.isVideo || edit == null || !edit.isChanged) {
+            item
+        } else {
+            com.wa.beastclient.data.media.OutboundVideoPreparer
+                .clip(context, item.file, item.mimeType, edit.partMs, edit.muted)
+                ?.let { cut ->
+                    val seconds = edit.partMs?.let { ((it.last - it.first + 500L) / 1_000L).toInt() } ?: item.durationSec
+                    item.copy(file = cut, mimeType = "video/mp4", durationSec = seconds, fileSize = cut.length())
+                }
+        }
+    }
+
     val handleSendAction: () -> Unit = {
         if (!isRendering && activeItems.isNotEmpty()) {
-            if (hasPhotoEdits) {
+            if (activeItems.any { videoEdits[it.file.absolutePath]?.isChanged == true }) {
+                isRendering = true
+                player?.pause()
+                scope.launch {
+                    try {
+                        val payload = activeItems.map { item ->
+                            val ready = if (item === staged && hasPhotoEdits) {
+                                val edited = runCatching {
+                                    renderEditedPhotoToFile(
+                                        context = context,
+                                        sourceFile = item.file,
+                                        rotationAngle = rotationAngle,
+                                        filter = activeFilter,
+                                        strokes = strokes.toList(),
+                                        textOverlays = textOverlays.toList(),
+                                        stickerOverlays = stickerOverlays.toList()
+                                    )
+                                }.getOrDefault(item.file)
+                                item.copy(file = edited, fileSize = edited.length())
+                            } else {
+                                applyVideoEdit(item)
+                            }
+                            ready?.to(captionsByPath[item.file.absolutePath].orEmpty().trim())
+                        }
+                        // Never send the uncut or unmuted video instead.
+                        if (payload.any { it == null }) {
+                            showStatusNotice(appString(R.string.video_edit_failed))
+                        } else {
+                            onSendBatch(payload.filterNotNull(), qualityMode, isViewOnce)
+                        }
+                    } finally {
+                        isRendering = false
+                    }
+                }
+            } else if (hasPhotoEdits) {
                 isRendering = true
                 scope.launch {
                     val editedFile = runCatching {
@@ -288,10 +358,17 @@ fun OutboundMediaPreviewDialog(
                     }.getOrDefault(staged.file)
                     isRendering = false
                     rendered
+                } else if (videoEdit.isChanged) {
+                    isRendering = true
+                    val cut = applyVideoEdit(staged)?.file
+                    isRendering = false
+                    cut
                 } else {
                     staged.file
                 }
-                val saved = saveStagedPreviewToGallery(context, targetFile, staged.mimeType, staged.isVideo)
+                // An edited copy is a new file, always MP4 or JPEG whatever the original was.
+                val savedType = if (targetFile == staged.file) staged.mimeType else if (staged.isVideo) "video/mp4" else "image/jpeg"
+                val saved = targetFile != null && saveStagedPreviewToGallery(context, targetFile, savedType, staged.isVideo)
                 showStatusNotice(if (saved) appString(R.string.outbound_media_preview_saved_to_gallery) else appString(R.string.outbound_media_preview_could_not_save_copy))
             }
         }
@@ -365,7 +442,7 @@ fun OutboundMediaPreviewDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = 62.dp, bottom = 122.dp)
+                        .padding(top = if (videoDurationMs > MIN_TRIM_MS) 122.dp else 62.dp, bottom = 122.dp)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
@@ -399,6 +476,30 @@ fun OutboundMediaPreviewDialog(
                             )
                         }
                     }
+                }
+                if (videoDurationMs > MIN_TRIM_MS) {
+                    VideoTrimBar(
+                        file = staged.file,
+                        durationMs = videoDurationMs,
+                        part = videoEdit.partMs ?: (0L..videoDurationMs),
+                        onDrag = { part, atMs ->
+                            if (!isTrimming) {
+                                isTrimming = true
+                                player.pause()
+                            }
+                            videoEdits[staged.file.absolutePath] =
+                                videoEdit.copy(partMs = part.takeIf { it != 0L..videoDurationMs })
+                            player.seekTo(atMs)
+                        },
+                        onDragEnd = {
+                            isTrimming = false
+                            player.seekTo(videoEdits[staged.file.absolutePath]?.partMs?.first ?: 0L)
+                            player.play()
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(start = 20.dp, end = 20.dp, top = 66.dp)
+                    )
                 }
             } else if (previewBitmap != null) {
                 PhotoEditorCanvas(
@@ -642,6 +743,29 @@ fun OutboundMediaPreviewDialog(
                                 fontSize = if (qualityBadgeLabel.length > 2) 8.sp else 9.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-0.2).sp
+                            )
+                        }
+                    }
+
+                    if (staged.isVideo) {
+                        PreviewGlassOrbButton(
+                            onClick = {
+                                videoEdits[staged.file.absolutePath] = videoEdit.copy(muted = !videoEdit.muted)
+                            },
+                            bgColor = darkOrbBg,
+                            borderColor = if (videoEdit.muted) Color.White.copy(alpha = 0.28f) else darkOrbBorder
+                        ) {
+                            Icon(
+                                imageVector = if (videoEdit.muted) {
+                                    Icons.AutoMirrored.Rounded.VolumeOff
+                                } else {
+                                    Icons.AutoMirrored.Rounded.VolumeUp
+                                },
+                                contentDescription = appString(
+                                    if (videoEdit.muted) R.string.video_sound_on else R.string.video_sound_off
+                                ),
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }

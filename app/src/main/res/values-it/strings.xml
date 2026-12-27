@@ -2644,4 +2644,17 @@
     <string name="status_voice_hint">Tocca per registrare, fino a 1 minuto</string>
     <string name="status_voice_stop">Interrompi registrazione</string>
     <string name="status_voice_again">Registra di nuovo</string>
+    <string name="settings_notify_reactions_title">Notifiche delle reazioni</string>
+    <string name="settings_notify_reactions_subtitle">Avvisa quando qualcuno reagisce ai tuoi messaggi</string>
+    <string name="notification_reaction">Ha reagito con %1$s a: %2$s</string>
+    <string name="home_read_all">Leggi tutto</string>
+    <string name="chat_reply_privately">Rispondi in privato</string>
+    <string name="update_skip_version">Salta questa versione</string>
+    <string name="video_sound_off">Rimuovi audio</string>
+    <string name="video_sound_on">Mantieni audio</string>
+    <string name="video_edit_failed">Impossibile modificare il video</string>
+    <string name="home_clear_calls">Cancella cronologia chiamate</string>
+    <string name="home_clear_calls_title">Cancellare la cronologia chiamate?</string>
+    <string name="home_clear_calls_text">Le chiamate spariranno anche dalle chat su questo telefono.</string>
+    <string name="home_clear_calls_confirm">Cancella</string>
 </resources>

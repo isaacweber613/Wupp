@@ -85,6 +85,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.wa.beastclient.R
+import com.wa.beastclient.core.audio.RecordingAudioFocus
 import com.wa.beastclient.data.media.LayoutCell
 import com.wa.beastclient.data.media.OpusOggVoiceRecorder
 import com.wa.beastclient.data.media.StatusLayouts
@@ -264,6 +265,7 @@ internal fun StatusVoiceEditor(
     DisposableEffect(Unit) {
         onDispose {
             sounds.stop()
+            RecordingAudioFocus.release()
             val open = recorder
             val leftover = file
             // Closing the encoder can take a moment, so it happens off the main thread.
@@ -279,11 +281,13 @@ internal fun StatusVoiceEditor(
         file?.delete()
         file = null
         val next = OpusOggVoiceRecorder(File(context.cacheDir, "status_voice_${System.currentTimeMillis()}.ogg"))
+        RecordingAudioFocus.request(context)
         if (next.start()) {
             elapsedMs = 0L
             recorder = next
             step = VoiceStep.RECORDING
         } else {
+            RecordingAudioFocus.release()
             Toast.makeText(context, R.string.main_view_model_unable_to_access_microphone_to_record, Toast.LENGTH_SHORT).show()
         }
     }
@@ -294,6 +298,7 @@ internal fun StatusVoiceEditor(
         step = VoiceStep.SAVING
         scope.launch {
             val ok = withContext(Dispatchers.IO) { done.stopAndFinalize() }
+            RecordingAudioFocus.release()
             recorder = null
             if (ok) {
                 wave = done.waveformCsv()

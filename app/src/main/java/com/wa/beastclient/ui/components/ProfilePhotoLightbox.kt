@@ -79,7 +79,11 @@ fun ProfilePhotoLightbox(
 ) {
     // Bounds-only decode off the main thread, tagged with the path it was read for. produceState
     // keeps its old value when the key changes, so a result for another path counts as "pending".
-    val probe by produceState<Pair<String?, Pair<Int, Int>>?>(initialValue = null, avatarPath) {
+    // The sharp photo is saved over the small one, so the path stays the same: count replacements too.
+    val revision by remember(jid) {
+        androidx.compose.runtime.derivedStateOf { com.wa.beastclient.domain.contacts.AvatarRevisions.of(jid) }
+    }
+    val probe by produceState<Pair<String?, Pair<Int, Int>>?>(initialValue = null, avatarPath, revision) {
         value = avatarPath to withContext(Dispatchers.IO) {
             val f = avatarPath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
             if (f == null) {
@@ -152,11 +156,11 @@ fun ProfilePhotoLightbox(
             ) {
                 val path = shownPath
                 if (path != null) {
-                    val request = remember(path, previousShownPath) {
+                    val request = remember(path, previousShownPath, revision) {
                         ImageRequest.Builder(context)
                             .data(File(path))
-                            .memoryCacheKey(path)
-                            .placeholderMemoryCacheKey(previousShownPath)
+                            .memoryCacheKey("$path|$revision")
+                            .placeholderMemoryCacheKey(if (revision > 0) "$path|${revision - 1}" else previousShownPath?.let { "$it|0" })
                             .build()
                     }
                     ZoomableAsyncImage(

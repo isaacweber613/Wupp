@@ -2731,4 +2731,17 @@
     <string name="status_voice_hint">Tap to record, up to 1 minute</string>
     <string name="status_voice_stop">Stop recording</string>
     <string name="status_voice_again">Record again</string>
+    <string name="settings_notify_reactions_title">Reaction Notifications</string>
+    <string name="settings_notify_reactions_subtitle">Notify when someone reacts to your messages</string>
+    <string name="notification_reaction">Reacted %1$s to: %2$s</string>
+    <string name="home_read_all">Read all</string>
+    <string name="chat_reply_privately">Reply privately</string>
+    <string name="update_skip_version">Skip this version</string>
+    <string name="video_sound_off">Remove sound</string>
+    <string name="video_sound_on">Keep sound</string>
+    <string name="video_edit_failed">Couldn\'t edit this video</string>
+    <string name="home_clear_calls">Clear call history</string>
+    <string name="home_clear_calls_title">Clear call history?</string>
+    <string name="home_clear_calls_text">The calls also disappear from your chats on this phone.</string>
+    <string name="home_clear_calls_confirm">Clear</string>
 </resources>

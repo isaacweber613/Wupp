@@ -96,6 +96,8 @@
                 <data android:mimeType="audio/*" />
                 <data android:mimeType="text/*" />
                 <data android:mimeType="application/*" />
+                <!-- Some apps share with no exact type, and would not list Tealo at all. -->
+                <data android:mimeType="*/*" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
@@ -114,6 +116,7 @@
             android:exported="false"
             android:allowEmbedded="true"
             android:documentLaunchMode="always"
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
             android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.WaBeastClient" />

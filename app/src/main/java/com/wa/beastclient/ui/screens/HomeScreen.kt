@@ -87,6 +87,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Gif
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Poll
@@ -105,6 +106,8 @@ import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddComment
+import androidx.compose.material.icons.rounded.AddReaction
+import androidx.compose.material.icons.rounded.MarkChatRead
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.outlined.Archive
@@ -634,6 +637,7 @@ fun HomeScreen(
     var editProfileRequestNonce by remember { mutableIntStateOf(0) }
     var overflowExpanded by remember { mutableStateOf(false) }
     var showPairingDialog by remember { mutableStateOf(false) }
+    var confirmClearCalls by remember { mutableStateOf(false) }
     var showQuickContactPicker by remember { mutableStateOf(false) }
     var newGroupOpen by remember { mutableStateOf(false) }
     var newCommunityOpen by remember { mutableStateOf(false) }
@@ -1265,6 +1269,12 @@ fun HomeScreen(
                     add(R.string.ui_home_starred_messages to {
                         starredOpen = true
                     })
+                    if (chromeTab == 0 || chromeTab == 4) {
+                        add(R.string.home_read_all to { viewModel.markAllChatsRead() })
+                    }
+                    if (chromeTab == 5) {
+                        add(R.string.home_clear_calls to { confirmClearCalls = true })
+                    }
                     add(R.string.home_archived_chats to {
                         viewModel.openArchivedScreen(
                             groupFilter = when (chromeTab) {
@@ -1425,6 +1435,24 @@ fun HomeScreen(
                                             starredOpen = true
                                         }
                                     )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.home_read_all)) },
+                                        leadingIcon = { Icon(Icons.Rounded.MarkChatRead, null) },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            viewModel.markAllChatsRead()
+                                        }
+                                    )
+                                    if (chromeTab == 5) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.home_clear_calls)) },
+                                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
+                                            onClick = {
+                                                overflowExpanded = false
+                                                confirmClearCalls = true
+                                            }
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = {
                                             Text(stringResource(R.string.home_archived_chats))
@@ -2495,6 +2523,28 @@ fun HomeScreen(
             colors = colors,
             onDismiss = { showMultiSendComposer = false },
             onSend = { targets, text -> viewModel.sendTextToMany(targets, text) }
+        )
+    }
+
+    if (confirmClearCalls) {
+        AlertDialog(
+            onDismissRequest = { confirmClearCalls = false },
+            containerColor = colors.elevatedBar,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textSecondary,
+            title = { Text(stringResource(R.string.home_clear_calls_title)) },
+            text = { Text(stringResource(R.string.home_clear_calls_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearCalls = false
+                    viewModel.clearCallHistory()
+                }) { Text(stringResource(R.string.home_clear_calls_confirm), color = colors.antiDeleteRed) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearCalls = false }) {
+                    Text(stringResource(R.string.common_cancel), color = colors.textSecondary)
+                }
+            }
         )
     }
 
@@ -3774,7 +3824,9 @@ private fun navItemColors() = NavigationBarItemDefaults.colors(
 /** A profile picture being loaded: [done] is false until the phone has finished looking for it. */
 internal class AvatarLoad(val key: String, val jid: String, val bitmap: ImageBitmap?, val done: Boolean)
 
-internal fun avatarCacheKey(jid: String, avatarPath: String?): String = "$jid|${avatarPath.orEmpty()}"
+/** [revision] goes up when the photo behind the same path was replaced. */
+internal fun avatarCacheKey(jid: String, avatarPath: String?, revision: Int = 0): String =
+    "$jid|${avatarPath.orEmpty()}" + if (revision > 0) "|$revision" else ""
 
 /** Avatars are drawn at most this many pixels across, so bigger files are shrunk while decoding. */
 internal const val AVATAR_MAX_DECODE_PX = 320
@@ -3896,7 +3948,10 @@ private fun rememberAvatarLoad(jid: String, theirPath: String?): AvatarLoad {
     val own by com.wa.beastclient.domain.chat.PrivateLabels.data.collectAsStateWithLifecycle()
     val avatarPath = remember(own, jid, theirPath) { com.wa.beastclient.domain.chat.PrivateLabels.photo(jid) ?: theirPath }
     val context = LocalContext.current.applicationContext
-    val key = avatarCacheKey(jid, avatarPath)
+    val revision by remember(jid) {
+        androidx.compose.runtime.derivedStateOf { com.wa.beastclient.domain.contacts.AvatarRevisions.of(jid) }
+    }
+    val key = avatarCacheKey(jid, avatarPath, revision)
     val state = androidx.compose.runtime.produceState(
         initialValue = AvatarBitmapCache.get(key).let { AvatarLoad(key, jid, it, it != null) },
         key
@@ -7827,6 +7882,19 @@ private fun ToolsVaultTab(
                             },
                             onCheckedChange = {
                                 viewModel.updateGlobalStealth { c -> c.copy(notifyGroupEnabled = it) }
+                            }
+                        )
+                        ExpressiveSegmentedSwitchRow(
+                            icon = Icons.Rounded.AddReaction,
+                            title = stringResource(R.string.settings_notify_reactions_title),
+                            checked = stealth.notifyReactionsEnabled,
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onInfoClick = {
+                                infoDialogContent = context.getString(R.string.settings_notify_reactions_title) to
+                                    context.getString(R.string.settings_notify_reactions_subtitle)
+                            },
+                            onCheckedChange = {
+                                viewModel.updateGlobalStealth { c -> c.copy(notifyReactionsEnabled = it) }
                             }
                         )
                         ExpressiveSegmentedSwitchRow(

@@ -2156,6 +2156,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** "Read all": clears every unread count here, like "Mark as read" on each chat. Sends nothing to WhatsApp. */
+    fun markAllChatsRead() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val jids = chatsToMarkRead(dao.getAllChatsOnce(), hiddenLockedJids.value)
+            jids.forEach { WaRealtimeService.cancelChatNotification(appContext, it) }
+            setChatsUnreadLocal(jids, unread = false)
+        }
+    }
+
+    /** Removes the calls from this phone's list. Calls of locked, hidden chats stay. */
+    fun clearCallHistory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            callsToClear(dao.observeCallLogs(limit = Int.MAX_VALUE).first(), hiddenLockedJids.value)
+                .forEach { WaRealtimeService.deleteMessagePermanently(appContext, it) }
+        }
+    }
+
     fun deleteChatsLocally(jids: Collection<String>) {
         deleteChats(jids, syncToWhatsApp = false)
     }
@@ -2711,7 +2728,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    suspend fun stageMediaForPreview(uri: Uri, rawMimeType: String?): StagedOutboundMedia? {
+    /** [asDocument] keeps the file's own name and bytes, also for a photo or video. */
+    suspend fun stageMediaForPreview(uri: Uri, rawMimeType: String?, asDocument: Boolean = false): StagedOutboundMedia? {
         val detectedMime = runCatching { appContext.contentResolver.getType(uri) }.getOrNull()
         val resolvedMime = resolveEffectiveMediaMimeType(rawMimeType, detectedMime)
         val ext = when {
@@ -2731,14 +2749,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val copied = EagerMediaVault.copyUriToCacheFile(
             appContext, uri, ext,
-            keepName = !resolvedMime.startsWith("image/", ignoreCase = true) && !resolvedMime.startsWith("video/", ignoreCase = true)
+            keepName = asDocument ||
+                (!resolvedMime.startsWith("image/", ignoreCase = true) && !resolvedMime.startsWith("video/", ignoreCase = true))
         )
         if (copied == null) {
             showToast(appString(R.string.main_view_model_unable_to_read_selected_file))
             return null
         }
         var stagedMime = resolvedMime
-        if (resolvedMime.startsWith("image/", ignoreCase = true) &&
+        if (!asDocument && resolvedMime.startsWith("image/", ignoreCase = true) &&
             !resolvedMime.contains("png", ignoreCase = true) &&
             !resolvedMime.contains("webp", ignoreCase = true) &&
             !resolvedMime.contains("gif", ignoreCase = true)
@@ -2948,10 +2967,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         caption: String,
         qualityMode: OutboundQualityMode,
         allowUnsavedColdStart: Boolean = false,
-        quoted: MessageEntity? = null
+        quoted: MessageEntity? = null,
+        asDocument: Boolean = false
     ) {
         viewModelScope.launch {
-            val staged = stageMediaForPreview(uri, mimeType) ?: return@launch
+            val staged = stageMediaForPreview(uri, mimeType, asDocument) ?: return@launch
+            if (asDocument) {
+                val plan = OutboundSendPlan(staged.file, staged.mimeType, forceDocument = true)
+                sendPlanned(chatJid, staged, plan, caption, OutboundQualityMode.ORIGINAL, false, allowUnsavedColdStart, quoted)
+                return@launch
+            }
             sendStagedMediaNow(chatJid, staged, caption, qualityMode, false, allowUnsavedColdStart, quoted)
         }
     }
@@ -3171,6 +3196,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showToast(appString(R.string.chat_microphone_permission_required_to_record_voice))
             return
         }
+        // Music stops while you record and goes on afterwards, like in WhatsApp.
+        com.wa.beastclient.core.audio.RecordingAudioFocus.request(appContext)
         val mediaDir = EagerMediaVault.mediaDir(appContext)
         val ts = System.currentTimeMillis()
         accumulatedRecordingMs = 0L
@@ -3239,6 +3266,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             activeOpusRecorder = null
             activeRecordingFile = null
             _isRecordingVoice.value = false
+            com.wa.beastclient.core.audio.RecordingAudioFocus.release()
             showToast(appString(R.string.main_view_model_unable_to_access_microphone_to_record))
             return
         }
@@ -3263,6 +3291,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         accumulatedRecordingMs = 0L
         _isVoiceRecordingPaused.value = false
         _isRecordingVoice.value = false
+        com.wa.beastclient.core.audio.RecordingAudioFocus.release()
     }
 
     private fun stopAndSendVoiceRecording(
@@ -3287,6 +3316,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         accumulatedRecordingMs = 0L
         _isVoiceRecordingPaused.value = false
         _isRecordingVoice.value = false
+        com.wa.beastclient.core.audio.RecordingAudioFocus.release()
 
         viewModelScope.launch {
             // Finalizing waits for the encoder to drain (up to 5s), so keep it off the main thread.
@@ -4160,6 +4190,19 @@ internal fun resolveFavoriteStickerEntities(
 
 /** Bottom bar id of the Communities tab (see DEFAULT_NAV_TAB_ORDER). */
 internal const val COMMUNITIES_TAB_ID = 2
+
+/** Unread chats on the list: not the archived ones, and not locked ones that are hidden now. */
+internal fun chatsToMarkRead(chats: List<ChatEntity>, hiddenJids: Set<String>): List<String> =
+    chats.filter {
+        it.unreadCount > 0 && !it.isArchived && it.jid != "status@broadcast" &&
+            it.jid !in hiddenJids && it.jid.substringBefore("@").substringBefore(":") !in hiddenJids
+    }.map { it.jid }
+
+/** Ids of the calls "Clear call history" removes: the ones the Calls tab can show. */
+internal fun callsToClear(calls: List<MessageEntity>, hiddenJids: Set<String>): List<String> =
+    calls.filter {
+        it.chatJid !in hiddenJids && it.chatJid.substringBefore("@").substringBefore(":") !in hiddenJids
+    }.map { it.id }
 
 /** Gap between messages when sending one text to several chats: 2 to 4.5 seconds (#396). */
 internal fun multiSendGapMs(random: kotlin.random.Random): Long = random.nextLong(2_000L, 4_500L)

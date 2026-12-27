@@ -2627,4 +2627,17 @@
     <string name="status_voice_hint">Kaydetmek için dokunun, en fazla 1 dakika</string>
     <string name="status_voice_stop">Kaydı durdur</string>
     <string name="status_voice_again">Yeniden kaydet</string>
+    <string name="settings_notify_reactions_title">Tepki Bildirimleri</string>
+    <string name="settings_notify_reactions_subtitle">Biri mesajlarına tepki verince bildir</string>
+    <string name="notification_reaction">%1$s ile tepki verdi: %2$s</string>
+    <string name="home_read_all">Tümünü oku</string>
+    <string name="chat_reply_privately">Özel olarak yanıtla</string>
+    <string name="update_skip_version">Bu sürümü atla</string>
+    <string name="video_sound_off">Sesi kaldır</string>
+    <string name="video_sound_on">Sesi koru</string>
+    <string name="video_edit_failed">Bu video düzenlenemedi</string>
+    <string name="home_clear_calls">Arama geçmişini temizle</string>
+    <string name="home_clear_calls_title">Arama geçmişi temizlensin mi?</string>
+    <string name="home_clear_calls_text">Aramalar bu telefondaki sohbetlerinizden de silinir.</string>
+    <string name="home_clear_calls_confirm">Temizle</string>
 </resources>
