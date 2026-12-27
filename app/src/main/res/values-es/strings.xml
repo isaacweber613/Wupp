@@ -242,18 +242,13 @@
     <string name="status_add_update">Toca para añadir un estado</string>
     <string name="status_composer_title">Publicar estado</string>
     <string name="status_composer_text_tab">Texto</string>
-    <string name="status_composer_media_tab">Foto / vídeo</string>
     <string name="status_composer_placeholder">Escribe un estado…</string>
-    <string name="status_composer_pick_media">Elegir foto o vídeo</string>
-    <string name="status_composer_no_wa_fallback">No se pudo abrir WhatsApp directamente; elígelo en el menú de compartir.</string>
-    <string name="status_post_button">Publicar estado</string>
-    <string name="status_post_share_instead">Compartir por WhatsApp</string>
     <string name="status_post_audience_note">Lo verán las personas que elegiste en tu teléfono en Ajustes › Privacidad › Estado.</string>
     <string name="status_post_too_fast">Espera unos segundos antes de volver a publicar</string>
     <string name="status_post_needs_update">Actualiza Tealo para publicar estados desde aquí</string>
     <string name="status_post_failed">No se pudo publicar tu estado. Inténtalo de nuevo.</string>
     <string name="status_post_audience_unknown">Abre Ajustes › Privacidad › Estado en tu teléfono una vez y vuelve a intentarlo.</string>
-    <string name="status_post_audience_unsupported">La privacidad de tu estado está en Mejores amigos. Elige Mis contactos o una lista en tu teléfono, o compártelo por WhatsApp.</string>
+    <string name="status_post_audience_unsupported">La privacidad de tu estado está en Mejores amigos. Elige Mis contactos o una lista en tu teléfono.</string>
     <string name="status_post_no_recipients">Todavía no hay nadie a quien enviarlo. Revisa la privacidad de tu estado en el teléfono.</string>
     <plurals name="status_posted_to">
         <item quantity="one">Estado publicado para %d persona</item>
@@ -824,7 +819,6 @@
     <string name="full_screen_status_viewer_just_now">Ahora mismo</string>
     <string name="full_screen_status_viewer_like_status">Me gusta el estado</string>
     <string name="full_screen_status_viewer_reacted_to_status">Reaccionaste ❤️ al estado</string>
-    <string name="full_screen_status_viewer_reacted_to_status_2">Reaccionaste %1$s al estado</string>
     <string name="full_screen_status_viewer_send_status_reply">Enviar respuesta al estado</string>
     <string name="full_screen_status_viewer_cancel_reply">Cancelar respuesta</string>
     <string name="full_screen_status_viewer_more">Más</string>
@@ -2635,4 +2629,15 @@
     <string name="status_unmute_title">¿Dejar de silenciar los estados de %1$s?</string>
     <string name="status_unmute_text">Volverán a verse con los demás.</string>
     <string name="mods_show_communities">Mostrar la pestaña Comunidades</string>
+    <string name="status_add_title">Añadir estado</string>
+    <string name="status_add_layout">Diseño</string>
+    <string name="status_add_voice">Voz</string>
+    <string name="status_add_recents">Recientes</string>
+    <string name="status_add_all_files">Ver todos los álbumes</string>
+    <string name="status_change_color">Cambiar color</string>
+    <string name="status_layout_pick_more">Elige de 2 a 6 fotos</string>
+    <string name="status_layout_change">Cambiar diseño</string>
+    <string name="status_voice_hint">Toca para grabar, hasta 1 minuto</string>
+    <string name="status_voice_stop">Detener grabación</string>
+    <string name="status_voice_again">Grabar de nuevo</string>
 </resources>

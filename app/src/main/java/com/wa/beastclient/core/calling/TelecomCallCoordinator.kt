@@ -192,7 +192,8 @@ class TelecomCallCoordinator(
                             currentJob.cancel()
                         }
 
-                        runCatching { disconnect(DisconnectCause(causeCode)) }
+                        runCatching { disconnect(DisconnectCause(allowedDisconnectCause(causeCode))) }
+                            .onFailure { Log.w(TAG, "call end refused: ${it.message}") }
                     }
                 }
             }.onFailure { err ->
@@ -312,6 +313,13 @@ internal fun buildTelecomAddressString(phoneDigits: String, peerJid: String): St
     val rawHandle = peerJid.substringBefore("@").filter { it.isLetterOrDigit() || it == '_' || it == '-' }
     val safeHandle = rawHandle.ifBlank { "peer" }
     return "sip:$safeHandle@wupp.local"
+}
+
+/** Android only accepts these four when an app ends a call; any other one leaves the call open. */
+internal fun allowedDisconnectCause(cause: Int): Int = when (cause) {
+    DisconnectCause.LOCAL, DisconnectCause.REMOTE, DisconnectCause.MISSED, DisconnectCause.REJECTED -> cause
+    DisconnectCause.ERROR -> DisconnectCause.LOCAL
+    else -> DisconnectCause.REMOTE
 }
 
 internal fun resolveTelecomDisconnectCause(

@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use serde_json::json;
 use whatsapp_rust::upload::UploadOptions;
 use whatsapp_rust::wacore::download::MediaType;
+use whatsapp_rust::waproto::protobuf::MessageField;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::waproto::whatsapp::sync_action_value::status_privacy_action::StatusDistributionMode as Mode;
 use whatsapp_rust::{Jid, StatusPrivacySetting, StatusSendOptions};
@@ -111,7 +112,8 @@ pub(crate) fn status_recipients(
     Ok((list, privacy))
 }
 
-/// Posts a text, photo or video status. [kind] is "text", "image" or "video".
+/// Posts a text, photo, video or voice status. [kind] is "text", "image", "video" or "voice".
+/// For "voice", [text] holds the 64 comma-separated loudness values of the wave.
 /// Returns JSON: {"id": "<status id>", "recipients": <count>}.
 #[allow(clippy::too_many_arguments)]
 pub async fn post_status(
@@ -181,6 +183,36 @@ pub async fn post_status(
             } else {
                 status.send_image(upload, thumbnail, caption, &recipients, options).await
             }
+        }
+        "voice" => {
+            let path = file_path.to_string();
+            let data = tokio::task::spawn_blocking(move || std::fs::read(&path))
+                .await
+                .map_err(|e| format!("read task failed: {e}"))?
+                .map_err(|e| format!("failed to read status file: {e}"))?;
+            let upload = client
+                .upload(data, MediaType::Audio, UploadOptions::default())
+                .await
+                .map_err(|e| format!("media upload failed: {e}"))?;
+            let mut audio = wa::message::AudioMessage::default();
+            audio.url = Some(upload.url);
+            audio.direct_path = Some(upload.direct_path);
+            audio.media_key = Some(upload.media_key.to_vec());
+            audio.file_enc_sha256 = Some(upload.file_enc_sha256.to_vec());
+            audio.file_sha256 = Some(upload.file_sha256.to_vec());
+            audio.file_length = Some(upload.file_length);
+            audio.media_key_timestamp = upload.media_key_timestamp;
+            audio.mimetype = Some("audio/ogg; codecs=opus".into());
+            audio.ptt = Some(true);
+            audio.seconds = Some(duration_sec.max(1) as u32);
+            audio.background_argb = Some(background_argb);
+            let wave: Vec<u8> = text.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+            if !wave.is_empty() {
+                audio.waveform = Some(wave);
+            }
+            let mut message = wa::Message::default();
+            message.audio_message = MessageField::some(audio);
+            status.send_raw(message, &recipients, options).await
         }
         other => return Err(format!("unknown status kind: {other}")),
     }

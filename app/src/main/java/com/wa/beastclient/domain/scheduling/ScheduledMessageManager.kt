@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -182,7 +184,12 @@ object ScheduledMessageManager {
      * Inspects all pending messages and dispatches any whose scheduled time has arrived.
      * Returns the count of messages processed.
      */
-    suspend fun processDueMessages(context: Context): Int = withContext(Dispatchers.IO) {
+    suspend fun processDueMessages(context: Context): Int = processing.withLock { processDueLocked(context) }
+
+    /** The alarm and the watchdog can fire together; the second one then finds nothing left to send. */
+    private val processing = Mutex()
+
+    private suspend fun processDueLocked(context: Context): Int = withContext(Dispatchers.IO) {
         init(context)
         val now = System.currentTimeMillis()
         val dueList: List<ScheduledMessage>

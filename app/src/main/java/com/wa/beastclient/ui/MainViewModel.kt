@@ -2503,7 +2503,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             var forwardedCount = 0
             var firstErr: Throwable? = null
             msgs.forEachIndexed { index, msg ->
-                if (index > 0) kotlinx.coroutines.delay(500L)
+                if (index > 0) kotlinx.coroutines.delay(WaRealtimeService.forwardPause())
                 WaRealtimeService.forwardMessageToChats(appContext, msg, targetChatJids)
                     .onSuccess { forwardedCount++ }
                     .onFailure { if (firstErr == null) firstErr = it }
@@ -2729,7 +2729,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             resolvedMime.startsWith("image/", ignoreCase = true) -> "jpg"
             else -> "bin"
         }
-        val copied = EagerMediaVault.copyUriToCacheFile(appContext, uri, ext)
+        val copied = EagerMediaVault.copyUriToCacheFile(
+            appContext, uri, ext,
+            keepName = !resolvedMime.startsWith("image/", ignoreCase = true) && !resolvedMime.startsWith("video/", ignoreCase = true)
+        )
         if (copied == null) {
             showToast(appString(R.string.main_view_model_unable_to_read_selected_file))
             return null

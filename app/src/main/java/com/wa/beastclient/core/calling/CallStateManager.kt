@@ -397,7 +397,9 @@ object CallStateManager {
             )
             audioController?.startRinging()
             CallForegroundService.sync(ctx, _uiState.value)
-            launchCallActivity(ctx)
+            // In another app the call shows as a notification, and on the lock screen that
+            // notification opens the full call screen.
+            if (com.wa.beastclient.core.service.AppVisibilityTracker.isAnyScreenVisible) launchCallActivity(ctx)
         }
     }
 

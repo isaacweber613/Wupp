@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -219,7 +220,7 @@ internal fun resolveStatusQuoteFallback(status: StatusEntity): String {
         when (status.msgType.uppercase()) {
             "VIDEO" -> appString(R.string.full_screen_status_viewer_video_status)
             "IMAGE" -> appString(R.string.full_screen_status_viewer_photo_status)
-            "AUDIO" -> appString(R.string.full_screen_status_viewer_voice_status)
+            "AUDIO", "PTT" -> appString(R.string.full_screen_status_viewer_voice_status)
             else -> "Status"
         }
     }
@@ -502,17 +503,20 @@ private fun StatusGroupPage(
         }
     }
     val isVideo = current.msgType.uppercase() == "VIDEO" || current.mimeType.startsWith("video/", ignoreCase = true)
+    val isVoice = current.msgType.uppercase() in setOf("AUDIO", "PTT") || current.mimeType.startsWith("audio/", ignoreCase = true)
+    // These run for as long as they play, not for a fixed time.
+    val isPlayed = isVideo || isVoice
     val isMediaStatus = isStatusMediaType(current.msgType, current.mimeType)
-    val bitmap = remember(mediaFile, isVideo) {
-        if (!isVideo && mediaFile != null) {
-            runCatching { BitmapFactory.decodeFile(mediaFile.absolutePath)?.asImageBitmap() }.getOrNull()
+    val bitmap = remember(mediaFile, isPlayed) {
+        if (!isPlayed && mediaFile != null) {
+            runCatching { com.wa.beastclient.data.media.ScreenBitmap.decode(mediaFile.absolutePath)?.asImageBitmap() }.getOrNull()
         } else {
             null
         }
     }
     val isDownloading = downloadingStatusIds.contains(current.id)
     val failedReason = failedStatusIds[current.id]
-    val isMediaPending = isMediaStatus && ((isVideo && mediaFile == null) || (!isVideo && bitmap == null))
+    val isMediaPending = isMediaStatus && ((isPlayed && mediaFile == null) || (!isPlayed && bitmap == null))
     // The small preview that came with the status, softly blurred, behind the spinner while the
     // status downloads (like WhatsApp). Read from the phone only.
     val viewerContext = LocalContext.current
@@ -548,8 +552,8 @@ private fun StatusGroupPage(
         }
     }
 
-    LaunchedEffect(current.id, storyIndex, isPaused, isVideo, isMediaPending) {
-        if (isPaused || isVideo || isMediaPending) return@LaunchedEffect
+    LaunchedEffect(current.id, storyIndex, isPaused, isPlayed, isMediaPending) {
+        if (isPaused || isPlayed || isMediaPending) return@LaunchedEffect
         val totalMs = 5500L
         val stepMs = 40L
         while (progress < 1f) {
@@ -614,12 +618,13 @@ private fun StatusGroupPage(
                 },
             contentAlignment = Alignment.Center
         ) {
-            if (isVideo && mediaFile != null) {
+            if (isPlayed && mediaFile != null) {
                 key(current.id) {
                     StatusVideoPlayer(
                         file = mediaFile,
+                        voice = isVoice,
                         isPaused = isPaused,
-                        speed = videoSpeed,
+                        speed = if (isVoice) 1f else videoSpeed,
                         onProgress = { progress = it },
                         onEnded = { if (advanceWhenDone) onAdvanceNext() else pausedByButton = true }
                     )
@@ -1153,8 +1158,8 @@ private fun StatusGroupPage(
                                     .clip(CircleShape)
                                     .background(Color(0xFF212A30).copy(alpha = 0.92f))
                                     .clickable {
-                                        onSendReaction?.invoke(current, emoji)
-                                        Toast.makeText(context, appString(R.string.full_screen_status_viewer_reacted_to_status_2, emoji), Toast.LENGTH_SHORT).show()
+                                        // Like WhatsApp: the heart is a like on the status, these go to the chat.
+                                        onSendReply?.invoke(current, emoji)
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1168,7 +1173,7 @@ private fun StatusGroupPage(
                                 .background(Color(0xFF212A30).copy(alpha = 0.92f))
                                 .clickable {
                                     liked = !liked
-                                    val emoji = if (liked) "❤️" else ""
+                                    val emoji = if (liked) "💚" else ""
                                     onSendReaction?.invoke(current, emoji)
                                     if (liked) {
                                         Toast.makeText(context, appString(R.string.full_screen_status_viewer_reacted_to_status), Toast.LENGTH_SHORT).show()
@@ -1243,6 +1248,8 @@ private fun StatusVideoControls(
 @Composable
 private fun StatusVideoPlayer(
     file: File,
+    /** Sound only: a microphone on a plain colour instead of a picture. */
+    voice: Boolean,
     isPaused: Boolean,
     speed: Float,
     onProgress: (Float) -> Unit,
@@ -1289,6 +1296,25 @@ private fun StatusVideoPlayer(
             }
             delay(50L)
         }
+    }
+    if (voice) {
+        Box(
+            modifier = Modifier.fillMaxSize().background(Color(0xFF1F384A)),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier.size(112.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = stringResource(R.string.full_screen_status_viewer_voice_status),
+                    tint = Color.White,
+                    modifier = Modifier.size(52.dp)
+                )
+            }
+        }
+        return
     }
     AspectFitVideoSurface(
         player = player,

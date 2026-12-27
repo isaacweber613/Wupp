@@ -482,7 +482,14 @@ impl VoipRegistry {
         let client = runtime
             .client_arc()
             .ok_or_else(|| "client not initialized".to_string())?;
-        let target = parse_jid_flexible(peer_jid_str)?;
+        let mut target = parse_jid_flexible(peer_jid_str)?;
+        // Calls are set up under the person's hidden ID; use it when it is known already.
+        if !is_group && target.is_pn() {
+            let (_, alt) = crate::contacts_groups::resolve_dm_chat_pair_local(runtime, peer_jid_str, &[]).await;
+            if alt.ends_with("@lid") {
+                target = parse_jid_flexible(&alt)?;
+            }
+        }
 
         let (cap_tx, cap_rx) = async_channel::bounded::<Vec<i16>>(8);
         let (play_tx, play_rx) = async_channel::bounded::<Vec<i16>>(16);
