@@ -2632,4 +2632,8 @@
     <string name="notification_reaction">%1$s ile tepki verdi: %2$s</string>
     <string name="home_read_all">Tümünü oku</string>
     <string name="chat_reply_privately">Özel olarak yanıtla</string>
+    <string name="update_skip_version">Bu sürümü atla</string>
+    <string name="video_sound_off">Sesi kaldır</string>
+    <string name="video_sound_on">Sesi koru</string>
+    <string name="video_edit_failed">Bu video düzenlenemedi</string>
 </resources>

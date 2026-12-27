@@ -121,10 +121,13 @@ object OutboundVideoPreparer {
         }
     }
 
-    /** Cuts [partMs] out of [source] into its own sendable file, or null when that fails. */
-    suspend fun clip(context: Context, source: File, containerMime: String, partMs: LongRange): File? {
+    /**
+     * Cuts [partMs] out of [source] (all of it when null) into its own sendable file, without sound
+     * if [mute] is set. Null when that fails.
+     */
+    suspend fun clip(context: Context, source: File, containerMime: String, partMs: LongRange?, mute: Boolean = false): File? {
         val probe = probe(source, containerMime)
-        val dest = File(context.cacheDir, "status_part_${partMs.first}_${System.currentTimeMillis()}.mp4")
+        val dest = File(context.cacheDir, "video_part_${partMs?.first ?: 0L}_${System.currentTimeMillis()}.mp4")
         val error = try {
             conversionLock.withLock {
                 transcodeToH264Aac(
@@ -133,7 +136,8 @@ object OutboundVideoPreparer {
                     dest,
                     downscaleTo = VideoSendPolicy.downscaleTarget(probe),
                     limitFps = probe.frameRate > VideoSendPolicy.MAX_FRAME_RATE,
-                    partMs = partMs
+                    partMs = partMs,
+                    mute = mute
                 )
             }
         } catch (e: CancellationException) {
@@ -152,7 +156,8 @@ object OutboundVideoPreparer {
         dest: File,
         downscaleTo: Pair<Int, Int>?,
         limitFps: Boolean,
-        partMs: LongRange? = null
+        partMs: LongRange? = null,
+        mute: Boolean = false
     ): String? =
         withContext(Dispatchers.Main) {
             suspendCancellableCoroutine<String?> { cont ->
@@ -195,6 +200,7 @@ object OutboundVideoPreparer {
                             }
                         }.build()
                     )
+                    if (mute) itemBuilder.setRemoveAudio(true)
                     val videoEffects = mutableListOf<Effect>()
                     // Only set when the short side is above 1080, so this never upscales.
                     downscaleTo?.let { (w, h) ->

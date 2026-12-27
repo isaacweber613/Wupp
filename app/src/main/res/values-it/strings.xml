@@ -2649,4 +2649,8 @@
     <string name="notification_reaction">Ha reagito con %1$s a: %2$s</string>
     <string name="home_read_all">Leggi tutto</string>
     <string name="chat_reply_privately">Rispondi in privato</string>
+    <string name="update_skip_version">Salta questa versione</string>
+    <string name="video_sound_off">Rimuovi audio</string>
+    <string name="video_sound_on">Mantieni audio</string>
+    <string name="video_edit_failed">Impossibile modificare il video</string>
 </resources>
