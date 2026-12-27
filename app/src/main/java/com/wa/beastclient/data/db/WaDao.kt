@@ -1163,6 +1163,9 @@ interface WaDao {
     @Query("SELECT * FROM outbox WHERE message_id = :messageId")
     suspend fun getOutboxRow(messageId: String): OutboxEntity?
 
+    @Query("SELECT COUNT(*) FROM messages WHERE local_media_path = :path")
+    suspend fun countMessagesUsingFile(path: String): Int
+
     @Query("DELETE FROM outbox WHERE message_id = :messageId")
     suspend fun deleteOutboxRow(messageId: String)
 

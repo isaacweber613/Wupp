@@ -352,7 +352,7 @@ object MessageOutbox {
             return chatLock(chatJid).withLock {
                 val row = dao.getOutboxRow(messageId) ?: return@withLock false
                 dao.deleteOutboxRow(messageId)
-                cleanUp(row)
+                cleanUp(dao, row)
                 dao.deleteMessageById(messageId)
                 true
             }
@@ -434,7 +434,7 @@ object MessageOutbox {
         when (resolveQueuedRowAction(dao.getMessage(row.messageId)?.deliveryStatus)) {
             QueuedRowAction.DROP -> {
                 dao.deleteOutboxRow(row.messageId)
-                cleanUp(row)
+                cleanUp(dao, row)
                 return LaneStep.GONE
             }
             QueuedRowAction.WAIT_FOR_RETRY -> return LaneStep.PASSED
@@ -460,7 +460,7 @@ object MessageOutbox {
         if (error == null || deleted) {
             if (error == null && deleted) takeBack(row.messageId, send.chatJid) else if (error == null) dao.markOutboxSent(row.messageId)
             // Getting it ready changed the files.
-            cleanUp(row.copy(payloadJson = ready.toJson()))
+            cleanUp(dao, row.copy(payloadJson = ready.toJson()))
             return if (deleted) LaneStep.GONE else LaneStep.SENT
         }
         if (row.messageId in withdrawing) return LaneStep.PASSED
@@ -664,10 +664,14 @@ object MessageOutbox {
         }
     }
 
-    private fun cleanUp(row: OutboxEntity) {
+    private suspend fun cleanUp(dao: WaDao, row: OutboxEntity) {
         if (row.kind != OutboxSend.KIND_MEDIA) return
         val media = OutboxSend.fromJson(row.kind, row.payloadJson) as? OutboxSend.Media ?: return
-        listOf(media.thumbnailPath, media.originalPath).filter { it.isNotBlank() }.forEach { runCatching { File(it).delete() } }
+        if (media.thumbnailPath.isNotBlank()) runCatching { File(media.thumbnailPath).delete() }
+        // Forwarded while it was still waiting: the forward uses the same file.
+        if (media.originalPath.isNotBlank() && dao.countMessagesUsingFile(media.originalPath) == 0) {
+            runCatching { File(media.originalPath).delete() }
+        }
     }
 }
 

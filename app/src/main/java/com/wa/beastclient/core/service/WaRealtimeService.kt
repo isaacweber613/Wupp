@@ -7371,6 +7371,8 @@ class WaRealtimeService : Service() {
                             staged.apply { setLastModified(System.currentTimeMillis()) }
                         else -> sourceFile.copyTo(EagerMediaVault.freeName(EagerMediaVault.mediaDir(context), cleanName))
                     }
+                } else if (upper == "VIDEO" && sourceFile != null && isStillToPrepare(context, msg.id)) {
+                    convertedCopy(context, sourceFile, msg.mimeType)
                 } else {
                     sourceFile
                 }
@@ -7478,7 +7480,7 @@ class WaRealtimeService : Service() {
                             context = context,
                             chatJid = targetJid,
                             sourceFile = preparedFile!!,
-                            mimeType = msg.mimeType.ifBlank { "video/mp4" },
+                            mimeType = if (preparedFile == sourceFile) msg.mimeType.ifBlank { "video/mp4" } else "video/mp4",
                             caption = msg.body,
                             qualityMode = OutboundQualityMode.STANDARD,
                             isVoiceNote = false,
@@ -7723,6 +7725,31 @@ class WaRealtimeService : Service() {
                 ),
                 wait = false
             )
+        }
+
+        /** This message waits in the outbox with the file as it was picked. */
+        private suspend fun isStillToPrepare(context: Context, messageId: String): Boolean {
+            val row = WaUiDatabase.getInstance(context).waDao().getOutboxRow(messageId) ?: return false
+            return (OutboxSend.fromJson(row.kind, row.payloadJson) as? OutboxSend.Media)?.prepare != null
+        }
+
+        /** A forward of a video that isn't converted yet gets its own, so neither waits for the other. */
+        private suspend fun convertedCopy(context: Context, source: File, mimeType: String): File {
+            val dir = EagerMediaVault.mediaDir(context)
+            val copy = source.copyTo(EagerMediaVault.freeName(dir, "forward_${System.currentTimeMillis()}.${source.extension}"))
+            val probe = com.wa.beastclient.data.media.OutboundVideoPreparer.probe(copy, mimeType)
+            val result = try {
+                com.wa.beastclient.data.media.OutboundVideoPreparer.prepare(context, copy, probe)
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                copy.delete()
+                throw e
+            }
+            if (result is com.wa.beastclient.data.media.OutboundVideoResult.Ready) {
+                if (result.file != copy) copy.delete()
+                return result.file
+            }
+            copy.delete()
+            error(appString(R.string.main_view_model_media_send_failed))
         }
 
         /** Shrinks or converts a message's photo or video, and saves the ready file in the message and the outbox. */
