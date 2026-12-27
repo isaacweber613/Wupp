@@ -1357,7 +1357,11 @@ fun ChatScreen(
             viewModel.sendChatPresence(chatJid, isComposing = false, isAudio = false)
             lastComposingSentMs = 0L
         } else if (draftValue.text == typingShownFor) {
-            // Opening a chat with a saved draft isn't typing.
+            // Opening a chat with a saved draft isn't typing. A cancelled recording still has to end.
+            if (lastComposingSentMs > 0L) {
+                viewModel.sendChatPresence(chatJid, isComposing = false, isAudio = false)
+                lastComposingSentMs = 0L
+            }
         } else if (draftValue.text.isNotEmpty()) {
             typingShownFor = null
             val now = System.currentTimeMillis()
@@ -4364,7 +4368,7 @@ fun ChatScreen(
                             }
                         }
                     } else {
-                        // One above the other: the names float over the chat, the message box stays put.
+                        // One above the other: the names push the chat up, the message box stays put.
                         Column {
                         val hasDraftText = draftValue.text.isNotBlank()
                         AnimatedVisibility(visible = isGroupThread && activeMentionQuery != null) {

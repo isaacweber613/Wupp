@@ -58,6 +58,12 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Clear call history | built | In the menu of the Calls tab |
 | Add status screen: recent photos, albums, camera, text, layout, voice | built | No Music: needs WhatsApp's licensed songs |
 | Post, view and reply to statuses | built | Swipe up to reply |
+| @ list above the message box, every member A to Z | done | Checked on screen |
+| Long messages open in steps, huge ones are cut to WhatsApp's maximum | done | Checked with 9,000 and 3 million characters |
+| Videos pause music and keep the screen on | done | Checked in the system's sound and window state |
+| Typing: kept per person in groups, ends when you leave the chat | built | Unit tested. Needs a second phone |
+| Voice messages always download | built | Unit tested |
+| Calls keep the phone and Wi-Fi awake, speaker fallback | built | Needs a real call |
 | Repost someone's text, photo or video status | built | Opens in the add status screen first. Goes out as your own status, without the stock app's reshared mark: the engine has no support for it. Not offered for view-once, close friends or list statuses |
 | Disappearing messages, archive, mute, block, privacy settings | built | |
 | Chat lists, drafts, chat lock, app lock | built | |
