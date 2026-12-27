@@ -113,7 +113,7 @@ internal fun RoundVideoBubble(
         modifier = modifier
             .size(side)
             .clip(CircleShape)
-            .background(colors.quotedBg)
+            .background(colors.incomingBubble)
             .combinedClickable(
                 onClickLabel = label,
                 onClick = {

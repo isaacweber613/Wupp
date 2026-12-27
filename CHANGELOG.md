@@ -8,6 +8,15 @@
 - "Don't show me blue ticks" for the messages you send.
 - Tabs in archived chats, off by default.
 - A floating navigation bar in one solid color.
+- Round video messages: record, watch and send them.
+- Vote in channel polls and see the results.
+- Repost a status as your own.
+- Sort saved media, pick several, and delete old ones.
+- See how much space each account uses.
+- Traditional Chinese.
+
+### 🐛 Fixes
+- Leftover media files no longer pile up. The first start removes the old ones.
 
 ## [0.8.4] - 2026-12-26
 

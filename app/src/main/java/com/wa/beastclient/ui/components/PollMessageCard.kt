@@ -172,7 +172,7 @@ fun PollMessageCard(
 
     Column(
         modifier = Modifier
-            .widthIn(min = 230.dp, max = 320.dp)
+            .then(if (isChannel) Modifier.fillMaxWidth() else Modifier.widthIn(min = 230.dp, max = 320.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
