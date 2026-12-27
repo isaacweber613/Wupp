@@ -2666,4 +2666,9 @@
     <string name="status_voice_hint">انقر للتسجيل، حتى دقيقة واحدة</string>
     <string name="status_voice_stop">إيقاف التسجيل</string>
     <string name="status_voice_again">التسجيل مرة أخرى</string>
+    <string name="settings_notify_reactions_title">إشعارات التفاعلات</string>
+    <string name="settings_notify_reactions_subtitle">إشعار عندما يتفاعل أحد مع رسائلك</string>
+    <string name="notification_reaction">تفاعل بـ %1$s على: %2$s</string>
+    <string name="home_read_all">قراءة الكل</string>
+    <string name="chat_reply_privately">الرد على انفراد</string>
 </resources>

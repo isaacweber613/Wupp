@@ -2156,6 +2156,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** "Read all": clears every unread count here, like "Mark as read" on each chat. Sends nothing to WhatsApp. */
+    fun markAllChatsRead() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val jids = chatsToMarkRead(dao.getAllChatsOnce(), hiddenLockedJids.value)
+            jids.forEach { WaRealtimeService.cancelChatNotification(appContext, it) }
+            setChatsUnreadLocal(jids, unread = false)
+        }
+    }
+
     fun deleteChatsLocally(jids: Collection<String>) {
         deleteChats(jids, syncToWhatsApp = false)
     }
@@ -4165,6 +4174,13 @@ internal fun resolveFavoriteStickerEntities(
 
 /** Bottom bar id of the Communities tab (see DEFAULT_NAV_TAB_ORDER). */
 internal const val COMMUNITIES_TAB_ID = 2
+
+/** Unread chats on the list: not the archived ones, and not locked ones that are hidden now. */
+internal fun chatsToMarkRead(chats: List<ChatEntity>, hiddenJids: Set<String>): List<String> =
+    chats.filter {
+        it.unreadCount > 0 && !it.isArchived && it.jid != "status@broadcast" &&
+            it.jid !in hiddenJids && it.jid.substringBefore("@").substringBefore(":") !in hiddenJids
+    }.map { it.jid }
 
 /** Gap between messages when sending one text to several chats: 2 to 4.5 seconds (#396). */
 internal fun multiSendGapMs(random: kotlin.random.Random): Long = random.nextLong(2_000L, 4_500L)

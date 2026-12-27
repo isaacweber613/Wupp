@@ -2731,4 +2731,9 @@
     <string name="status_voice_hint">Tap to record, up to 1 minute</string>
     <string name="status_voice_stop">Stop recording</string>
     <string name="status_voice_again">Record again</string>
+    <string name="settings_notify_reactions_title">Reaction Notifications</string>
+    <string name="settings_notify_reactions_subtitle">Notify when someone reacts to your messages</string>
+    <string name="notification_reaction">Reacted %1$s to: %2$s</string>
+    <string name="home_read_all">Read all</string>
+    <string name="chat_reply_privately">Reply privately</string>
 </resources>

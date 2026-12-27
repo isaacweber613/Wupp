@@ -2644,4 +2644,9 @@
     <string name="status_voice_hint">Appuyez pour enregistrer, 1 minute maximum</string>
     <string name="status_voice_stop">Arrêter l\'enregistrement</string>
     <string name="status_voice_again">Réenregistrer</string>
+    <string name="settings_notify_reactions_title">Notifications de réactions</string>
+    <string name="settings_notify_reactions_subtitle">Vous avertit quand quelqu’un réagit à vos messages</string>
+    <string name="notification_reaction">A réagi avec %1$s à : %2$s</string>
+    <string name="home_read_all">Tout lire</string>
+    <string name="chat_reply_privately">Répondre en privé</string>
 </resources>

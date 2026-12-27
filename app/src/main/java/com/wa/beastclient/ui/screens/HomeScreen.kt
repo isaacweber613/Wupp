@@ -105,6 +105,8 @@ import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddComment
+import androidx.compose.material.icons.rounded.AddReaction
+import androidx.compose.material.icons.rounded.MarkChatRead
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.outlined.Archive
@@ -1265,6 +1267,9 @@ fun HomeScreen(
                     add(R.string.ui_home_starred_messages to {
                         starredOpen = true
                     })
+                    if (chromeTab == 0 || chromeTab == 4) {
+                        add(R.string.home_read_all to { viewModel.markAllChatsRead() })
+                    }
                     add(R.string.home_archived_chats to {
                         viewModel.openArchivedScreen(
                             groupFilter = when (chromeTab) {
@@ -1423,6 +1428,14 @@ fun HomeScreen(
                                         onClick = {
                                             overflowExpanded = false
                                             starredOpen = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.home_read_all)) },
+                                        leadingIcon = { Icon(Icons.Rounded.MarkChatRead, null) },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            viewModel.markAllChatsRead()
                                         }
                                     )
                                     DropdownMenuItem(

@@ -2640,4 +2640,9 @@
     <string name="status_voice_hint">Toca para grabar, hasta 1 minuto</string>
     <string name="status_voice_stop">Detener grabación</string>
     <string name="status_voice_again">Grabar de nuevo</string>
+    <string name="settings_notify_reactions_title">Notificaciones de reacciones</string>
+    <string name="settings_notify_reactions_subtitle">Avisa cuando alguien reacciona a tus mensajes</string>
+    <string name="notification_reaction">Reaccionó con %1$s a: %2$s</string>
+    <string name="home_read_all">Leer todo</string>
+    <string name="chat_reply_privately">Responder en privado</string>
 </resources>

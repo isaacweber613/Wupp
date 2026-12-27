@@ -2627,4 +2627,9 @@
     <string name="status_voice_hint">Kaydetmek için dokunun, en fazla 1 dakika</string>
     <string name="status_voice_stop">Kaydı durdur</string>
     <string name="status_voice_again">Yeniden kaydet</string>
+    <string name="settings_notify_reactions_title">Tepki Bildirimleri</string>
+    <string name="settings_notify_reactions_subtitle">Biri mesajlarına tepki verince bildir</string>
+    <string name="notification_reaction">%1$s ile tepki verdi: %2$s</string>
+    <string name="home_read_all">Tümünü oku</string>
+    <string name="chat_reply_privately">Özel olarak yanıtla</string>
 </resources>
