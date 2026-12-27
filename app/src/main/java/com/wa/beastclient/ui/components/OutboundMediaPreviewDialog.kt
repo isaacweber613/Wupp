@@ -216,6 +216,24 @@ fun OutboundMediaPreviewDialog(
     var videoDurationMs by remember(player) { androidx.compose.runtime.mutableLongStateOf(0L) }
     var isTrimming by remember(player) { mutableStateOf(false) }
     LaunchedEffect(player, videoEdit.muted) { player?.volume = if (videoEdit.muted) 0f else 1f }
+    // Convert while the caption is typed. A cut or muted video is converted when it is sent.
+    var sent by remember { mutableStateOf(false) }
+    LaunchedEffect(staged.file.absolutePath, videoEdit.isChanged) {
+        if (!staged.isVideo) return@LaunchedEffect
+        if (videoEdit.isChanged) {
+            com.wa.beastclient.data.media.OutboundVideoPreparer.dropEarly(staged.file)
+        } else {
+            withContext(Dispatchers.IO) {
+                com.wa.beastclient.data.media.OutboundVideoPreparer.prepareEarly(context, staged.file, staged.mimeType)
+            }
+        }
+    }
+    val everyItem by androidx.compose.runtime.rememberUpdatedState(stagedItems)
+    DisposableEffect(Unit) {
+        onDispose {
+            if (!sent) everyItem.filter { it.isVideo }.forEach { com.wa.beastclient.data.media.OutboundVideoPreparer.dropEarly(it.file) }
+        }
+    }
     // The preview plays only the part that will be sent.
     LaunchedEffect(player, videoEdit.partMs, isTrimming, isPlaying) {
         val part = videoEdit.partMs ?: return@LaunchedEffect
@@ -299,6 +317,7 @@ fun OutboundMediaPreviewDialog(
                         if (payload.any { it == null }) {
                             showStatusNotice(appString(R.string.video_edit_failed))
                         } else {
+                            sent = true
                             onSendBatch(payload.filterNotNull(), qualityMode, isViewOnce)
                         }
                     } finally {
@@ -329,12 +348,14 @@ fun OutboundMediaPreviewDialog(
                         }
                         finalItem to itemCaption
                     }
+                    sent = true
                     onSendBatch(payload, qualityMode, isViewOnce)
                 }
             } else {
                 val payload = activeItems.map { item ->
                     item to captionsByPath[item.file.absolutePath].orEmpty().trim()
                 }
+                sent = true
                 onSendBatch(payload, qualityMode, isViewOnce)
             }
         }
@@ -987,7 +1008,7 @@ fun OutboundMediaPreviewDialog(
                                     .clickable { selectedIndex = idx }
                             ) {
                                 AsyncImage(
-                                    model = item.file,
+                                    model = if (item.isVideo) firstFrameOf(item.file) else item.file,
                                     contentDescription = appString(R.string.outbound_media_preview_selected_media, idx + 1),
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
@@ -1122,6 +1143,33 @@ fun OutboundMediaPreviewDialog(
             }
         }
     }
+}
+
+/** The image loader reads photos only, so a video in the row of picked items needs its own small picture. */
+@Composable
+private fun firstFrameOf(video: java.io.File): android.graphics.Bitmap? {
+    val frame by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, video.absolutePath) {
+        value = withContext(Dispatchers.IO) {
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(video.absolutePath)
+                retriever.getFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { full ->
+                    val scale = 240f / minOf(full.width, full.height).coerceAtLeast(1)
+                    if (scale >= 1f) full else android.graphics.Bitmap.createScaledBitmap(
+                        full,
+                        (full.width * scale).toInt().coerceAtLeast(1),
+                        (full.height * scale).toInt().coerceAtLeast(1),
+                        true
+                    )
+                }
+            } catch (_: Exception) {
+                null
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }
+    }
+    return frame
 }
 
 private suspend fun saveStagedPreviewToGallery(

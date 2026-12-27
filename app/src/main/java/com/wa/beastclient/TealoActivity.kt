@@ -522,7 +522,7 @@ open class TealoActivity : FragmentActivity() {
                             WaRealtimeService.ensureStarted(this@TealoActivity)
                         }
                     )
-                } else if (!bridgeStatus.engineReady) {
+                } else if (!bridgeStatus.engineReady && !bridgeStatus.remembered) {
                     val colors = LocalWaColors.current
                     Box(
                         modifier = Modifier

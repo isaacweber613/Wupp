@@ -57,6 +57,9 @@ data class PreparedMedia(
  * Gallery exports, voice note waveforms, and coroutine-based offline voice transcription.
  */
 object EagerMediaVault {
+    /** Start of the name of a copy made for the preview before sending. */
+    internal const val PICKED_PREFIX = "picked_"
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private val waveformScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val pendingWaveformIds = ConcurrentHashMap.newKeySet<String>()
@@ -174,7 +177,7 @@ object EagerMediaVault {
         withContext(Dispatchers.IO) {
             runCatching {
                 ensureDirectories(context)
-                val plain = File(mediaDir(context), "picked_${System.currentTimeMillis()}.$extHint")
+                val plain = File(mediaDir(context), "$PICKED_PREFIX${System.currentTimeMillis()}.$extHint")
                 val named = if (keepName) sharedFileName(context, uri) else null
                 val dest = if (named == null) plain else freeName(mediaDir(context), named)
                 context.contentResolver.openInputStream(uri)?.use { input ->
@@ -185,6 +188,26 @@ object EagerMediaVault {
                 dest
             }.getOrNull()
         }
+
+    /** A copy with a readable name, like video_20261201_101500.mp4, for a video that goes out as a file. */
+    internal fun copyForDocument(video: File): File {
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+        val dir = video.parentFile ?: return video
+        return runCatching { video.copyTo(freeName(dir, "video_$stamp.${video.extension.ifBlank { "mp4" }}")) }.getOrDefault(video)
+    }
+
+    /** [file] itself when it already is with the chats' media, else moved there. */
+    internal fun moveToMedia(context: Context, file: File): File {
+        ensureDirectories(context)
+        val dir = mediaDir(context)
+        if (file.parentFile == dir) return file
+        val dest = freeName(dir, file.name)
+        if (!file.renameTo(dest)) {
+            file.copyTo(dest)
+            file.delete()
+        }
+        return dest
+    }
 
     /** "report.pdf", or "report (2).pdf" when that one is taken. */
     internal fun freeName(dir: File, name: String): File {

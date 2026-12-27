@@ -1157,8 +1157,14 @@ interface WaDao {
     @Query("SELECT * FROM outbox ORDER BY created_at ASC, rowid ASC")
     suspend fun getOutbox(): List<OutboxEntity>
 
+    @Query("SELECT o.message_id FROM outbox o JOIN messages m ON m.id = o.message_id WHERE m.delivery_status = 'FAILED'")
+    suspend fun getFailedOutboxIds(): List<String>
+
     @Query("SELECT * FROM outbox WHERE message_id = :messageId")
     suspend fun getOutboxRow(messageId: String): OutboxEntity?
+
+    @Query("SELECT COUNT(*) FROM messages WHERE local_media_path = :path")
+    suspend fun countMessagesUsingFile(path: String): Int
 
     @Query("DELETE FROM outbox WHERE message_id = :messageId")
     suspend fun deleteOutboxRow(messageId: String)
@@ -1192,6 +1198,19 @@ interface WaDao {
             incrementUnread = false
         )
         upsertOutbox(row)
+    }
+
+    /** The file is ready to upload: the message and its outbox row change together. */
+    @Transaction
+    suspend fun saveReadyMedia(messageId: String, payloadJson: String, change: (MessageEntity) -> MessageEntity) {
+        val msg = getMessage(messageId) ?: return
+        val ready = change(msg)
+        upsertMessage(ready)
+        updateOutboxPayload(messageId, payloadJson)
+        val chat = getChat(ready.chatJid) ?: return
+        if (chat.lastMessageId == messageId) {
+            upsertChat(chat.copy(lastMessagePreview = previewTextFor(ready), lastMessageType = if (ready.isViewOnce) chat.lastMessageType else ready.msgType))
+        }
     }
 
     /** WhatsApp has the message: one tick, and nothing left to send. */

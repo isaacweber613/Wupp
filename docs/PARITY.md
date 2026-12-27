@@ -48,6 +48,7 @@ of upstream; work happens on `develop`. The engine, `whatsapp-rust`, is MIT and 
 | Replies, reactions, edits, delete for everyone, forwards, polls, pins | built | |
 | Reply privately to a group message | built | Needs a real test: the other phone should show the group's name on the quote |
 | Trim a video or remove its sound before sending | built | |
+| A photo or video shows in the chat at once and is shrunk or converted behind it; uploads and texts go out side by side | built | Order inside one chat is kept |
 | Photos and videos sent as a document keep the original file | built | |
 | Reaction notifications, photos and stickers in notifications | built | Reactions can be turned off in Settings > Notifications. View-once media never shows |
 | Read all | built | In the chat list menu. Clears the badges here, sends no read receipts |

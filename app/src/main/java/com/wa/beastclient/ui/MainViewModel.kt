@@ -2789,11 +2789,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    /** The preview was closed without sending: the copies made for it are not needed any more. */
+    fun discardStagedMedia(items: List<StagedOutboundMedia>) {
+        val copies = items.map { it.file }.filter { it.name.startsWith(EagerMediaVault.PICKED_PREFIX) }
+        if (copies.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            copies.forEach {
+                // First: the converted copy is found through the original.
+                OutboundVideoPreparer.dropEarly(it)
+                runCatching { it.delete() }
+            }
+        }
+    }
+
     suspend fun stageMultipleMediaForPreview(
         uris: List<Uri>,
         fallbackMimeType: String = "image/jpeg"
     ): List<StagedOutboundMedia> = uris.mapNotNull { uri ->
-        stageMediaForPreview(uri, fallbackMimeType)
+        // Each file's own type: photos and videos can be picked together.
+        val ownType = withContext(Dispatchers.IO) {
+            runCatching { appContext.contentResolver.getType(uri) }.getOrNull()
+                ?: android.webkit.MimeTypeMap.getSingleton()
+                    .getMimeTypeFromExtension(uri.lastPathSegment.orEmpty().substringAfterLast('.', "").lowercase())
+        }
+        stageMediaForPreview(uri, ownType ?: fallbackMimeType)
     }
 
     /** What to hand to the sender for one outgoing video (or any media). */
@@ -2908,10 +2927,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         allowUnsavedColdStart: Boolean,
         quoted: MessageEntity? = null
     ) {
-        val plan = planOutboundSend(staged.file, staged.mimeType, staged.isVideo, isViewOnce) ?: return
-        if (sendPlanned(chatJid, staged, plan, caption, qualityMode, isViewOnce, allowUnsavedColdStart, quoted)) {
-            deleteReplacedOriginal(plan)
-        }
+        // In the chat at once; the outbox shrinks or converts it, also when this screen is gone.
+        WaRealtimeService.sendMediaMessage(
+            context = appContext,
+            chatJid = chatJid,
+            quoted = quoted,
+            sourceFile = staged.file,
+            mimeType = staged.mimeType,
+            caption = caption,
+            qualityMode = qualityMode,
+            isVoiceNote = false,
+            durationSec = staged.durationSec,
+            isViewOnce = isViewOnce,
+            allowUnsavedColdStart = allowUnsavedColdStart,
+            prepareLater = true
+        ).onFailure { err -> showToast(err.message ?: appString(R.string.main_view_model_media_send_failed)) }
     }
 
     fun sendStagedMedia(

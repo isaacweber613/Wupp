@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.7] - 2026-12-26
+
+### ⚡ Faster
+- A photo or video you send shows in the chat at once, with a clock until it's sent.
+- A video gets ready while you type its caption.
+- A long upload no longer holds up texts and voice messages in your other chats.
+- Your chats show right away when you open the app.
+
+### 🐛 Fixes
+- Videos picked together with photos are sent as videos.
+- Deleting a message while it's still being sent also deletes it for the others.
+- Closing the preview without sending removes the copies it made.
+
 ## [0.8.6] - 2026-12-26
 
 ### 🐛 Fixes
