@@ -366,7 +366,9 @@ fun OutboundMediaPreviewDialog(
                 } else {
                     staged.file
                 }
-                val saved = targetFile != null && saveStagedPreviewToGallery(context, targetFile, staged.mimeType, staged.isVideo)
+                // An edited copy is a new file, always MP4 or JPEG whatever the original was.
+                val savedType = if (targetFile == staged.file) staged.mimeType else if (staged.isVideo) "video/mp4" else "image/jpeg"
+                val saved = targetFile != null && saveStagedPreviewToGallery(context, targetFile, savedType, staged.isVideo)
                 showStatusNotice(if (saved) appString(R.string.outbound_media_preview_saved_to_gallery) else appString(R.string.outbound_media_preview_could_not_save_copy))
             }
         }
